@@ -121,20 +121,20 @@ await part("recently viewed", async (pr) => {
 await part("a bundle", async (page) => {
   await go(page, "/bundles/192/Korblox-Deathspeaker");
   await reveal(page);
-  // RoGold "Bundle Item IDs" (shared/bundleids.ts): every item with its asset id, Copy all IDs
-  const ids = button(page, /^Items in this bundle \(\d+\)$/), bidOk = await ids.waitFor({ timeout: 25000 }).then(() => true).catch(() => false);
+  // every item of the bundle with its id, and one button that copies them all
+  const ids = strip(page).locator(".split .k-ds > button"), bidOk = await ids.waitFor({ timeout: 25000 }).then(() => true).catch(() => false);
   // not a Limited, so not resellable: no "If you sell at" calculator (owner 2026-12-19)
   check("bundle page: no sell calculator, no 'You receive', no 'comes in' row", bidOk && (await strip(page).getByText(/^Comes in \d+ bundle|You receive/).count()) === 0 && (await page.locator(`${CARD} input`).count()) === 0);
   if (bidOk) {
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
-    await press(page, button(page, "Copy all IDs")); await strip(page).getByText("Copied", { exact: true }).waitFor({ timeout: 3000 }).catch(() => {});
+    await press(page, strip(page).locator(".split > .k-btn")); await strip(page).getByText("Copied", { exact: true }).waitFor({ timeout: 3000 }).catch(() => {});
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");
-    check("bundle page: Copy all IDs copies the asset IDs, list stays shut", /^\d+(, \d+)+$/.test(clip) && (await ids.getAttribute("aria-expanded")) === "false", clip);
+    check("bundle page: one press copies all asset IDs, list stays shut", /^\d+(\D+\d+)+$/.test(clip) && (await ids.getAttribute("aria-expanded")) === "false", clip);
     await press(page, ids); await page.locator(`${CARD} .ids > li`).first().waitFor({ timeout: 5000 }).catch(() => {});
     await strip(page).screenshot({ path: path.join(OUT, "itemextras-bundle-ids.png") });
   }
   const bidIds = await page.locator(`${CARD} .ids > li .num`).allTextContents(); // the list is drawn when it opens
-  check("bundle page: Items in this bundle lists each item with its ID", bidOk && bidIds.length >= 5 && bidIds.every((x) => /^\d+$/.test(x)), JSON.stringify(bidIds));
+  check("bundle page: the list shows each item with its ID", bidOk && bidIds.length >= 5 && bidIds.every((x) => /^\d+$/.test(x)), JSON.stringify(bidIds));
 
 });
 await part("the catalog, signed out", async (page) => {
@@ -239,8 +239,8 @@ await part("a price at the floor, and a full history", async (page) => {
   await setRecent({ 10: Array.from({ length: 30 }, (_, i) => ({ id: 1000 + i, type: "Asset", name: "Seed " + i, price: 1, at: 1000 + i })) });
   await go(page, "/catalog/1028606/Red-Baseball-Cap");
   await reveal(page); await cellsIn(page);
-  await strip(page).getByText("Sells at the floor").first().waitFor({ timeout: 20000 });
-  check("price == floor says 'Sells at the floor'", true);
+  await strip(page).getByText("This costs exactly that").first().waitFor({ timeout: 20000 });
+  check("price == floor says 'This costs exactly that'", true);
   // a visit is saved when Roblox has drawn the heading, up to 6 s later
   await soon(async () => (await getRecent())["10"][0].id === 1028606, 8000);
   const capped = (await getRecent())["10"];

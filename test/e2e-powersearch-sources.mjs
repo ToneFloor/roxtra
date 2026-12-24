@@ -1,4 +1,4 @@
-// Power Search extra sources (ported from RoGold's Docs / DevForum / My Games tabs): `/` Creator Docs, `?` DevForum, `~` my experiences.
+// Power Search extra sources: `/` Creator Docs, `?` DevForum, `~` my experiences.
 // Real, logged-out, read-only queries for the two public sources (Creator Docs search API, devforum.roblox.com through the
 // background worker). "~" is logged-in only, so it is MOCK ONLY here (never run against a real account).
 // Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-powersearch-sources.mjs
@@ -95,7 +95,7 @@ try {
   for (let n = 1; ; n++) {
     d0 = (await devStat()).n; from = reqs.length; await retype("?datastore");
     const end = Date.now() + 30000, note = () => page.evaluate(() => __q(".rx-ps-status")?.textContent ?? ""), there = () => page.evaluate(() => /DevForum/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
-    while (!await there() && !/limiting requests|did not load/.test(await note()) && Date.now() < end) await page.waitForTimeout(100);
+    while (!await there() && !/limiting requests|^Couldn't/.test(await note()) && Date.now() < end) await page.waitForTimeout(100);
     if (await there()) break;
     console.log(`    no DevForum rows, try ${n}: "${await note()}"`);
     if (n === 4) throw new Error("the DevForum gave no rows in 4 tries: " + await note());
@@ -164,7 +164,7 @@ try {
   check("mock: ~ asks owned communities once, then user + owned community, each once", cnt("owned", from) === 1 && cnt("mygames", from) === 2 && JSON.stringify(asked) === '["User:777:obby","Group:55:obby"]', JSON.stringify(asked) + cnt("owned", from));
   check("mock: only the user's own query shape, never other sources", cnt("other", from) === 0);
   check("mock: one group, My games, exact title first then newest first, archived dropped", hd.length === 1 && hd[0] === "My games" && r.map((x) => x.t).join("|") === "obby|Team Obby Showdown|Obby Tower", r.map((x) => x.t).join("|"));
-  check("mock: rows show community, privacy and age; links go to the experience", /^Private · updated/.test(r[0].s) && /^Obby Team · updated/.test(r[1].s) && r[0].href === "/games/101/obby", r.map((x) => x.s).join(" ## "));
+  check("mock: rows show community, privacy and age; links go to the experience", /^Private.*ago$/.test(r[0].s) && /^Obby Team.*ago$/.test(r[1].s) && r[0].href === "/games/101/obby", r.map((x) => x.s).join(" ## "));
   check("mock: every row has a Creator Hub button", r.every((x) => x.acts.includes("Creator Hub")), r[0].acts.join("|"));
   await shot("5-mygames-mock");
   await page.evaluate(() => document.querySelector('meta[name="user-data"]').remove());

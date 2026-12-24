@@ -1,31 +1,39 @@
 // The last 50 searches of an account. Same key and shape as 0.8.0. Saving merges with what is stored at that moment, so neither a quick Enter
 // (before the list was read) nor another tab can cut it.
 import { adopt, readFor, updateFor } from "../../../core/store";
+import { MIN } from "./query";
 import type { Result } from "./results";
-import { fold, matchScore } from "./text";
+import { cut, fold, matchScore, tidy } from "./text";
 
 export const HISTORY_KEY = "roxtra.searchHistory";
-const MAX = 50;
+/** The box takes no more than `LENGTH` characters. */
+const MAX = 50, LENGTH = 100;
 export type HistoryEntry = { q: string; at: number };
+/** Reads a saved list: what is no search goes, and the second of two that are the same. */
 export function sanitizeHistory(raw: unknown, max = MAX): HistoryEntry[] {
   const out = new Map<string, HistoryEntry>();
-  for (const e of Array.isArray(raw) ? raw as (Partial<HistoryEntry> | null)[] : []) {
-    if (typeof e?.q !== "string" || !Number.isFinite(e.at)) continue;
-    const q = e.q.trim().slice(0, 100);
-    if (q.length >= 2 && !out.has(fold(q))) out.set(fold(q), { q, at: e.at as number });
+  for (const e of Array.isArray(raw) ? raw as (Partial<Record<keyof HistoryEntry, unknown>> | null)[] : []) {
+    if (out.size >= max) break;
+    if (typeof e?.q !== "string" || typeof e.at !== "number" || !Number.isFinite(e.at)) continue;
+    const q = cut(e.q.trim(), LENGTH).trim(), same = fold(q);
+    if (q.length >= MIN && !out.has(same)) out.set(same, { q, at: e.at });
   }
-  return [...out.values()].slice(0, max);
+  return Array.from(out.values());
 }
-/** Newest first, each text once. One character is not worth keeping. */
 export function pushHistory(list: readonly HistoryEntry[], q: string, now = Date.now(), max = MAX): HistoryEntry[] {
-  const t = q.trim().replace(/\s+/g, " ").slice(0, 100);
-  return (t.length < 2 ? [...list] : [{ q: t, at: now }, ...removeHistory(list, t)]).slice(0, max);
+  const text = tidy(q);
+  return text.length < MIN ? [...list] : sanitizeHistory([{ q: text, at: now }, ...list], max);
 }
-export const removeHistory = (list: readonly HistoryEntry[], q: string): HistoryEntry[] => list.filter((e) => fold(e.q) !== fold(q));
-export const historyResults = (list: readonly HistoryEntry[], query: string): Result[] => list.flatMap((e, i): Result[] => {
-  const q = query.trim(), score = !q ? 30 - i / 100 : fold(e.q) === fold(q) ? 0 : matchScore(q, e.q) * 0.5; // while typing only a suggestion, never the lead
-  return score > 0 ? [{ key: `history:${fold(e.q)}`, kind: "history", group: "history", title: e.q, score, fill: e.q }] : [];
-});
+export function removeHistory(list: readonly HistoryEntry[], q: string): HistoryEntry[] {
+  const gone = fold(q);
+  return list.flatMap((e) => fold(e.q) === gone ? [] : e);
+}
+/** An empty box lists all, below bookmarks and recently viewed (50 to 60). While typing they are only suggestions: under 1, below every other match. */
+export function historyResults(list: readonly HistoryEntry[], query: string): Result[] {
+  const row = ({ q }: HistoryEntry, score: number): Result => ({ key: `history:${fold(q)}`, kind: "history", group: "history", title: q, fill: q, score });
+  if (!query.trim()) return list.map((e, i) => row(e, 40 / (i + 1)));
+  return list.map((e) => row(e, matchScore(query, e.q) / 100)).filter((r) => r.score > 0 && r.score < 1).sort((a, b) => b.score - a.score); // 1: already typed
+}
 
 /** What is stored; rejects when it is not a list, so nothing writes over it. */
 const checked = (v: unknown): HistoryEntry[] => { if (v !== undefined && !Array.isArray(v)) throw new Error("the search history can't be read"); return sanitizeHistory(v); };

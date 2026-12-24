@@ -347,10 +347,11 @@ test("live RPC stops on login change and limits UTF-8 output size", async () => 
 test("a queued write cannot start during the final request timeout window", async t => {
   const env = makeEnv();
   env.chrome.cookies = { get: async () => null };
-  const timeout = AbortSignal.timeout.bind(AbortSignal);
-  t.mock.method(AbortSignal, "timeout", ms => ms === 90_000 ? AbortSignal.abort() : timeout(ms));
+  const now = Date.now.bind(Date); let late = 0;
+  t.mock.method(Date, "now", () => now() + late);
   const network = t.mock.method(globalThis, "fetch", async () => Response.json({}));
   env.roblox = async (_, params, request) => {
+    late = 91_000; // breaks if only a timer is looked at: it sleeps with the computer
     await request("https://groups.roblox.com/", { method: "PATCH" });
     return { ok: true, data: {} };
   };

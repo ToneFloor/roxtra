@@ -5,7 +5,7 @@ import { fakeChrome, fakeRoblox, load } from "../kit.mjs";
 
 const ITEMS = [{ id: 1, name: "Hat", typeId: 8 }, { id: 2, name: "Shirt", typeId: 11 }, { id: 3, name: "Torso", typeId: 27 }];
 const life = () => ({ signal: new AbortController().signal });
-const DOWN = { status: 400 };
+const DOWN = { status: 400 }, OUT = { status: 500 };
 /** Hat owned, shirt R$ 5, torso only in bundle 9 for R$ 170. `over(url)` may answer instead. */
 const world = async (over = () => null) => {
   fakeChrome();
@@ -55,15 +55,37 @@ test("a look from several bundles: each is asked about, and a part nobody could 
     const part = Number(/assets\/(\d+)\/bundles/.exec(u)?.[1]), pack = Object.keys(packs).find((n) => packs[n].includes(part));
     return part ? { json: { data: pack ? [{ id: Number(pack), name: "Pack", bundleType: "BodyParts", items: packs[pack].map((id) => ({ id, type: "Asset" })) }] : [] } } : null;
   });
-  let end = []; await w.lines(life(), ids.map((id) => ({ id, name: `Part ${id}`, typeId: 27 })), 5, (l) => { end = l; });
+  let end = []; const had = new Map(), ask = () => w.lines(life(), ids.map((id) => ({ id, name: `Part ${id}`, typeId: 27 })), 5, (l) => { end = l; }, had), more = await ask();
   const at = (want) => end.filter((l) => l.kind === "Asset" && l.status === want).map((l) => l.id);
   assert.deepEqual(at("inbundle"), [...packs[9], ...packs[10]]); assert.deepEqual(at("offsale"), alone.slice(0, 6)); assert.deepEqual(at("unknown"), [37]);
   assert.equal(w.asked.filter((q) => q.url.includes("/bundles")).length, 8);
+  assert.equal(more?.status, 0, "so it is asked again"); assert.equal(await ask(), undefined); assert.deepEqual(at("offsale"), alone);
 });
-test("no answer about a part's bundle, or about what that bundle costs: the part is unknown, not off sale", async () => {
-  for (const lost of [(u) => u.includes("/bundles"), (u, q) => u.includes("/items/details") && q.body.items[0].itemType === "Bundle"]) {
-    const w = await world((u, q) => lost(u, q) ? DOWN : null), l = (await w.stages()).at(-1).l;
-    assert.deepEqual(l.map((x) => [x.key, x.status]), [["Asset:1", "owned"], ["Asset:2", "onsale"], ["Asset:3", "unknown"]]);
+test("no answer about a part's bundle, or about what that bundle costs: not off sale", async () => {
+  for (const [lost, rest] of [[(u) => u.includes("/bundles"), ["unknown", "unknown"]], [(u, q) => u.includes("/items/details") && q.body.items[0].itemType === "Bundle", ["onsale", "inbundle", "unknown"]]]) {
+    const w = await world((u, q) => lost(u, q) ? OUT : null), l = (await w.stages()).at(-1).l;
+    assert.deepEqual(l.map((x) => x.status), ["owned", ...rest]);
+  }
+});
+test("a clear no about a part's bundle is an answer (break: the rest of the look can't be bought, for ever, and a ninth part is never asked about)", async () => {
+  for (const status of [400, 404]) {
+    const look = [{ id: 2, name: "Shirt", typeId: 11 }, ...Array.from({ length: 9 }, (_, i) => ({ id: 11 + i, name: "Part", typeId: 28 }))];
+    const w = await world((u, q) => u.includes("/bundles") ? { status, json: { errors: [{ code: 1, message: "Invalid assetId" }] } } : u.includes("/items/details") ? { json: { data: q.body.items.filter((i) => i.id === 2).map((i) => ({ ...i, price: 5 })) } } : null);
+    let end; const had = new Map(), ask = () => w.lines(life(), look, 5, (l) => { end = l; }, had);
+    assert.equal((await ask())?.status, 0); assert.equal(await ask(), undefined);
+    assert.equal(w.asked.filter((q) => q.url.includes("/bundles")).length, 9);
+    assert.deepEqual(end.map((l) => l.status), ["onsale", ...Array(9).fill("unavailable")]); assert.deepEqual(w.plan(end), ["Asset:2 5"]);
+  }
+});
+test("a torso and a shirt sold alone wait for the price of the bundle that brings them, and for an arm whose bundle nobody named (break: they are paid for twice)", async () => {
+  const look = [{ id: 1, name: "Hat", typeId: 8 }, { id: 2, name: "Shirt", typeId: 11 }, { id: 3, name: "Torso", typeId: 27 }, { id: 4, name: "Arm", typeId: 28 }];
+  for (const [lost, wait] of [[(u, q) => u.includes("/items/details") && q.body.items[0].itemType === "Bundle", ["inbundle", "inbundle", "inbundle", "unknown"]], [(u) => u.includes("/bundles"), ["unknown", "unknown", "unknown"]]]) {
+    let down = true, end;
+    const w = await world((u, q) => down && lost(u, q) ? OUT : u.includes("/bundles") ? { json: { data: [{ id: 9, name: "Knight", items: [1, 2, 3, 4].map((id) => ({ id, type: "Asset" })) }] } }
+      : u.includes("/items/details") && q.body.items[0].itemType === "Asset" ? { json: { data: q.body.items.filter((i) => i.id !== 4).map((i) => ({ ...i, price: 50 })) } } : null);
+    const had = new Map(), ask = () => w.lines(life(), look, 5, (l) => { end = l; }, had);
+    assert.ok(await ask()); assert.deepEqual(end.map((l) => l.status), ["owned", ...wait]); assert.deepEqual(w.plan(end), []);
+    down = false; assert.equal(await ask(), undefined); assert.deepEqual(w.plan(end), ["Bundle:9 170"]);
   }
 });
 test("the balance is a number Roblox sent, or unknown", async () => {

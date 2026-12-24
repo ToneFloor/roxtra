@@ -1,116 +1,178 @@
-// The "Game completion" window of a profile (page/completion.feature.ts): a progress bar with Stop, then every game with how many of its badges this
-// player has. A game opens in a window with the badges themselves. Follows RoGold (CREDITS.md), rewritten for ROXTRA.
+// The Game completion window: every game this player has badges in, and behind each one a window with its badges. It only reads.
 import { h, type Ctx } from "../../../core";
 import { ago, date, many, number } from "../../../core/format";
-import { thumb, type ThumbKind } from "../../../core/lookups";
-import { button, real, seen, type Child } from "../../../ui";
-import { collapse, emptyState, failed, noMatch, progress, rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
-import { select } from "../../../ui/float.shared";
+import { thumb } from "../../../core/lookups";
+import { bar, button, real } from "../../../ui";
+import { select, tooltip } from "../../../ui/float.shared";
+import { emptyState, failed, noMatch, progress, rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
 import { rarityLabel } from "../../games/public";
-import { isAbort, type Life } from "../net";
+import { sleep, type Life } from "../net";
 import { earned, gameBadges, loadScan, saveScan, scan, type Scan } from "./run";
-import { figure, isObtainable, MAX_OWNED, overall, sortBadges, sortGames, type Game, type Mode, type SortBy } from "./scan";
+import { figure, isObtainable, MAX_OWNED, onlyObtainable, overall, sortBadges, sortGames, withTotals, type Badge, type Game, type Mode, type SortBy } from "./scan";
 
-const FEW = 20;
+const STEP = 50; // games at a time: a few windows full
+const DATES_WAIT = 3000; // ms the badges wait for their dates; later ones are filled in
+const ROW = 60, BADGE = 64;
+const SORTS: { value: SortBy; label: string }[] = [
+  { value: "completion", label: "Completion: highest first" },
+  { value: "badges", label: "Badges: most first" },
+  { value: "name", label: "Name: A to Z" },
+  { value: "recent", label: "Newest badge" },
+];
+
 const CSS = `
-.start{display:grid;gap:12px;justify-items:start;max-width:560px}
-.go{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center}.go>p{grid-column:1/-1;margin:0}
-.sums{display:flex;flex-wrap:wrap;gap:8px 40px}.sums b{display:block;font-size:20px;line-height:26px;color:var(--rx-text-strong)}.again{margin-inline-start:auto}.note{margin:8px 0 0}
-.bar{display:grid;grid-template-columns:minmax(0,1fr) 200px auto;gap:12px 16px;align-items:end;margin:16px 0 8px}.bar>:last-child{padding-bottom:10px}@media(width<700px){.bar{grid-template-columns:1fr}}
-.g{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(60px,160px) 56px;gap:12px;align-items:center;width:100%;height:100%;padding:0 8px;border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text);text-align:start;cursor:pointer}.g:hover{background:var(--rx-hover)}
-.g img,.bd img{display:block;border-radius:var(--rx-rp);background:var(--rx-surface-3)}.cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.th{height:4px;border-radius:2px;background:var(--rx-line-strong);overflow:hidden}.th>i{display:block;height:100%;border-radius:2px;background:var(--rx-emph)}.th.all>i{background:var(--rx-pos)}.num{text-align:end}
-.foot{display:flex;justify-content:center;margin-top:8px}`;
-const BADGES = `.bd{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;height:100%}.bd img{display:block;border-radius:var(--rx-rp);background:var(--rx-surface-3)}.bd.no img{opacity:.45}.cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.got{color:var(--rx-pos)}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}`;
-/** A near miss never shows as 100%. */
-const pct = (p: number | null): string => (p === null ? "?" : `${(p > 99.9 && p < 100 ? 99.9 : p).toFixed(1).replace(/\.0$/, "")}%`);
-const counted = (n: number, word: string) => `${word}${n === 1 ? "" : "s"}`;
-function pic(life: Life, kind: ThumbKind, id: number | null, size: number, ask: string): HTMLElement {
-  const img = h("img", { alt: "", loading: "lazy", width: size, height: size });
-  if (id) void thumb(life, kind, id, ask).then((u) => { if (u) img.src = u; }).catch(() => undefined);
-  return img;
+.c-box{min-height:min(480px,60vh)}
+.c-read{display:grid;gap:var(--rx-s3);justify-items:start}.c-read>.k-bar{width:100%}
+.c-top{display:flex;align-items:center;justify-content:space-between;gap:var(--rx-s3)}
+.c-sums{display:flex;flex-wrap:wrap;gap:4px var(--rx-s4);color:var(--rx-text-muted)}.c-sums b{color:var(--rx-text-strong);font-size:16px}
+.c-said{margin:var(--rx-s2) 0 var(--rx-s4);color:var(--rx-text-muted)}
+.c-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s3);margin-bottom:var(--rx-s3)}.c-tools>.k-in{flex:1 1 200px}
+.c-pic{flex:none;width:44px;height:44px;border-radius:var(--rx-rp);overflow:hidden;background:var(--rx-surface-3)}.c-pic img{display:block;width:100%;height:100%;object-fit:cover}.c-pic img:not([src]){visibility:hidden}
+.c-game{display:flex;align-items:center;gap:var(--rx-s3);width:100%;height:100%;padding:0 var(--rx-s2);border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text);font:inherit;text-align:start;cursor:pointer}.c-game:hover{background:var(--rx-hover)}.c-game:active{background:var(--rx-press)}
+.c-facts{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 96px 52px;align-items:center;gap:0 var(--rx-s3)}
+.c-words{min-width:0}.c-words>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-words>b{color:var(--rx-text-strong)}.c-words>span{color:var(--rx-text-muted);font-size:12px;line-height:16px}
+.c-pct{text-align:end;font-variant-numeric:tabular-nums;color:var(--rx-text-strong)}
+.c-full .k-bar{--bar:var(--rx-pos)}.c-full .c-words>span{color:var(--rx-pos)}
+.c-more{display:flex;align-items:center;gap:var(--rx-s3);margin-top:var(--rx-s3);color:var(--rx-text-muted)}
+.c-badge{display:flex;align-items:center;gap:var(--rx-s3);height:100%}.c-badge>.c-pic{width:48px;height:48px;border-radius:50%}
+.c-miss>.c-pic{opacity:.45}.c-miss b{color:var(--rx-text-muted);font-weight:400}
+@media(max-width:600px){.c-top,.c-tools{flex-direction:column;align-items:stretch}.c-tools>.k-in{flex:none}.c-top>.k-btn{align-self:start}.c-facts{grid-template-columns:minmax(0,1fr) 40px 48px}}`;
+
+/** A game's or the overall percent. Rounding never makes it complete, and never makes something nothing. */
+const percent = (p: number | null): string => p === null ? "?" : p > 0 && p < 0.05 ? "<0.1%" : p < 100 ? `${Math.min(99.9, Number(p.toFixed(1)))}%` : "100%";
+/** How many players win a badge, in percent: a rare one keeps the digits that say how rare. */
+const share = (p: number): string => p > 0 && p < 0.0001 ? "<0.0001%" : `${Number(p < 1 ? p.toPrecision(2) : p.toFixed(1))}%`;
+const count = (g: Game, mode: Mode): string => { const f = figure(g, mode); return f.total === null ? `${many(f.owned, "badge")}, total unknown` : `${number(f.owned)} of ${many(f.total, "badge")}`; };
+
+function picture(src: Promise<string | null> | null): HTMLElement {
+  const img = h("img", { alt: "", onError: () => img.removeAttribute("src") });
+  void src?.then((s) => { if (s) img.src = s; }, () => {}); // none: the empty box stays
+  return h("span", { class: "c-pic" }, img);
 }
 
-function openGame(signal: AbortSignal, uid: number, g: Game, mode: Mode, from: Element): void {
-  const life = new AbortController(), view = { signal: life.signal }, body = h("div", null, skeleton("text", { count: 6 })), f = figure(g, mode);
-  const d = openDialog({ title: g.name, size: "m", from, signal, css: BADGES, body: [h("div", { class: "top" }, h("span", { class: "muted" }, f.total === null ? `${many(f.owned, "badge")}, total unknown` : `${number(f.owned)} of ${many(f.total, mode === "obtainable" && g.obtainable ? "obtainable badge" : "badge")}`), button({ label: "Open game", size: "s", href: `https://www.roblox.com/games/${g.placeId}` }).el), body], onClose: () => life.abort() });
-  const go = async (): Promise<void> => {
-    const [all, dates] = await Promise.all([g.universeId ? gameBadges(view, g.universeId) : null, earned(view, uid, g.owned)]);
-    if (!all) return void swap(body, emptyState({ title: "No list for this game", text: g.universeId ? "It has more than 1,000 badges." : "Roblox did not say which game this is." }));
-    const mine = new Set(g.owned), rows = sortBadges(all.map((b) => ({ ...b, owned: mine.has(b.id), awardedAt: dates.get(b.id) })));
-    void swap(body, list({ label: "Badges", items: rows, key: (b) => String(b.id), rowHeight: 52, gap: 12, minWidth: 220, scroller: d.body, signal: life.signal, row: (b) => {
-      const when = date(b.awardedAt), says = b.owned ? (when ? `Earned ${when}` : "Earned") : !b.enabled ? "Switched off" : mode === "all" || isObtainable(b) ? "Not earned" : "Not earned, not counted";
-      return h("div", { class: `bd${b.owned ? "" : " no"}`, title: b.desc || b.name }, pic(view, "badges/icons", b.id, 44, "150x150"), h("div", { style: "min-width:0" }, h("b", { class: "cut" }, b.name),
-        h("span", { class: "small muted cut" }, `${(b.rate * 100).toFixed(b.rate < 0.01 ? 2 : 1)}% win it · ${rarityLabel(b.rate * 100)}`), h("span", { class: `small cut ${b.owned ? "got" : "muted"}` }, says)));
-    } }).el);
-  };
-  const load = () => void go().catch((e: unknown) => { if (!isAbort(e)) void swap(body, failed("Couldn't load this game's badges.", e, () => { void swap(body, skeleton("text", { count: 6 })); load(); })); });
-  load();
-}
-
-/** Opens the window and reads at once, unless a result of the last seven days is saved. Closing it stops the reading. */
 export function openCompletion(ctx: Ctx, uid: number): void {
-  const life = new AbortController(), view = { signal: life.signal }, body = h("div");
-  let mode: Mode = "obtainable", by: SortBy = "completion", query = "", shown = FEW, run: AbortController | null = null, now: Scan | null = null;
-  const d = openDialog({ title: "Game completion", size: "l", css: CSS, body, signal: ctx.signal, onClose: () => life.abort() });
+  const view = new AbortController(), life: Life = { signal: AbortSignal.any([ctx.signal, view.signal]) };
+  const box = h("div", { class: "c-box" }, skeleton("text", { count: 6, height: 40 }));
+  const win = openDialog({ title: "Game completion", size: "l", css: CSS, body: box, signal: ctx.signal, onClose: () => view.abort() });
+  let last: Scan | null = null, reading = false, pane = new AbortController();
+  let words = "", by: SortBy = "completion", mode: Mode = "obtainable", limit = STEP; // they outlive a new reading
 
-  const idle = (note: Child) => h("div", { class: "start" }, h("p", { class: "muted", role: "status" }, note), button({ label: "Read again", onPress: () => start() }).el);
-  async function start(): Promise<void> {
-    if (run) return;
-    const mine = run = new AbortController(), stop = () => mine.abort();
-    life.signal.addEventListener("abort", stop, { once: true });
-    const bar = progress({ label: "Reading badges", value: 0 }), says = h("p", { class: "small muted", role: "status" }, "Starting…");
-    void swap(body, h("div", { class: "go" }, bar.el, button({ label: "Stop", size: "s", onPress: stop }).el, says));
+  /** Ends the list that was there. The next one lives until this is called again, or the window closes. */
+  const fresh = () => { pane.abort(); pane = new AbortController(); return AbortSignal.any([life.signal, pane.signal]); };
+  const show = (...next: HTMLElement[]) => void swap(box, next);
+  const again = () => button({ label: "Read again", onPress: () => void read() }).el;
+  /** A reading ended with nothing to list. Screen readers hear it: the line that spoke is gone. */
+  const ended = (title: string, text: string) => { const el = emptyState({ title, text, action: again() }); el.setAttribute("role", "status"); show(el); };
+
+  async function read(): Promise<void> {
+    if (reading || life.signal.aborted) return;
+    reading = true; limit = STEP; fresh();
+    const run = new AbortController(), line = h("p", { class: "muted", role: "status" }, "Reading badges"), done = progress({ label: "Reading badges", value: 0 });
+    show(h("div", { class: "c-read" }, done.el, line, button({ label: "Stop", onPress: () => run.abort() }).el));
+    let got: Scan | null = null, error: unknown = null;
     try {
-      const got = await scan({ signal: mine.signal }, uid, (n, text) => { bar.set({ value: n }); says.textContent = text; });
-      if (life.signal.aborted) return;
-      if (!got) return void swap(body, idle("This player has no badges yet."));
-      now = got; shown = FEW;
-      if (!got.missed) void saveScan(got.data).catch(() => undefined);
-      void swap(body, result(got));
-    } catch (e) {
-      if (life.signal.aborted) return;
-      void swap(body, now ? result(now, isAbort(e) ? "" : "Couldn't read it again. This is the last result. ") : isAbort(e) ? idle("Stopped. Nothing was saved.") : failed("Couldn't load this player's badges.", e, () => void start()));
-    } finally { run = null; life.signal.removeEventListener("abort", stop); }
-  }
-
-  function result({ data, missed }: Scan, lost = ""): HTMLElement {
-    const n = [0, 1, 2].map(() => rollingNumber(0)), had = overall(data.games, mode), part = h("b", { class: "num", style: "text-align:start" });
-    const line = [lost, missed ? "Some of it couldn't be read, so this is incomplete and was not saved. " : "", data.badges >= MAX_OWNED ? `Only the newest ${number(MAX_OWNED)} badges are counted. ` : "", `Read ${ago(data.t)}.`].join("");
-    const row = (g: Game) => {
-      const f = figure(g, mode), full = f.total !== null && f.owned >= f.total;
-      const el = h("button", { type: "button", class: "g", "data-place": g.placeId }, pic(view, "games/icons", g.universeId, 40, "50x50"),
-        h("span", { style: "min-width:0" }, h("b", { class: "cut" }, g.name), h("span", { class: "small muted cut" }, f.total === null ? `${many(f.owned, "badge")}, total unknown` : `${number(f.owned)} of ${many(f.total, "badge")}${full ? ", complete" : ""}`)),
-        h("span", { class: `th${full ? " all" : ""}`, "aria-hidden": "true" }, h("i", { style: `width:${f.percent ?? 0}%` })), h("span", { class: "num" }, pct(f.percent)));
-      el.addEventListener("click", (e) => { if (real(e) && seen(el)) openGame(life.signal, uid, g, mode, el); });
-      return el;
-    };
-    const games = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), row, rowHeight: 56, scroller: d.body, signal: life.signal }), none = h("div", { hidden: true }, noMatch()), rest = button({ label: "Load more", size: "s", onPress: () => { shown += 50; draw(); } });
-    function draw(redraw = false): void {
-      const q = query.trim().toLowerCase(), all = sortGames(data.games, by, mode).filter((g) => !q || g.name.toLowerCase().includes(q)), o = overall(data.games, mode);
-      [o.games, o.badges, o.complete].forEach((v, i) => n[i]!.set({ value: v })); part.textContent = pct(o.percent);
-      games.items(all.slice(0, shown));
-      if (redraw) games.refresh();
-      if (none.hidden === !all.length) void collapse(none, !all.length);
-      rest.el.hidden = all.length <= shown;
-    }
-    const sum = (el: HTMLElement, label: string) => h("div", null, h("b", { class: "num", style: "text-align:start" }, el), h("span", { class: "muted" }, label));
-    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, counted(had.games, "game")), sum(n[1]!.el, counted(had.badges, "badge")), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: lost || missed ? "Try again" : "Read again", size: "s", kind: "quiet", onPress: () => start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
-      h("div", { class: "bar" }, searchField({ label: "Search games", value: query, onSearch: (q) => { query = q; shown = FEW; draw(); } }).el,
-        select<SortBy>({ label: "Sort", hideLabel: true, value: by, choices: [{ value: "completion", label: "Most complete" }, { value: "badges", label: "Most badges" }, { value: "name", label: "Name: A to Z" }, { value: "recent", label: "Earned last" }], onChange: (v) => { by = v; draw(); } }).el,
-        checkbox({ label: "Only badges you can still get", checked: mode === "obtainable", onChange: (on) => { mode = on ? "obtainable" : "all"; draw(true); } }).el), none, games.el, h("div", { class: "foot" }, rest.el));
-    draw();
-    return out;
-  }
-
-  void (async () => {
-    const kept = await loadScan(uid).catch(() => null);
+      got = await scan({ signal: AbortSignal.any([life.signal, run.signal]) }, uid, (part, text) => { done.set({ value: part }); line.textContent = text; });
+      run.signal.throwIfAborted(); // stopped at the very end is stopped too
+    } catch (e) { error = e ?? new Error("Nothing came"); }
+    reading = false;
     if (life.signal.aborted) return;
-    if (!kept) return start();
-    now = { data: kept, missed: false };
-    void swap(body, result(now));
-  })();
+    if (!error) {
+      last = got;
+      if (!got) { ended("No badges", "Once this player earns a badge, its game shows up here."); return; }
+      if (!got.missed) void saveScan(got.data).catch(() => {}); // not saved: read again next time
+      result(got);
+    } else if (last) result(last, !run.signal.aborted);
+    else if (run.signal.aborted) ended("Stopped", "Nothing was kept.");
+    else show(failed("Couldn't load the badges.", error, () => void read()));
+  }
+
+  /** `stale`: reading anew failed, and this is what was there before. */
+  function result({ data, missed }: Scan, stale = false): void {
+    const signal = fresh(), sum = overall(data.games, mode), complete = rollingNumber(sum.complete), part = rollingNumber(sum.percent ?? -1, (p) => percent(p < 0 ? null : p));
+    const unit = (n: number, one: string) => h("span", null, h("b", null, number(n)), n === 1 ? ` ${one}` : ` ${one}s`);
+    const sums = h("div", { class: "c-sums", "data-part": "sums" }, unit(sum.games, "game"), " ", unit(sum.badges, "badge"), " ", h("span", null, h("b", null, complete.el), " complete"), " ", h("span", null, h("b", null, part.el), " overall"));
+    const said = [
+      stale && "Couldn't read it again, so this is the last result.",
+      missed && "Some of it couldn't be read, so this is incomplete and not saved.",
+      data.badges >= MAX_OWNED && `Reading ends at ${number(MAX_OWNED)} badges, so older ones may be missing.`,
+      `Read ${ago(data.t)}.`,
+    ].filter(Boolean).join(" ");
+
+    const find = searchField({ label: "Search games", value: words, onSearch: (q) => { words = q; limit = STEP; draw(); } });
+    const sort = select<SortBy>({ label: "Sort", value: by, choices: SORTS, onChange: (v) => { by = v; draw(); } });
+    const only = checkbox({ label: "Count only badges that can still be earned", checked: mode === "obtainable", onChange: (on) => {
+      mode = on ? "obtainable" : "all";
+      const now = overall(data.games, mode);
+      complete.set({ value: now.complete }); part.set({ value: now.percent ?? -1 });
+      draw(); rows.refresh(); // the same games with other figures
+    } });
+    const none = noMatch(), shown = h("span"), more = button({ label: "Load more", onPress: () => { limit += STEP; draw(); } }), foot = h("div", { class: "c-more" }, more.el, shown);
+
+    const paint = (row: HTMLElement, g: Game) => {
+      const f = figure(g, mode), full = f.total !== null && f.owned === f.total, line = bar((f.percent ?? 0) / 100).el;
+      line.setAttribute("aria-hidden", "true");
+      row.classList.toggle("c-full", full);
+      row.lastElementChild?.replaceChildren(h("span", { class: "c-words" }, h("b", null, g.name), " ", h("span", null, count(g, mode) + (full ? " · Complete" : ""))), " ", line, " ", h("span", { class: "c-pct" }, percent(f.percent)));
+    };
+    const rows = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), rowHeight: ROW, gap: 4, scroller: win.body, signal, update: paint, row: (g) => {
+      const row = h("button", { type: "button", class: "c-game", "data-place": g.placeId, onClick: (e: MouseEvent) => { if (real(e)) openGame(g, row); } }, picture(g.universeId === null ? null : thumb({ signal }, "games/icons", g.universeId, "50x50")), h("span", { class: "c-facts" }));
+      paint(row, g);
+      return row;
+    } });
+    const draw = () => {
+      if (signal.aborted) return; // the search speaks a moment after the last key
+      const q = words.trim().toLowerCase(), hits = sortGames(q ? data.games.filter((g) => g.name.toLowerCase().includes(q)) : data.games, by, mode), rest = hits.length > limit;
+      rows.items(hits.slice(0, limit));
+      none.hidden = hits.length > 0;
+      foot.hidden = hits.length <= STEP; more.el.hidden = !rest;
+      shown.textContent = rest ? `${number(limit)} of ${many(hits.length, "game")}` : `All ${many(hits.length, "game")}`;
+    };
+    draw();
+    show(h("div", { class: "c-top" }, sums, again()), h("p", { class: "c-said", role: "status" }, said), h("div", { class: "c-tools" }, find.el, sort.el, only.el), none, rows.el, foot);
+  }
+
+  function openGame(g: Game, from: HTMLElement): void {
+    const shut = new AbortController(), mine: Life = { signal: AbortSignal.any([life.signal, shut.signal]) };
+    const says = (now: Game) => count(now, mode) + (onlyObtainable(now, mode) ? " that can still be earned" : "");
+    const head = h("p", null, says(g)), rest = h("div", { class: "c-box" });
+    const dialog = openDialog({ title: g.name, size: "l", from, css: CSS, signal: life.signal, onClose: () => shut.abort(),
+      body: [h("div", { class: "c-top", style: { marginBottom: "12px" } }, head, button({ label: "Open game page", href: `https://www.roblox.com/games/${g.placeId}` }).el), rest] });
+    const empty = (text: string) => void swap(rest, emptyState({ title: "No badges to show", text }));
+
+    async function load(universeId: number): Promise<void> {
+      if (mine.signal.aborted) return;
+      void swap(rest, skeleton("text", { count: 6, height: 48 }));
+      let all: Badge[] | null;
+      try { all = await gameBadges(mine, universeId); }
+      catch (e) { if (!mine.signal.aborted) void swap(rest, failed("Couldn't load the badge list.", e, () => void load(universeId))); return; }
+      if (mine.signal.aborted) return;
+      if (!all) return empty("This game has too many badges to count.");
+      if (!all.length) return empty("Roblox lists no badges for this game.");
+      const now = withTotals(g, all), only = onlyObtainable(now, mode), own = new Set(g.owned), badges = [...new Map(all.map((b) => [b.id, b])).values()];
+      head.textContent = says(now); // counted from the same list as the rows below
+      const state = (b: Badge & { owned: boolean; awardedAt?: string }): string => b.owned ? `Earned ${date(b.awardedAt)}`.trim()
+        : only && !isObtainable(b) ? `Not earned, not counted: ${b.enabled ? "too few have it" : "switched off"}` : b.enabled ? "Not earned" : "Not earned, switched off";
+      const sorted = (dates: ReadonlyMap<number, string>) => sortBadges(badges.map((b) => { const awardedAt = dates.get(b.id); return { ...b, owned: own.has(b.id), ...(awardedAt ? { awardedAt } : {}) }; }));
+      const dates = earned(mine, uid, badges.filter((b) => own.has(b.id)).map((b) => b.id)).catch(() => new Map<number, string>());
+      const first = await Promise.race([dates, sleep(mine, DATES_WAIT).then(() => null, () => null)]);
+      if (mine.signal.aborted) return;
+      const rows = list({ label: "Badges", items: sorted(first ?? new Map()), key: (b) => String(b.id), rowHeight: BADGE, gap: 8, minWidth: 320, scroller: dialog.body, signal: mine.signal, row: (b) => {
+        const pct = b.rate * 100, row = h("div", { class: b.owned ? "c-badge" : "c-badge c-miss" }, picture(thumb(mine, "badges/icons", b.id, "150x150")),
+          h("div", { class: "c-words" }, h("b", null, b.name), " ", h("span", null, `${share(pct)} win it · ${rarityLabel(pct)}`), " ", h("span", null, state(b))));
+        tooltip(row, b.desc || b.name);
+        return row;
+      } });
+      void swap(rest, rows.el);
+      if (!first) void dates.then((d) => { if (d.size && !mine.signal.aborted) rows.items(sorted(d)); });
+    }
+    if (g.universeId === null) empty("Roblox gave no game for this place, so its badges can't be listed."); else void load(g.universeId);
+  }
+
+  void loadScan(uid).catch(() => null).then((data) => {
+    if (life.signal.aborted) return;
+    if (data) result((last = { data, missed: false })); else void read();
+  });
 }

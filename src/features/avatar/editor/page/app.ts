@@ -81,7 +81,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
 
   // ── the bar ──
   const undo = iconButton({ icon: iUndo, label: "Undo (Ctrl+Z)", kind: "quiet", disabled: true, onPress: () => store.undo() }), redo = iconButton({ icon: iRedo, label: "Redo (Ctrl+Y)", kind: "quiet", disabled: true, onPress: () => store.redo() });
-  const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc, from = store.saved; store.set(from, "undo"); undoable("Your changes are gone", () => store.set(onto(from, was, store.saved), "undo")); follow(from); } }); // follow: what stood against them may have hidden a newer avatar
+  const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc, from = store.saved; store.set(from, "undo"); undoable("Your changes are gone", () => store.set(onto(from, was, store.doc), "undo")); follow(from); } }); // follow: what stood against them may have hidden a newer avatar
   cart.el.classList.add("cost"); cart.el.setAttribute("aria-label", "What it costs"); tooltip(cart.el, () => cart.el.offsetWidth < 60 ? "What it costs" : ""); // in a narrow window only its icon is left
   const saveBox = watchBar(h("div", { class: "savebox" }), ctx.signal);
   const reads = reader(ctx, hello.me, store, host);

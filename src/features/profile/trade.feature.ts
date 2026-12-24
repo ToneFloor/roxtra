@@ -1,7 +1,8 @@
 // "Trade" beside the friend counts when Roblox says you two can: a plain link to Roblox's own page.
 import { h, type Feature, type Start } from "../../core";
 import { read, viewer } from "../../core/net";
-import { COUNTS, icon, pill } from "./page.shared";
+import { COUNTS, icon } from "./page.shared";
+import { pill } from "./pill.shared";
 import { obj } from "./parse.shared";
 import { tradeUrl } from "./urls";
 

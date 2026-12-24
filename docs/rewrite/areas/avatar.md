@@ -303,7 +303,7 @@ app/                 the framed editor
 ```
 
 - Target: no file over 300 lines. No React, react-tooltip or floating-ui. No new package.
-- Credits stay in the files and in CREDITS.md: RoGold parts (own grant) and the libraries. RoAvatar and roavatar-renderer are gone since December 2026: own editor files, own 3D engine (`avatar-editor.md`, `../CLEANROOM.md`). What this page says about "the renderer" is about the old one.
+- Credits: only the libraries (CREDITS.md). RoGold, RoAvatar and roavatar-renderer are gone since December 2026: own editor files, own 3D engine (`avatar-editor.md`, `../CLEANROOM.md`). What this page says about "the renderer" is about the old one.
 
 ### 5.2 Size and start of the full editor
 

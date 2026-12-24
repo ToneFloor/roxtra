@@ -12,11 +12,12 @@ import { undoable } from "../../../ui/toast.shared";
 import { applyLayerMeta, EDITOR_ACCESSORY_CAP, layerOrders, layerSequence, placeLayer, type Edit, type Plan, type WAsset } from "../api/avatar.shared";
 import { askAndWear, toneOf } from "../ask.shared";
 import { redraw } from "../classic/page.shared";
+import { LAYER_HINT } from "../look/groups";
 import type { Pane } from "./panel";
 import { preview } from "./preview";
 
 export const pane: Pane = (ctx, d) => {
-  const view = preview(ctx), facts = h("div", { class: "stack" }), worn = h("div"), adds = h("div"), layers = h("div", { role: "list" }), layerBox = h("section", { class: "group" }, h("h3", null, "Layered clothing"), h("p", { class: "small muted" }, "The top one is drawn over the others."), layers);
+  const view = preview(ctx), facts = h("div", { class: "stack" }), worn = h("div"), adds = h("div"), layers = h("div", { role: "list" }), layerBox = h("section", { class: "group" }, h("h3", null, "Layered clothing"), h("p", { class: "small muted" }, LAYER_HINT), layers);
   const dirty = () => d.draft.add.size + d.draft.remove.size + d.draft.orders.size > 0;
   const go = button({ label: "Review and wear", kind: "primary", onPress: () => { void wear(); } }), clear = button({ label: "Clear plan", kind: "quiet", onPress: () => {
     const was = structuredClone(d.draft);

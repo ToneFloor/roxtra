@@ -39,7 +39,7 @@ try {
   check("the answer stands on the card", await page.locator("#rx-list .rx-rg-val").count() >= 1);
   const before = asked.length;
   await page.click("#rx-rg-all"); await wait(2000); await page.click("#rx-rg-stop"); await wait(300);
-  check("Show regions can be stopped", /Stopped after \d+ of \d+/.test(await page.locator(".rx-rgmsg").textContent()) && asked.length > before && asked.length < before + 5, asked.length);
+  check("Show regions can be stopped", await page.locator("#rx-rg-stop").isHidden() && /\d/.test(await page.locator(".rx-rgmsg").textContent()) && asked.length > before && asked.length < before + 5, asked.length);
   await b.set({ "servers.regionAuto": false }); await wait(300);
   await page.click("#rx-rg-all"); await wait(300); await b.set({ "servers.region": false }); await wait(400);
   const off = asked.length; await wait(2500);
@@ -49,8 +49,9 @@ try {
   // private servers
   check("nothing about private servers before the button", !r.calls.some((c) => c.includes("private")) && await page.locator("#rx-private").count() === 0);
   await page.click("#rx-priv-btn"); await page.waitForSelector("#rx-private > li"); await wait(900);
-  check("three servers, your own with a renewal line", await names() === "91,92,93" && /R\$ 100 a month · Renews on /.test(await page.locator('[data-pid="91"] .rx-renew').textContent()));
-  check("friends' faces: five and a number", await page.locator('[data-pid="91"] .rx-psf .k-av').count() === 5 && headshots.join() === "60,61,62,63,64" && /\+3/.test(await page.locator('[data-pid="91"] .rx-psf').textContent()));
+  check("three servers, your own with a renewal line", await names() === "91,92,93" && /R\$ 100\b.*20\d\d/.test(await page.locator('[data-pid="91"] .rx-renew').textContent()));
+  const faces = await page.locator('[data-pid="91"] .rx-psf .k-av').count();
+  check("friends' faces: the first few, only their pictures are asked for, and how many more there are", faces > 0 && faces < 8 && headshots.join() === Array.from({ length: faces }, (_, i) => 60 + i).join() && new RegExp(`\\b${8 - faces}\\b`).test(await page.locator('[data-pid="91"] .rx-psf').textContent()), [faces, headshots]);
   if (shots) await page.screenshot({ path: `${shots}/private.png`, fullPage: true });
   const more = async (pid, item) => { await page.locator(`[data-pid="${pid}"]`).getByRole("button", { name: "More for this server" }).click(); await press(page.getByRole("menuitem", { name: item })); await wait(500); };
   await more(92, "Pin to top"); check("pinned goes first", await names() === "92,91,93", await names());
@@ -63,7 +64,7 @@ try {
   const kept = await b.worker.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).filter(([k]) => /private/.test(k)));
   check("saved for this account only", kept.length === 1 && kept[0][0].endsWith(`@${ME}`), kept);
 
-  const tick = page.locator('[data-pid="91"] .rx-psq').getByRole("switch").first();
+  const tick = page.locator('[data-pid="91"]').getByRole("switch", { name: "Active" });
   await tick.evaluate((e) => e.click()); await wait(400);
   check("a script-made click on a switch asks nothing", await dialog().count() === 0 && sent.length === 0);
   await tick.click(); await wait(700);
@@ -100,14 +101,14 @@ try {
   check("Remove: asked, sent once, and Kim is gone", sent.length === 1 && sent[0][2].usersToRemove?.[0] === 31 && await two.locator('[data-uid="31"]').count() === 0, sent);
   // Roblox's own form below saves without a reload, and tells us nothing
   await b.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
-  const old = { name: mine.name, link: mine.link }, head = () => two.locator("#rx-ps .top").innerText(), clip = () => two.evaluate(() => navigator.clipboard.readText());
+  const old = { name: mine.name, link: mine.link }, head = () => two.locator("#rx-ps section").innerText(), clip = () => two.evaluate(() => navigator.clipboard.readText());
   Object.assign(mine, { name: "My castle", link: old.link.replace("aa11", "cc33") }); await press(two.locator('[data-do="copy"]'));
   const copied = await soon(clip, (t) => /share/.test(t)); check("a new link made in Roblox's form: Copy gives that one, and the summary follows", /code=cc33/.test(copied) && /My castle/.test(await soon(head, (t) => /castle/.test(t))), [copied, await head()]);
   Object.assign(mine, old, { active: false }); await two.click("#theirs");
   check("a press in Roblox's form: a moment later the summary shows what is true now", /My base/.test(await soon(head, (t) => /Inactive/.test(t))) && /Inactive/.test(await head()), await head());
   mine.active = true; await two.click("#theirs"); await soon(head, (t) => !/Inactive/.test(t));
   let answer; hold = new Promise((go) => { answer = go; });
-  await two.click('[data-do="friends"]'); await dialog(two).getByRole("button", { name: "Stop friends" }).click(); await soon(() => sent.length, (n) => n === 2);
+  await two.click('[data-do="friends"]'); await dialog(two).getByRole("button").last().click(); await soon(() => sent.length, (n) => n === 2);
   await two.evaluate(() => history.pushState(null, "", "/upgrades/robux")); await two.waitForSelector("#rx-ps", { state: "detached" }); answer();
   const late = two.getByRole("status").filter({ hasText: "Private server My base" }); await late.waitFor({ timeout: 5000 }).catch(() => {});
   check("left before Roblox answered: the next page still says what became of it, and of which server", sent.length === 2 && await late.count() === 1 && /^Saved\./.test(await late.textContent()), sent);
@@ -117,10 +118,10 @@ try {
   check("a renewal names Roblox's price", /R\$ 100/.test(await dialog(two).textContent()));
   await two.keyboard.press("Escape"); await two.waitForTimeout(400);
   check("and No pays nothing", sent.length === 0);
-  mine.subscription = { ...mine.subscription, active: true, price: null }; await two.reload(); await two.waitForSelector("#rx-ps .facts"); await two.waitForTimeout(500);
-  const facts = await two.locator("#rx-ps .facts").innerText(); check("no price from Roblox: unknown, not free", /Unknown/.test(facts) && !/free/i.test(facts), facts);
+  mine.subscription = { ...mine.subscription, active: true, price: null }; await two.reload(); await two.waitForSelector("#rx-ps h2"); await two.waitForTimeout(500);
+  const facts = await two.locator("#rx-ps section").innerText(); check("no price from Roblox: unknown, not free", /Unknown/.test(facts) && !/free/i.test(facts), facts);
   const three = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes); await three.click("#tab"); await three.waitForSelector("#rx-priv-btn"); await three.click("#rx-priv-btn");
-  const line = three.locator('[data-pid="91"] .rx-renew', { hasText: "Renews on" }); await line.waitFor(); check("in the list too", /^Price unknown/.test(await line.textContent()), await line.textContent()); await three.close();
+  const line = three.locator('[data-pid="91"] .rx-renew', { hasText: /20\d\d/ }); await line.waitFor(); const words = await line.textContent(); check("in the list too", /unknown/i.test(words) && !/free|R\$/i.test(words), words); await three.close();
   // the dice asked for the list, so the first cards are drawn before the region file is here
   const four = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes), lists = r.count("/servers/Public"); await four.click("#rx-quick-rand"); await soon(() => r.count("/servers/Public"), (n) => n > lists); await soon(() => four.locator("#rx-quick-rand").isEnabled(), Boolean);
   await four.evaluate(() => { const card = () => document.querySelector("#rx-servers")?.shadowRoot.querySelector("#rx-list > li")?.offsetHeight; new MutationObserver(() => { window.first ??= card(); }).observe(document, { childList: true, subtree: true }); });
@@ -129,6 +130,6 @@ try {
   await b.set({ "servers.privateManage": false }); await two.waitForTimeout(500);
   check("read-only without a reload", !await two.locator('[data-do="remove"]').first().isVisible().catch(() => false) && !await two.locator('[data-do="renew"]').isVisible());
   await b.set({ "streamer.preset": "streaming" }); await two.waitForTimeout(500);
-  check("streamer mode hides the whole overview, its text too", await two.locator("#rx-ps .ps").evaluate((e) => getComputedStyle(e).visibility) === "hidden");
+  check("streamer mode hides the whole overview, its text too", await two.locator("#rx-ps section").evaluate((e) => getComputedStyle(e).visibility) === "hidden");
   check("no other request of ours, no page errors", !ours(b).length && !b.errors.filter((e) => !foreign(e)).length, { leaks: ours(b), errors: b.errors });
 } finally { await b.close(); end(); }

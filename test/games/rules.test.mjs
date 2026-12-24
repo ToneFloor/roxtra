@@ -68,3 +68,14 @@ test("a badge number Roblox leaves out is unknown, never 0, and sorts last", () 
   assert.deepEqual([list[0].awarded, list[0].winRate], [null, null]);
   for (const [sort, ids] of [["mostWon", [3, 2, 1]], ["leastWon", [2, 3, 1]], ["rarest", [2, 3, 1]], ["easiest", [3, 2, 1]]]) assert.deepEqual(m.sortBadges(list, sort).map((x) => x.id), ids, sort);
 });
+
+test("songs and avatar type: a broken answer is no empty list and no guess", () => {
+  for (const bad of [null, {}, { songs: "x" }]) assert.throws(() => m.parseSongs(bad));
+  assert.deepEqual(m.parseSongs({ songs: [] }), []);
+  assert.deepEqual(m.parseSongs({ songs: [{ assetId: 5, title: "A", artist: "B", duration: 200, albumArtAssetId: 9 }, { assetId: 5, title: "again" }, { title: "no id" }, { assetId: 6, title: "C", duration: -1 }] }),
+    [{ id: 5, title: "A", artist: "B", seconds: 200, art: 9 }, { id: 6, title: "C", artist: "", seconds: 0, art: null }]);
+  assert.deepEqual(["MorphToR6", "MorphToR15", "PlayerChoice", 5].map((gameAvatarType) => m.parseStartType({ gameAvatarType })), ["R6", "R15", null, null]);
+  assert.deepEqual([null, {}, { playerAvatarType: 5 }, { playerAvatarType: "" }, { playerAvatarType: "R15" }].map(m.parseAvatarType), [null, null, null, null, "R15"]);
+  assert.equal(m.parseStartType("x"), null);
+  assert.deepEqual(m.keepAbsent(["b", "a"], ["x", "a", "s", "t", "b", "a"]), ["x", "b", "a", "s", "t"], "several absent tabs keep their order");
+});

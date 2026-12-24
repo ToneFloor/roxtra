@@ -14,6 +14,8 @@ const net = createNet({
   awake: async () => {},
 });
 export const { read, write, batch, pages, download, freshViewer, sleep } = net, raw = rawOf(net);
+/** Nothing was loaded again here: that is a page's question, asked by code that both share. */
+export const outdated = (): boolean => false;
 /** Only a page can say who it shows. Use whoIs(). */
 export const viewer = (): number | null => null;
 /** The signed-in user, or null: signed out or not known right now. */

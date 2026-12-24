@@ -6,11 +6,10 @@ const b = await load("", { code: "export * from \"./features/home-friends/home/r
 
 assert.equal(hp.friendRank("", "ingame"), 0, "Roblox's order: no rank");
 assert.equal(hp.friendRank("bogus,order", "ingame"), 0, "unknown order: no rank");
-assert.equal(hp.friendRank("studio,game,online,offline", "studio"), 1);
-assert.equal(hp.friendRank("studio,game,online,offline", "ingame"), 2);
-assert.equal(hp.friendRank("game,online,studio,offline", "online"), 2);
-assert.equal(hp.friendRank("online,game,studio,offline", "offline"), 4);
-assert.equal(hp.friendRank("online,game,studio,offline", undefined), 5, "no presence yet: after everyone");
+for (const o of hp.FRIEND_ORDERS) {
+  const ranks = [...o.split(",").map((k) => hp.friendRank(o, k === "game" ? "ingame" : k)), hp.friendRank(o, undefined)];
+  assert.ok(ranks.every((n, i) => n > (ranks[i - 1] ?? 0)), `${o}: rising in the order of the setting, no presence yet comes after everyone: ${ranks}`);
+}
 for (const o of hp.FRIEND_ORDERS) assert.deepEqual(o.split(",").sort(), ["game", "offline", "online", "studio"], o);
 assert.equal(hp.homeWidth(""), null);
 assert.equal(hp.homeWidth("wide"), "1600px");

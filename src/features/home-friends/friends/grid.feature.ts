@@ -1,6 +1,7 @@
 // Your own friends list on /users/friends: pins, Best friends, titles and categories on Roblox's cards, and a Filter and a Sort button.
 // Roblox's list is never rebuilt: order and hiding are CSS. Nothing is asked before Online, In game, Recently online or Trusted is used.
 import { h, type Feature, type Start } from "../../../core";
+import { many } from "../../../core/format";
 import { button, enter, icon, mask, mount, oops, pageCss, real, tip } from "../../../ui";
 import type { Reorder } from "../../../ui";
 import { openMenu, select } from "../../../ui/float.shared";
@@ -127,10 +128,11 @@ export const start: Start = async (ctx) => {
     filter.set({ label: now ? "Filter (1)" : "Filter", pressed: now ? true : null, disabled: !offers.length });
     tip(filter.el, "friends", now ? `${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "");
     sort.set({ value: chosen().sort });
-    const unsure = needsPresence(view.key, "pinned") && (asking ? CHECKING : cards.some((c) => !c.banned && !doing.has(c.id)) && UNSURE);
+    if (!asking) missed = cards.filter((c) => !c.banned && !doing.has(c.id)).length; // while we ask, the number of the last answer stays
+    const unsure = needsPresence(view.key, "pinned") && (asking ? CHECKING : missed > 0 && UNSURE);
     const nobody = !note && cards.length > 0 && !left;
     clear.el.hidden = !nobody || !!unsure;
-    tell(note || (nobody ? unsure || "No friends on this page match this filter." : ""));
+    tell(note || (nobody ? unsure || "No friends on this page match this filter." : unsure && missed ? `Couldn't check ${many(missed, "friend")}, so they are hidden.` : ""));
   };
   const tell = (line: string) => { if (said.textContent !== line) said.textContent = line; said.hidden = !line; };
 
@@ -198,7 +200,7 @@ export const start: Start = async (ctx) => {
   const soon = () => { if (due) return; due = true; queueMicrotask(() => { due = false; if (!ctx.signal.aborted) sync(); }); };
 
   // ── what Roblox knows, only when a filter needs it ──
-  let asking = 0;
+  let asking = 0, missed = 0; // missed: on this page, and Roblox did not say if they are online
   /** No answer about this person yet, or one from too long ago: a count with them in it is not known. */
   const old = (i: number, now = Date.now()) => now - (heard.get(i) ?? 0) >= OLD;
   const loadPresence = async (again = false): Promise<boolean> => {

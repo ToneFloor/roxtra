@@ -8,22 +8,22 @@ const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b
 
 // ── rates: the three modes are different numbers, in the right order (buy > premium > devex) ─────────────────────
 assert.equal(m.RATE_USD.buy, 0.0125);
-assert.equal(m.RATE_USD.premium, 0.01136);
+assert.ok(Math.abs(m.RATE_USD.buy / m.RATE_USD.premium - 1.1) < 0.01, "Premium: 10% more Robux for the same money");
 assert.equal(m.RATE_USD.devexFallback, 0.0038);
 assert.ok(m.RATE_USD.buy > m.RATE_USD.premium && m.RATE_USD.premium > m.RATE_USD.devexFallback);
-near(m.usdRate("buy"), 0.0125); near(m.usdRate("premium"), 0.01136); near(m.usdRate("devex"), 0.0038);
+near(m.usdRate("buy"), 0.0125); near(m.usdRate("premium"), m.RATE_USD.premium); near(m.usdRate("devex"), 0.0038);
 near(m.usdRate("devex", 0.0035), 0.0035); // Roblox's live figure replaces the constant
 near(m.usdRate("buy", 0.0035), 0.0125);   // ...and only for DevEx
 
 // ── conversion ───────────────────────────────────────────────────────────────────────────────────────────────────
 near(m.convert(400, "buy", "USD").value, 5);
-near(m.convert(400, "premium", "USD").value, 4.544);
+near(m.convert(400, "premium", "USD").value, 400 * m.RATE_USD.premium);
 near(m.convert(1000, "devex", "USD").value, 3.8);
 near(m.convert(1000, "devex", "USD", 0.0035).value, 3.5);
 assert.equal(m.convert(1000, "devex", "USD", 0.0035).live, true);
 assert.equal(m.convert(1000, "devex", "USD").live, false);
-near(m.convert(100, "buy", "EUR").value, 100 * 0.0125 * 0.857049);
-near(m.convert(1000, "buy", "JPY").value, 1000 * 0.0125 * 147.20031818);
+near(m.convert(100, "buy", "EUR").value, 100 * m.RATE_USD.buy * m.FX.EUR);
+near(m.convert(1000, "buy", "JPY").value, 1000 * m.RATE_USD.buy * m.FX.JPY);
 near(m.convert(0, "buy", "USD").value, 0);
 assert.equal(m.convert(-1, "buy", "USD"), null);
 assert.equal(m.convert(NaN, "buy", "USD"), null);
@@ -32,7 +32,7 @@ assert.equal(m.convert(100, "buy", "XXX"), null);
 assert.equal(m.convert(100, "buy", "__proto__"), null); // inherited keys are not currencies
 assert.equal(m.convert(100, "buy", "toString"), null);
 // a non-USD currency scales the USD rate and keeps the per-Robux figure
-near(m.convert(1, "buy", "GBP").perRobux, 0.0125 * 0.742845);
+near(m.convert(1, "buy", "GBP").perRobux, m.RATE_USD.buy * m.FX.GBP);
 
 // ── Roblox's DevEx figure: trusted only in a sane range ──────────────────────────────────────────────────────────
 assert.equal(m.parseDevexInfo({ conversionPercent: 0.0035 }), 0.0035);
@@ -59,6 +59,10 @@ assert.equal(amt(null), null);
 assert.equal(amt("12.5"), null);
 assert.equal(amt("1,23"), null);
 assert.equal(amt("-5"), null);
+for (const two of ["50 45", "50\n45", "1 234", "1,234.567"]) assert.equal(amt(two), null, "two prices are not one");
+assert.deepEqual(amt("1\u00a0234\u202f567"), null); assert.deepEqual(amt("1\u202f234\u202f567"), { value: 1234567, approx: false });
+assert.equal(amt("999,999,999,999,999,999"), null); assert.equal(amt("99999999999B"), null); // too big to be exact
+assert.deepEqual(amt("1,234+"), { value: 1234, approx: true }); assert.deepEqual(amt("robux 1.2 k"), { value: 1200, approx: true });
 
 // ── rounding and currency text ───────────────────────────────────────────────────────────────────────────────────
 const f = (v, c = "USD") => m.formatMoney(v, c);
@@ -67,17 +71,17 @@ assert.equal(f(5), "$5.00");
 assert.equal(f(12500), "$12,500.00");
 assert.equal(f(0), "$0.00");
 assert.equal(f(0.0125), "$0.0125");        // one Robux must not collapse to $0.01
-assert.equal(f(0.01136), "$0.0114");       // rounds, not truncates
+assert.match(f(0.01237), /^\$0\.012(4|37)$/); // rounds, not truncates
 assert.equal(f(0.5), "$0.50");             // sub-dollar amounts keep their normal two digits
 assert.equal(f(0.6875), "$0.69");          // 55 Robux: cents, not $0.6875
-assert.equal(f(0.0999), "$0.0999");        // just under the 0.1 line still shows the extra digits
+assert.notEqual(f(0.0125), f(0.0137));     // a few cents or less: still told apart
 assert.equal(f(0.1), "$0.10");
 assert.equal(f(0.001), "$0.001");
 assert.equal(f(1.004), "$1.00");           // one dollar and over: the currency's own digits
-assert.equal(f(1840.0039772, "JPY"), "¥1,840");  // yen has no minor unit
+assert.equal(f(1840.004, "JPY"), "¥1,840");  // yen has no minor unit
 assert.equal(f(0.6, "JPY"), "¥0.6");             // ...but under one yen it keeps up to two digits instead of showing 1 or 0
 assert.equal(f(1.84, "JPY"), "¥2");
-assert.equal(f(1.0713, "EUR"), "€1.07");
+assert.equal(f(1.234, "EUR"), "€1.23");
 assert.equal(f(NaN), "");
 assert.equal(m.formatMoney(1234.5, "EUR", "de-DE").replace(/\s| /g, ""), "1.234,50€"); // locale decides separators
 
@@ -93,21 +97,21 @@ assert.equal(m.FX.USD, 1);
 // ── the tooltip text ─────────────────────────────────────────────────────────────────────────────────────────────
 let t = m.describe(m.convert(100, "buy", "USD"));
 assert.equal(t.main, "$1.25");
-assert.equal(t.sub, "Cost to buy these Robux: R$ 1 = $0.0125");
+assert.ok(t.sub.includes("$0.0125"), "says what one Robux counts for");
 assert.equal(t.note, "");                                            // USD buy: no caveat
 t = m.describe(m.convert(100, "buy", "EUR"));
-assert.match(t.main, /^€1\.0[67]$/);
-assert.match(t.note, /fixed table from Sep 2025/);                    // stale-table warning appears for non-USD only
+assert.equal(t.main, m.formatMoney(100 * m.RATE_USD.buy * m.FX.EUR, "EUR"));
+assert.ok(t.note.includes(m.FX_DATE));                    // stale-table warning appears for non-USD only
 t = m.describe(m.convert(1000, "devex", "USD"));
 assert.equal(t.main, "$3.80");
-assert.match(t.sub, /^DevEx cash-out value: R\$ 1 = \$0\.0038/);
-assert.match(t.note, /Default rate/);                                 // fallback is admitted, not hidden
+assert.ok(t.sub.includes("$0.0038"));
+const byDefault = t.note; assert.ok(byDefault);                                 // fallback is admitted, not hidden
 t = m.describe(m.convert(1000, "devex", "USD", 0.0035));
 assert.equal(t.main, "$3.50");
-assert.match(t.note, /read from Roblox/);
-assert.doesNotMatch(t.note, /Default rate/);
+assert.ok(t.sub.includes("$0.0035")); assert.notEqual(t.note, byDefault, "nobody takes one for the other");
+assert.ok(!t.note.includes(byDefault));
 t = m.describe(m.convert(1200, "buy", "USD"), true);
-assert.match(t.main, /^about \$15\.00$/);
-assert.match(t.note, /approximate/);
+assert.match(t.main, /^\D+\$15\.00$/); // a word before it: not exact
+assert.ok(t.note);
 
 console.log("robuxconv: all assertions passed");

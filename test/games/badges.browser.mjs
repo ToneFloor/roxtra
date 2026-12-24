@@ -55,19 +55,19 @@ await checks(b, {
     await pick(p, "Easiest"); await until(() => names(p).then((x) => `${x.length} ${x[0]}`), `${SIZE} Badge 40`, "first page");
     assert.equal(await p.locator(".game-badges-list > ul.stack-list").isVisible(), false, "Roblox's list is hidden");
     await until(() => p.locator(".rx-badge-progress").innerText(), /of 40 badges/, "the line speaks about the sorted list");
-    await p.locator(".rx-bmore").getByRole("button", { name: "Next" }).click(); await until(() => names(p).then((x) => x[0]), `Badge ${40 - SIZE}`, "second page"); assert.match(await inside(p, ".rx-bmore"), new RegExp(`Page 2 of ${Math.ceil(40 / SIZE)}`));
+    await p.locator(".rx-bmore").getByRole("button", { name: "Next" }).click(); await until(() => names(p).then((x) => x[0]), `Badge ${40 - SIZE}`, "second page"); assert.match(await inside(p, ".rx-bmore"), new RegExp(`(?<!\\d)2\\D+${Math.ceil(40 / SIZE)}(?!\\d)`));
     await p.reload(); await p.locator(".game-badges-list").scrollIntoViewIfNeeded(); await until(() => names(p).then((x) => x[0]), "Badge 40", "remembered after a reload");
     await pick(p, "Roblox order"); await until(() => p.locator(".game-badges-list > ul.stack-list").isVisible().then(String), "true", "Roblox's list back"); await until(() => names(p).then((x) => x.length), 0, "ours has left");
   },
   async "a failed sort says so"() {
     const p = await show(gamePage(), { ...ROUTES, [LIST]: record((q, n) => n === 1 ? { status: 400 } : { json: { data: many, nextPageCursor: null } }) });
-    await pick(p, "Name: A to Z"); await until(() => inside(p, ".rx-bsort"), /Couldn't load all badges/, "message"); assert.equal(await p.locator(".game-badges-list > ul.stack-list").isVisible(), true);
+    await pick(p, "Name: A to Z"); await until(() => p.locator(".rx-bsort").getByRole("button", { name: "Try again" }).count(), 1, "message"); assert.equal(await p.locator(".game-badges-list > ul.stack-list").isVisible(), true);
     await press(p.locator(".rx-bsort").getByRole("button", { name: "Try again" })); await until(() => names(p).then((x) => x.length), SIZE, "after Try again");
   },
   async "hidden badges"() {
     const mine = record({ data: [badge(1), badge(77, { enabled: false }), badge(78, { awarder: { id: 999, type: "Place" } })], nextPageCursor: null });
     const p = await show(gamePage(), { ...ROUTES, [MINE]: mine, "https://develop.roblox.com/v2/universes/7/places*": { data: [{ id: 500, universeId: 7, name: "Lobby" }], nextPageCursor: null } });
-    const go = p.getByRole("button", { name: "Find hidden badges I earned" }); await go.waitFor(); assert.equal(mine.sent.length, 0, "nothing before the click");
-    await go.click(); await until(() => p.locator("#rx-hb a b").allInnerTexts().then(String), "Badge 77", "only this game's, not in its list"); assert.match(await inside(p, "#rx-hb"), /Disabled by the game/);
+    const go = p.locator("#rx-hb").getByRole("button"); await go.waitFor(); assert.equal(mine.sent.length, 0, "nothing before the click");
+    await go.click(); await until(() => p.locator("#rx-hb a b").allInnerTexts().then(String), "Badge 77", "only this game's, not in its list"); assert.match(await inside(p, "#rx-hb"), /disabled/i);
   },
 });

@@ -32,11 +32,11 @@ export function pickOutfit(ctx: Ctx, uid: number): void {
       all = [...all, ...p.rows.filter((o) => !all.some((x) => x.id === o.id))];
       next = p.next === next ? "" : p.next;
       foot.hidden = !next;
-      if (first) void swap(box, all.length ? h("div", null, grid.el, foot) : emptyState({ title: "You have no saved outfits", text: "Save one in the avatar editor first." }));
+      if (first) void swap(box, all.length ? h("div", null, grid.el, foot) : emptyState({ title: "No saved outfits yet", text: "Save one in the avatar editor first." }));
       grid.items(all);
     } catch (e) {
       if (life.signal.aborted) return;
-      if (all.length) said.textContent = "Couldn't load more outfits. Try again.";
+      if (all.length) said.textContent = "The next outfits couldn't be loaded. Try again.";
       else void swap(box, failed("Couldn't load your outfits.", e, () => void load()));
     } finally { more.set({ busy: false }); }
   }

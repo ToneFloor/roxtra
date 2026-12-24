@@ -29,7 +29,7 @@ const CSS = `
 
 const line = (o: Offer | undefined): (Node | string)[] => {
   const { kind, price } = priceOf(o);
-  if (kind === "unknown") return [];
+  if (kind === "unknown") return ["Price unknown"];
   if (kind === "free") return [h("span", { class: "text-robux-tile" }, "Free")];
   if (price === null) return [kind === "limited" ? "Price unavailable" : "Off sale"];
   return [h("span", { class: "icon-robux-16x16" }), h("span", { class: "text-robux-tile" }, number(price))];

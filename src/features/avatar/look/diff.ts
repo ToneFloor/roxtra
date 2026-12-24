@@ -1,5 +1,6 @@
-// What would change if `target` were worn instead of `cur`, and how we say it.
-import { COLOR_LABEL } from "./groups";
+// What would change if one look were worn instead of another, and that in words. People agree to these lines before anything is sent, and the
+// same comparison says after a save whether Roblox took it: a difference missed here is a change nobody agreed to.
+import { COLOR_LABEL, SCALE_LABEL } from "./groups";
 import { refineOf } from "./refine";
 import { COLOR_KEYS, isObj, SCALE_KEYS, type AvatarType, type ColorKey, type Look, type ScaleKey, type WAsset } from "./types";
 
@@ -10,43 +11,61 @@ export type Diff = {
   colors: { key: ColorKey; from: string; to: string }[];
   noop: boolean;
 };
-/** As text, whatever the order of the keys. */
-export const sorted = (v: unknown): string => JSON.stringify(v, (_k, x) => (isObj(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
 
-/** Layers: a higher order lies further out. The place each type starts at. The stored orders of 330 public avatars (2026-12-22) have these as the most common per type: hair 13 on 112 of 130, jacket 12,
- *  shirt 10, T-shirt 9, pants 6, shoes 5, lashes 1. Roblox refuses the whole list when one of these types comes without an order. */
-export const LAYER_ORDER: Readonly<Record<number, number>> = { 76: 0, 77: 1, 70: 5, 71: 5, 66: 6, 69: 7, 72: 8, 64: 9, 65: 10, 68: 11, 67: 12, 41: 13, 88: 14, 89: 15, 90: 16 };
-export const orderOf = (a: WAsset): number => { const o = a.meta?.["order"]; return typeof o === "number" && Number.isFinite(o) ? o : LAYER_ORDER[a.assetType.id] ?? 0; };
+/** JSON that is the same whatever order the keys were in. For comparing only. */
+export const sorted = (v: unknown): string =>
+  JSON.stringify(v, (_, x: unknown) => isObj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x) ?? "undefined";
 
-/** What an item's extras come to: one that is not said counts as its default, and the version is no part of the look. */
-const extras = (a: WAsset): string => sorted({ ...Object.fromEntries(Object.entries(a.meta ?? {}).filter(([k, v]) => k !== "version" && v !== null && v !== false)), ...refineOf(a), order: orderOf(a), puffiness: a.meta?.["puffiness"] ?? 1 });
-export const sameExtras = (a: WAsset, b: WAsset): boolean => extras(a) === extras(b);
-/** `l` as a target that says everything: an item without extras has none, also when it had some before. */
-export const whole = (l: Look): Look => ({ ...l, assets: l.assets.map((a) => (a.meta ? a : { ...a, meta: {} })) });
-
-/** A side that does not say (null, or an item of `target` without its extras) claims no change. */
-export function diffLooks(cur: Look, target: Look): Diff {
-  const was = new Map(cur.assets.map((a) => [a.id, a])), will = new Set(target.assets.map((a) => a.id));
-  const added = target.assets.filter((a) => !was.has(a.id)), kept = target.assets.filter((a) => was.has(a.id)), removed = cur.assets.filter((a) => !will.has(a.id));
-  const metaChanged = kept.filter((a) => a.meta && !sameExtras(was.get(a.id)!, a));
-  const type = cur.type && target.type && cur.type !== target.type ? { from: cur.type, to: target.type } : null;
-  const cs = cur.scales, ts = target.scales, cc = cur.colors, tc = target.colors;
-  const scales = cs && ts ? SCALE_KEYS.filter((k) => Math.abs(cs[k] - ts[k]) >= 0.005).map((key) => ({ key, from: cs[key], to: ts[key] })) : [];
-  const colors = cc && tc ? COLOR_KEYS.filter((k) => cc[k] !== tc[k]).map((key) => ({ key, from: cc[key], to: tc[key] })) : [];
-  return { added, removed, kept, metaChanged, type, scales, colors, noop: !(added.length || removed.length || metaChanged.length || type || scales.length || colors.length) };
+/** Asset type to the layer it starts on; higher lies further out. Exactly the types Roblox refuses without an order: plan.ts relies on that.
+ *  In 330 public avatars (2026-12-22) these were the most common ones for lashes, shoes, pants, T-shirt, shirt, jacket and hair. */
+export const LAYER_ORDER: Readonly<Record<number, number>> = {
+  76: 0, 77: 1, // eyebrows, eyelashes
+  70: 5, 71: 5, 66: 6, 69: 7, 72: 8, // shoes, pants, shorts, dress or skirt
+  64: 9, 65: 10, 68: 11, 67: 12, // T-shirt, shirt, sweater, jacket
+  41: 13, 88: 14, 89: 15, 90: 16, // hair; face, lip and eye makeup
+};
+export function orderOf(a: WAsset): number {
+  const own = a.meta?.order;
+  return typeof own === "number" && Number.isFinite(own) ? own : LAYER_ORDER[a.assetType.id] ?? 0;
 }
 
-const num = (n: number) => String(Math.round(n * 100) / 100);
-/** Lines for a confirm. `verbs`: the same change read as wearing, saving or replacing. `withIds`: two items can have the same name. */
-export function describeDiff(d: Diff, verbs = { add: "Put on", remove: "Take off" }, withIds = false): string[] {
-  const id = (a: WAsset) => (withIds ? ` #${a.id}` : ""), names = (xs: readonly WAsset[]) => xs.map((a) => `${a.name}${id(a)} (${a.assetType.name})`).join(", ");
-  if (d.noop) return ["Nothing would change."];
-  const out: string[] = [];
-  if (d.removed.length) out.push(`${verbs.remove} (${d.removed.length}): ${names(d.removed)}`);
-  if (d.added.length) out.push(`${verbs.add} (${d.added.length}): ${names(d.added)}`);
-  if (d.metaChanged.length) out.push(`Adjustments changed on (${d.metaChanged.length}): ${d.metaChanged.map((a) => a.name + id(a)).join(", ")}`);
-  if (d.type) out.push(`Avatar type: ${d.type.from} to ${d.type.to}`);
-  if (d.scales.length) out.push(`Body scales: ${d.scales.map((s) => `${s.key} ${num(s.from)} to ${num(s.to)}`).join(", ")}`);
-  if (d.colors.length) out.push(`Body colors: ${d.colors.map((c) => `${COLOR_LABEL[c.key]} ${c.from} to ${c.to}`).join(", ")}`);
-  return out;
+/** Everything people can see of the extras, with what is not said filled in. `version` can't be seen. */
+function extras(a: WAsset): string {
+  const { order, version, position, rotation, scale, ...rest } = a.meta ?? {};
+  const said = Object.entries(rest).filter(([, v]) => v !== null && v !== undefined && v !== false);
+  return sorted([orderOf(a), refineOf(a), { puffiness: 1, ...Object.fromEntries(said) }]);
+}
+export const sameExtras = (a: WAsset, b: WAsset): boolean => extras(a) === extras(b);
+
+/** The same look as a target that says everything: without it, an item without extras means "does not say". */
+export const whole = (l: Look): Look => ({ ...l, assets: l.assets.map((a) => (a.meta ? a : { ...a, meta: {} })) });
+
+/** More than rounding (depth moves in half steps), less than one step of 0.01. */
+const SCALE_NOISE = 0.006;
+export function diffLooks(cur: Look, target: Look): Diff {
+  const worn = new Map(cur.assets.map((a) => [a.id, a])), added: WAsset[] = [], kept: WAsset[] = [], metaChanged: WAsset[] = [];
+  for (const a of target.assets) {
+    const old = worn.get(a.id);
+    (old ? kept : added).push(a);
+    if (old && a.meta && !sameExtras(old, a)) metaChanged.push(a);
+  }
+  const stays = new Set(kept.map((a) => a.id)), removed = cur.assets.filter((a) => !stays.has(a.id));
+  const { type: from, scales: s1, colors: c1 } = cur, { type: to, scales: s2, colors: c2 } = target, type = from && to && from !== to ? { from, to } : null;
+  const scales = s1 && s2 ? SCALE_KEYS.map((key) => ({ key, from: s1[key], to: s2[key] })).filter((x) => Math.abs(x.from - x.to) > SCALE_NOISE) : [];
+  const colors = c1 && c2 ? COLOR_KEYS.map((key) => ({ key, from: c1[key], to: c2[key] })).filter((x) => x.from !== x.to) : [];
+  return { added, removed, kept, metaChanged, type, scales, colors, noop: !type && ![added, removed, metaChanged, scales, colors].some((l) => l.length) };
+}
+
+const TWO_DECIMALS = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+/** One line per kind of change. Every item is named: people agree to this list. withIds: for two changes that would read the same. */
+export function describeDiff(d: Diff, verbs: { add: string; remove: string } = { add: "Put on", remove: "Take off" }, withIds = false): string[] {
+  if (d.noop) return ["Nothing changes."];
+  const items = (verb: string, l: WAsset[]) => l.length ? [`${verb} (${l.length}): ${l.map((a) => `${a.name}${withIds ? ` #${a.id}` : ""} (${a.assetType.name})`).join(", ")}`] : [];
+  const parts = (what: string, l: { name: string; from: string; to: string }[]) => l.length ? [`${what}: ${l.map((x) => `${x.name} ${x.from} → ${x.to}`).join("; ")}`] : [];
+  return [
+    ...items(verbs.remove, d.removed), ...items(verbs.add, d.added), ...items("Layer, position or other adjustments changed", d.metaChanged),
+    ...(d.type ? [`Avatar: ${d.type.from} → ${d.type.to}`] : []),
+    ...parts("New sizes", d.scales.map(({ key, from, to }) => ({ name: SCALE_LABEL[key], from: TWO_DECIMALS.format(from), to: TWO_DECIMALS.format(to) }))),
+    ...parts("New colors", d.colors.map(({ key, from, to }) => ({ name: COLOR_LABEL[key], from, to }))),
+  ];
 }

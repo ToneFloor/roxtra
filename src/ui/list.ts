@@ -35,17 +35,19 @@ export const rows = <T>(o: ListOptions<T>, role: { all: string | null; one: stri
     if (!width || !el.isConnected) return fresh;
     const box = o.scroller?.getBoundingClientRect(), top = el.getBoundingClientRect().top;
     const [a, b] = range(top, Math.max(0, box?.top ?? 0), Math.min(innerHeight, box?.bottom ?? innerHeight), step, cols, all.length);
-    const keep = new Set<string>();
+    const keep = new Set(all.slice(a, b).map(o.key));
+    // first, so that the rows that stay are not moved. The one with the focus stays too
+    let stay: Cell<T> | undefined;
+    for (const [key, c] of cells) if (!keep.has(key)) { if (c.el.contains(focused(c.el))) stay = c; else { c.el.remove(); cells.delete(key); } }
+    let next = el.firstElementChild;
     for (let i = a; i < b; i++) {
       const item = all[i] as T, key = o.key(item);
-      keep.add(key);
       let c = cells.get(key);
       if (!c) { c = { el: h("div", { role: role.one }), item, at: i }; cells.set(key, c); fresh.add(key); lay(c); fill(c); }
       // reading order follows the list, also for the keyboard and screen readers
-      const before = el.children[i - a];
-      if (before !== c.el) el.insertBefore(c.el, before ?? null);
+      if (stay && next === stay.el && stay.at < i) next = next.nextElementSibling;
+      if (next === c.el) next = next.nextElementSibling; else el.insertBefore(c.el, next);
     }
-    for (const [key, c] of cells) if (!keep.has(key) && !c.el.contains(focused(c.el))) { c.el.remove(); cells.delete(key); } // the row with the focus stays
     return fresh;
   };
   const soon = () => { due ||= requestAnimationFrame(draw); };

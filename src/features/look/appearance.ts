@@ -50,10 +50,10 @@ ${B} .container-header{margin-bottom:4px!important}${B} :is(.game-carousel,.game
 ${B}:where(.light-theme) :where(.section-content:not(.remove-panel),.game-home-page-container>div){background-color:var(--color-surface-300);border-radius:var(--rx-radius,0);box-shadow:0 1px 4px rgba(25,25,25,.3)}`],
 ];
 
-// "Lighter visuals". Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by ROXTRA's GPL grant.
-// styles/v2-main.css (:root.rgu-lighter), src/main-1.js:111087. --rx-lite tells the 3D viewer to turn only under the pointer.
-const FX = ":is([class*=effect-],[class*=profile-card-skin-],.profile-banner[class*=banner-fx-])";
-const LIGHTER = `:root{--rx-lite:1}:root,:root *,:root ::before,:root ::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}${FX},${FX}::before,${FX}::after{animation-play-state:paused!important}`;
+// "Lighter visuals": no frosted glass, and Roblox's looping decorations stop where they are. The id matches nothing: it makes the rules stronger than Roblox's own !important.
+const ANY = ":is(*,#rx-any)", EFFECT = ":is([class*=effect-],#rx-any):not([class*=rx-effect-])";
+const withParts = (sel: string, more = "") => [sel, `${sel}::before`, `${sel}::after`].join() + more;
+const LIGHTER = `:root{--rx-lite:1}${withParts(ANY, `,${ANY}::backdrop`)}{backdrop-filter:none!important}${withParts(EFFECT)}{animation-play-state:paused!important}`;
 
 const CALM = "*,::before,::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}";
 

@@ -4,7 +4,7 @@ import { update } from "../../../core/store";
 import { reorder } from "../../../ui/flow.shared";
 import { sectionWrap } from "../home/sections";
 import { ICONS, LISTS } from "../layout/live";
-import { normalizeLayout, tooLong, type LayoutCfg, type Region } from "../layout/model";
+import { addLink, normalizeLayout, removeLink, tooLong, type LayoutCfg, type ListCfg, type Region } from "../layout/model";
 import { LAYOUT_KEY, showLayout } from "../public";
 
 export const homeBox = (): HTMLElement | null => sectionWrap(document.querySelector(".game-home-page-container .friend-carousel-container"));
@@ -42,6 +42,19 @@ export function editLayout(change: (now: LayoutCfg) => Partial<LayoutCfg> | null
   last = p.catch(() => {});
   return p;
 }
-/** Takes one edit back. false: its lists were changed again since, so nothing was done. */
+/** The edit from `was` to `then` only removed a link, and the list changed since: the link goes back to its place in the list of now. null: it was something else, or there is no room. */
+function linkBack(was: ListCfg, then: ListCfg, now: ListCfg): ListCfg | null {
+  const l = was.links.find((x) => same(removeLink(was, x.key), then));
+  if (!l) return null;
+  const { list, error } = addLink(now, l.label, l.url), key = list.order.at(-1)!; // a newer link may have its old key
+  if (error) return null;
+  const next = was.order.slice(was.order.indexOf(l.key) + 1).find((k) => now.order.includes(k));
+  return { ...list, order: next ? now.order.flatMap((k) => k === next ? [key, k] : [k]) : list.order, hidden: was.hidden.includes(l.key) ? [...list.hidden, key] : list.hidden };
+}
+/** Takes one edit back. false: its lists were changed again since, so nothing was done. Only a removed link comes back all the same. */
 export const undoLayout = async ({ before, next, regions }: Step): Promise<boolean> =>
-  !!await editLayout((now) => regions.every((r) => same(now[r], next[r])) ? Object.fromEntries(regions.map((r) => [r, before[r]])) : null);
+  !!await editLayout((now) => {
+    if (regions.every((r) => same(now[r], next[r]))) return Object.fromEntries(regions.map((r) => [r, before[r]]));
+    const [r] = regions, list = r && regions.length === 1 ? linkBack(before[r], next[r], now[r]) : null;
+    return r && list ? { [r]: list } : null;
+  });

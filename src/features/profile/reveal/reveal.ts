@@ -72,6 +72,7 @@ export function reveal(ctx: Ctx): void {
       const src = await (p.banned ? import("./pictures").then((m) => m.picture(p.id)) : thumb(ctx, "users/avatar", p.id)).catch(() => null), box = card.querySelector(".avatar-card-image");
       const good = !!src && await Object.assign(new Image(), { src }).decode().then(() => true, () => false);
       if (!here) return;
+      if (src && !good && p.banned) void import("./pictures").then((m) => m.forget(p.id, src)).catch(() => {});
       if (!good) { if (again) ctx.after(95_000, () => { if (here) void picture(p, again - 1); }); return; } // pictures.ts starts a lost one anew after 90 s
       const look = hit!.bare ? "rx-rv-full" : "rx-rv-img", olds = hit!.pictures.filter((i) => i.isConnected), mine: HTMLImageElement[] = [];
       for (const old of olds.length ? olds : [null]) {

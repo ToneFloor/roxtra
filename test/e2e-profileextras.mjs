@@ -207,7 +207,7 @@ try {
   await graph.waitFor(); await duration.waitFor();
   await page.waitForFunction(() => document.querySelector(".rx-stat[data-rx=friends]")?.getAnimations({ subtree: true }).length === 0); // it fades in
   const friend = await duration.evaluate((e) => ({ text: e.textContent, opacity: getComputedStyle(e).opacity, off: e.parentElement.firstElementChild.getAttribute("aria-disabled") }));
-  check("disabled native Friends stays disabled without dimming the duration", friend.text === "Friends since today" && friend.opacity === "1" && friend.off === "true", JSON.stringify(friend));
+  check("disabled native Friends stays disabled without dimming the duration", friend.text === "New friend today" && friend.opacity === "1" && friend.off === "true", JSON.stringify(friend));
   check("graph between stats and bio has both figures", await graph.evaluate(a =>
     a.textContent === "Rolimons value R$ 1,356,466,797 · RAP R$ 432,413,636" && a.href === "https://www.rolimons.com/player/42" &&
     a.nextElementSibling.matches("p") && /graph/.test(a.title) && !a.classList.contains("radius-circle")));

@@ -1,61 +1,42 @@
-// Reading Roblox's own trade page: by its words and links, because its class names change. Unsure means null, never a guess.
+// The rules for reading Roblox's trades page: its tabs, links and numbers, and which trade is which row. Unsure means null or nothing, never a guess.
 
-const flat = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
-export type TradeList = "Inbound" | "Outbound" | "Completed" | "Inactive";
+/** Roblox's tabs, in the order they always stand in. Their words are translated. */
+export const LISTS = ["Inbound", "Outbound", "Completed", "Inactive"] as const;
+export type TradeList = (typeof LISTS)[number];
 
-/** "Items you gave", "Items you will receive", and "Your Offer", "Your Request" where a trade is made: whose side is it? */
-export function sideOfHeading(text: string): "give" | "get" | null {
-  const t = flat(text).toLowerCase();
-  if (t.length > 40 || !/^(items? you|your (offer|request))\b/.test(t)) return null;
-  return /\b(gave|give|giving|offer(ed|ing)?)\b/.test(t) ? "give" : /\b(received?|receiving|get|got|getting|request(ed)?)\b/.test(t) ? "get" : null;
+const hrefOf = (a: Element | null): string => a?.getAttribute("href") ?? "";
+/** The user a link to a profile leads to. */
+export const userIn = (a: Element | null): number | null => Number(/\/users\/(\d{1,15})\//.exec(hrefOf(a))?.[1]) || null;
+/** The item or bundle a link leads to. `id` 0: the link says none. */
+export function itemIn(a: Element | null): { id: number; bundle: boolean } {
+  const m = /\/(catalog|bundles)\/(\d{1,15})(?!\d)/.exec(hrefOf(a));
+  return { id: Number(m?.[2] ?? 0), bundle: m?.[1] === "bundles" };
 }
-const TABS: Readonly<Record<string, TradeList>> = { received: "Inbound", inbound: "Inbound", sent: "Outbound", outbound: "Outbound", completed: "Completed", closed: "Inactive", inactive: "Inactive" };
-export const tabType = (text: string): TradeList | null => { const t = flat(text).toLowerCase(); return Object.hasOwn(TABS, t) ? TABS[t]! : null; };
-/** A row's status words, for when no tab says that it is the open one. */
-export function tabOfStatus(text: string): TradeList | null {
-  const t = normName(text);
-  return t === "completed" ? "Completed" : /^(declined|expired|countered|cancell?ed|rejected)$/.test(t) ? "Inactive" : null;
-}
-/** "R$ 1,234" is 1234. "1.2K" is null: the real amount isn't on the page. So is "1 234" with a plain space: that can be two numbers. */
-export function wholeNumber(text: string): number | null {
-  const t = text ?? "", n = /\d{1,3}(?:[,.'\u2019\u00a0\u2009\u202f]\d{3})+(?!\d)|\d+/.exec(t);
-  return n && !/^(?:\s\d{3}(?!\d)|[,.'\u2019]\d)/.test(t.slice(n.index + n[0].length)) && !/\d[.,]?\d*\s*[kmb]\+?\b/i.test(t) ? Number(n[0].replace(/\D/g, "")) : null;
-}
-export function assetIdOf(href: string | null | undefined): number | null {
-  const n = Number(/\/catalog\/(\d{1,15})(?:[/?#]|$)/i.exec(href ?? "")?.[1]);
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
+/** "1,234", "1.234" and "1 234" are 1234, as each language writes it. "1.2K" is null: the real amount isn't there. */
+export function wholeNumber(text: string | null | undefined): number | null {
+  const t = (text ?? "").trim();
+  return /^(\d+|\d{1,3}([.,'\u2019\s]\d{2,3})*[.,'\u2019\s]\d{3})$/.test(t) ? Number(t.replace(/\D/g, "")) : null;
 }
 
-/** A name the way rows show it. */
-export const normName = (s: string | null | undefined): string => flat(s).replace(/^@/, "").toLowerCase();
-type Named = { user: { id: number; name?: string; displayName?: string } };
-const namesOf = (t: { user: { name?: string; displayName?: string } }): string[] => [...new Set([normName(t.user.name), normName(t.user.displayName)])].filter((n) => n.length >= 3);
-export const partnerNames = (trades: readonly { user: { name?: string; displayName?: string } }[]): Set<string> => new Set(trades.flatMap(namesOf));
-/** Does the name stand alone in the text? "bob" is not in "Bobby" and "ted" is not in "Completed". Both in small letters. */
-const has = (text: string, name: string): boolean => { for (let i = text.indexOf(name); i >= 0; i = text.indexOf(name, i + 1)) if (![text[i - 1], text[i + name.length]].some((c) => /[\p{L}\p{N}_]/u.test(c ?? ""))) return true; return false; };
-/** Can this trade's partner be the one in the words beside "Trade with"? Without words nobody is ruled out. */
-export const isWith = (t: Named, said: string): boolean => { const low = flat(said).toLowerCase(); return !low || [t.user.name, t.user.displayName].map(normName).some((n) => n && has(low, n)); };
 /** Roblox's trade list leaves names out for some users. */
-export const namelessUsers = (trades: readonly Named[]): number[] => [...new Set(trades.filter((t) => t.user?.id > 0 && !(t.user.name && t.user.displayName)).map((t) => t.user.id))];
+export const namelessUsers = (trades: readonly { user: { id: number; name?: string; displayName?: string } }[]): number[] => [...new Set(trades.filter((t) => t.user?.id > 0 && !(t.user.name && t.user.displayName)).map((t) => t.user.id))];
 
-/** Which trade is which row. `rows`: their texts in page order; `trades`: Roblox's list, same order. Two trades with one partner keep their
- *  order; when the page has more or fewer rows for that partner than we have trades, nobody can say which is which: none. Unless the page only shows the first of our trades: then row by row,
- *  without the last rows that would fit just as well if one trade had gone or come in between. */
-export function matchRows(rows: readonly string[], trades: readonly { id: number; user: { name: string; displayName?: string } }[]): Map<number, number> {
-  const out = new Map<number, number>(), low = rows.map((r) => flat(r).toLowerCase());
-  const fits = (k: number, n: number) => !!trades[n] && namesOf(trades[n]).some((name) => has(low[k]!, name));
-  if (low.length < trades.length && low.every((_, k) => fits(k, k))) {
-    let sure = low.length;
-    while (sure && fits(sure - 1, sure)) sure--;
-    return new Map(trades.slice(0, sure).map((t, k) => [k, t.id]));
+/** Which of the `m` trades each of the `n` rows is. Both are in Roblox's order, and each can have some that the other lacks. A pair counts only when it is part
+ *  of every longest way to lay the two side by side: with one row for two trades of one partner, nobody can say which one it is. */
+export function sureMatches(n: number, m: number, same: (row: number, trade: number) => boolean): Map<number, number> {
+  const table = () => Array.from({ length: n + 1 }, () => new Uint16Array(m + 1)), above = table(), below = table(), out = new Map<number, number>();
+  const fit = Array.from({ length: n }, (_, i) => Uint8Array.from({ length: m }, (_, j) => Number(same(i, j))));
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) above[i]![j] = Math.max(above[i - 1]![j]!, above[i]![j - 1]!, above[i - 1]![j - 1]! + fit[i - 1]![j - 1]!);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) below[i]![j] = Math.max(below[i + 1]![j]!, below[i]![j + 1]!, below[i + 1]![j + 1]! + fit[i]![j]!);
+  const most = below[0]![0]!;
+  for (let i = 0; i < n; i++) {
+    const can: number[] = [];
+    let without = false;
+    for (let j = 0; j <= m; j++) {
+      if (above[i]![j]! + below[i + 1]![j]! === most) without = true;
+      if (fit[i]![j] && above[i]![j]! + 1 + below[i + 1]![j + 1]! === most) can.push(j);
+    }
+    if (!without && can.length === 1) out.set(i, can[0]!);
   }
-  const hits = trades.map((t) => { const names = namesOf(t); return low.flatMap((r, k) => (names.some((n) => has(r, n)) ? [k] : [])); });
-  const sure = hits.map((mine) => { const near = hits.filter((h) => h.some((k) => mine.includes(k))); return near.length === new Set(near.flat()).size; });
-  const unsure = new Set<number>();
-  trades.forEach((t, n) => {
-    const i = hits[n]!.find((k) => !out.has(k));
-    if (i !== undefined) { out.set(i, t.id); if (!sure[n]) unsure.add(i); }
-  });
-  for (const i of unsure) out.delete(i);
   return out;
 }

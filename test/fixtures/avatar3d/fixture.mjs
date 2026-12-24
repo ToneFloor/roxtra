@@ -1,5 +1,5 @@
 // Synthetic but realistic Roblox 3D-thumbnail fixture for the viewer tests (MOCK data, generated here, nothing recorded).
-// Mirrors the real shape found on 2026-12-15 (docs/port/specs/avatar3d.md): OBJ `v` lines carry 7 numbers
+// Mirrors the real shape of Roblox's own file, read on 2026-12-15: OBJ `v` lines carry 7 numbers
 // (x y z r g b a), several `usemtl` groups, `vt`/`vn`, an MTL with map_Kd textures, the model sits ~100 units up.
 // Deliberately mixed: torso/limbs have `vn` (flat boxes), head and hair have NONE (the viewer must compute smooth
 // normals), hair has vertex colours, the visor is see-through (d 0.45) and listed before the head so sorting matters.

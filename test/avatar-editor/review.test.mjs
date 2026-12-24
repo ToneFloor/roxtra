@@ -73,7 +73,7 @@ test("Roblox suddenly says nothing is worn: nothing is sent, and the draft stays
   await press(); assert.equal(w.sent.length, 0); assert.match(said.at(-1).text, /wear nothing/); assert.equal(ids(store.doc), "1,2,3"); assert.equal(ids(store.saved), "1,2");
   store.set({ ...store.doc, look: look([]) }); await press(); assert.equal(store.dirty.length, 0, "taking everything off yourself is fine");
 });
-const badReads = [["an error", (w, real) => { globalThis.fetch = (u, o) => String(u).endsWith("/v2/avatar/avatar") ? Promise.resolve(new Response("{}", { status: 500 })) : real(u, o); }, /error \(500\)/],
+const badReads = [["an error", (w, real) => { globalThis.fetch = (u, o) => String(u).endsWith("/v2/avatar/avatar") ? Promise.resolve(new Response("{}", { status: 500 })) : real(u, o); }, /\b500\b/],
   ["an answer that makes no sense", (w) => { w.worn = {}; }, /couldn't be read/], ["another account", (w) => { w.me = 11; }, /^You switched accounts/]];
 const start = () => { const told = [], x = editor(); return { ...x, told, bare: p.makeStore(D()), reads: (store) => p.reader({ signal: new AbortController().signal }, ME, store, (s) => told.push(s)) }; };
 /** The reader's own waits between two tries, without waiting for them. */
@@ -93,7 +93,7 @@ test("Roblox stays silent: its own editor comes back after 30 s, counted while s
   globalThis.setInterval = (f, ms) => { clocks.push(ms === 1000 ? tick(() => { ticks++; f(); }, 5) : tick(f, ms)); return clocks.at(-1); }; globalThis.setTimeout = (f, ms, ...a) => time(f, ms === 6000 ? 20 : ms, ...a); // a second is over in 5 ms, and the core's 6 s of silence in 20
   const { told, bare, reads } = start(), real = globalThis.fetch; globalThis.fetch = (u, o) => String(u).endsWith("/v2/avatar/avatar") ? (sent++, new Promise(() => {})) : real(u, o);
   document.hidden = true; const first = reads(bare).first(Promise.resolve()); for (let i = 0; i < 200 && ticks < 40; i++) await later(5); assert.deepEqual([told, sent, ticks >= 40], [[], 0, true]);
-  document.hidden = false; document.dispatchEvent(new Event("visibilitychange")); assert.equal(await soon(first), false); assert.deepEqual([bare.ready, told], [false, [{ rxEditor: "unread", why: "Roblox did not answer." }]]); assert.equal(sent, 2, "the read and its second copy");
+  document.hidden = false; document.dispatchEvent(new Event("visibilitychange")); assert.equal(await soon(first), false); assert.equal(bare.ready, false); assert.equal(told.length, 1); assert.equal(told[0].rxEditor, "unread"); assert.ok(told[0].why, "with a reason"); assert.equal(sent, 2, "the read and its second copy");
   const other = start(); assert.equal(await soon(other.reads(other.bare).first(new Promise(() => {}))), true); assert.deepEqual([other.bare.ready, other.told], [true, []]);
 });
 test("the first read fails: the page is told to bring back Roblox's editor, with the reason", async (t) => { // breaks if the editor stays open without an avatar

@@ -1,66 +1,97 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js (outfit rotator rules 201296-201584, runner 143867-143923).
-// Outfit rotator: when it runs, what comes next, and for whom. The saved shape is 0.8.0's.
+// The outfit rotator's rules: when a change is due, which outfit is next, for which account, and the words about it. Only computes; the time is handed in.
 import { clock } from "../../../core/format";
 import { isObj, posInt } from "./types";
 
 export const ROTATOR_KEY = "roxtra.outfitRotator";
-export const ROTATION_INTERVALS: readonly number[] = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440]; // minutes
+/** Minutes, rising. More may come; one that somebody saved never goes. */
+export const ROTATION_INTERVALS: readonly number[] = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440];
 export const DEFAULT_INTERVAL = 60, MAX_INTERVAL = 1440, MIN_ROTATION_OUTFITS = 2, MAX_ROTATION_OUTFITS = 100;
-/** Never in the first seconds of a page, and tabs don't all wake together. */
-export const ROTATOR_MIN_DELAY_MS = 20_000, ROTATOR_JITTER_MS = 5_000;
-/** After claiming a turn a tab waits, reads again, and only goes on if its claim is still there. */
-export const ROTATOR_CLAIM_WAIT_MS = 1_500, ROTATOR_CLAIM_STALE_MS = 60_000;
+/** Who opens a page only to click on has left by then. */
+export const ROTATOR_MIN_DELAY_MS = 15_000;
+/** So that tabs opened together don't wake together. */
+export const ROTATOR_JITTER_MS = 5000;
+/** Between taking a turn and the look if it is still ours: storage reaches every tab within that. */
+export const ROTATOR_CLAIM_WAIT_MS = 1500;
+/** Reading an outfit can take two lost answers and a wait for another change. Older than this: the tab is gone. */
+export const ROTATOR_CLAIM_STALE_MS = 120_000;
+const MINUTE = 60_000;
+/** A last change further ahead than this was saved with a wrong clock. */
+const AHEAD = MINUTE;
+
 export type RotatorState = {
-  enabled: boolean; userId: number; outfitIds: number[]; intervalMinutes: number;
-  lastRotatedAt: number; lastOutfitId: number | null; lastOutfitName: string | null; lastResult: "worn" | "failed" | null; claim: string | null;
+  enabled: boolean;
+  /** The account that pressed Start. 0: nobody. */
+  userId: number;
+  outfitIds: number[];
+  intervalMinutes: number;
+  /** The last change, or Start. 0: never. */
+  lastRotatedAt: number;
+  lastOutfitId: number | null;
+  /** null also when nothing of it is known to be on. */
+  lastOutfitName: string | null;
+  lastResult: "worn" | "failed" | null;
+  /** "<ms> <name>": a tab has the turn. A small number alone: turns lost in a row before anything was sent. */
+  claim: string | null;
 };
-export const DEFAULT_ROTATOR: RotatorState = { enabled: false, userId: 0, outfitIds: [], intervalMinutes: DEFAULT_INTERVAL, lastRotatedAt: 0, lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null };
-/** The next allowed interval up. */
-export const clampInterval = (n: unknown): number => (typeof n !== "number" || !Number.isFinite(n) ? DEFAULT_INTERVAL : ROTATION_INTERVALS.find((v) => v >= n) ?? MAX_INTERVAL);
+
+export const clampInterval = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) ? ROTATION_INTERVALS.find((m) => m >= n) ?? MAX_INTERVAL : DEFAULT_INTERVAL);
 export function normalizeRotator(raw: unknown): RotatorState {
-  if (!isObj(raw)) return { ...DEFAULT_ROTATOR, outfitIds: [] };
-  const ids = Array.isArray(raw.outfitIds) ? raw.outfitIds.map(posInt).filter((n): n is number => !!n) : [];
+  const r: Record<string, unknown> = isObj(raw) ? raw : {}, at = r["lastRotatedAt"], name = r["lastOutfitName"], how = r["lastResult"], claim = r["claim"], ids = r["outfitIds"];
   return {
-    enabled: raw.enabled === true, userId: posInt(raw.userId) ?? 0, outfitIds: [...new Set(ids)].slice(0, MAX_ROTATION_OUTFITS), intervalMinutes: clampInterval(raw.intervalMinutes),
-    lastRotatedAt: typeof raw.lastRotatedAt === "number" && Number.isFinite(raw.lastRotatedAt) ? raw.lastRotatedAt : 0,
-    lastOutfitId: posInt(raw.lastOutfitId), lastOutfitName: typeof raw.lastOutfitName === "string" ? raw.lastOutfitName : null,
-    lastResult: raw.lastResult === "worn" || raw.lastResult === "failed" ? raw.lastResult : null, claim: typeof raw.claim === "string" ? raw.claim : null,
+    enabled: r["enabled"] === true, userId: posInt(r["userId"]) ?? 0,
+    outfitIds: [...new Set(Array.isArray(ids) ? ids.flatMap((x: unknown) => posInt(x) ?? []) : [])].slice(0, MAX_ROTATION_OUTFITS),
+    intervalMinutes: clampInterval(r["intervalMinutes"]), lastRotatedAt: typeof at === "number" && Number.isFinite(at) && at > 0 ? at : 0,
+    lastOutfitId: posInt(r["lastOutfitId"]) ?? null, lastOutfitName: typeof name === "string" ? name : null,
+    lastResult: how === "worn" || how === "failed" ? how : null, claim: typeof claim === "string" ? claim : null,
   };
 }
-/** Asked right before each change, with the account Roblox reports now. "stop": somebody else is signed in, switch off. "wait": we don't know, skip this turn. */
-export const rotatorAccountCheck = (ownerId: number, signedIn: number | null | undefined): "go" | "stop" | "wait" =>
-  !(ownerId > 0) ? "stop" : !signedIn ? "wait" : signedIn === ownerId ? "go" : "stop";
-export const isRotationActive = (s: RotatorState): boolean => s.enabled && s.userId > 0 && s.outfitIds.length >= MIN_ROTATION_OUTFITS;
-export const nextRotationAt = (s: RotatorState): number | null => (isRotationActive(s) ? s.lastRotatedAt + s.intervalMinutes * 60_000 : null);
-export function pickNextOutfitId(s: RotatorState): number | null {
-  const at = s.lastOutfitId === null ? -1 : s.outfitIds.indexOf(s.lastOutfitId);
-  return s.outfitIds[(at + 1) % s.outfitIds.length] ?? null;
+export const DEFAULT_ROTATOR: RotatorState = { enabled: false, userId: 0, outfitIds: [], intervalMinutes: DEFAULT_INTERVAL, lastRotatedAt: 0, lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null };
+
+/** `signedIn` null or undefined: Roblox doesn't say. */
+export const rotatorAccountCheck = (ownerId: number, signedIn: number | null | undefined): "go" | "stop" | "wait" => (!ownerId ? "stop" : signedIn == null ? "wait" : signedIn === ownerId ? "go" : "stop");
+const enough = (ids: readonly number[]): boolean => ids.length >= MIN_ROTATION_OUTFITS;
+/** When the interval is over, also for a rotation that is off. */
+const overAt = ({ lastRotatedAt, intervalMinutes }: RotatorState): number => lastRotatedAt + MINUTE * intervalMinutes;
+export function isRotationActive({ outfitIds, userId, enabled }: RotatorState): boolean {
+  if (!enabled || userId <= 0) return false;
+  return enough(outfitIds);
 }
-/** A tab has the turn right now. Its claim starts with the time: one older than a minute is a dead tab's. */
-export const isRotating = (s: RotatorState, now: number): boolean => Math.abs(now - parseFloat(s.claim ?? "")) < ROTATOR_CLAIM_STALE_MS;
-/** A last change that lies ahead: the clock was wrong then and is right again. It must not hold up the next one. */
-const dueAt = (s: RotatorState, now: number): number | null => (s.lastRotatedAt > now + ROTATOR_CLAIM_STALE_MS && isRotationActive(s) ? now : nextRotationAt(s));
-export function isRotationDue(s: RotatorState, now: number): boolean {
-  const at = dueAt(s, now);
-  return at !== null && !(now < at) && !isRotating(s, now);
+export function nextRotationAt(s: RotatorState): number | null {
+  if (!isRotationActive(s)) return null;
+  return overAt(s);
 }
-/** How the last turn went: the badge and the tab say the same. With a claim (a time and a name) still there it goes on, or its page went away: the worst is saved, but not sure. */
-export const lastTurn = (s: RotatorState): string => s.lastResult === "failed" ? s.lastOutfitName ? s.claim?.includes(" ") ? `${s.lastOutfitName} may be only partly on` : `only part of ${s.lastOutfitName} is on` : "last outfit skipped" : s.lastOutfitName ? `now ${s.lastOutfitName}` : "";
-/** null: nothing runs, so no timer at all. While another tab has the turn: a look after a minute, because that tab can be gone by then. */
-export function rotatorDelayMs(s: RotatorState, now: number, rand: number = Math.random()): number | null {
-  const at = dueAt(s, now);
-  return at === null ? null : (isRotating(s, now) ? ROTATOR_CLAIM_STALE_MS : Math.max(at - now, ROTATOR_MIN_DELAY_MS)) + rand * ROTATOR_JITTER_MS;
+/** The one after the last tried. Not in the list (any more): indexOf gives -1, so the first. */
+export const pickNextOutfitId = (s: RotatorState): number | null => s.outfitIds[(s.lastOutfitId === null ? 0 : s.outfitIds.indexOf(s.lastOutfitId) + 1) % s.outfitIds.length] ?? null;
+
+/** When a tab took the turn, null when the claim is none. */
+const claimedAt = (s: RotatorState): number | null => { const t = /^(\d+) ./.exec(s.claim ?? "")?.[1]; return t ? Number(t) : null; };
+export const isRotating = (s: RotatorState, now: number): boolean => { const t = claimedAt(s); return t !== null && Math.abs(now - t) < ROTATOR_CLAIM_STALE_MS; };
+/** ms until the interval is over, 0 or less when it is. */
+const left = (s: RotatorState, now: number): number => (s.lastRotatedAt > now + AHEAD ? 0 : overAt(s) - now);
+export const isRotationDue = (s: RotatorState, now: number): boolean => isRotationActive(s) && left(s, now) <= 0 && !isRotating(s, now);
+/** How long a tab waits before it tries. null: no timer at all. */
+export const rotatorDelayMs = (s: RotatorState, now: number, rand = Math.random()): number | null =>
+  isRotationActive(s) ? (isRotating(s, now) ? ROTATOR_CLAIM_STALE_MS : Math.max(left(s, now), ROTATOR_MIN_DELAY_MS)) + rand * ROTATOR_JITTER_MS : null;
+
+/** How the last turn went, for a line whose pieces are parted by " · ". "": nothing to say. */
+export function lastTurn(s: RotatorState): string {
+  const { lastResult: how, lastOutfitName: name } = s;
+  if (!how) return "";
+  if (how === "worn") return name ? `"${name}" is on` : "last change worked";
+  if (!name) return "last change failed or could not be confirmed"; // refused, passed over or no answer: the state does not say which
+  return claimedAt(s) === null ? `only part of "${name}" is on` : `"${name}" may be only partly on`;
 }
-export const intervalLabel = (m: number): string => (m === 60 ? "every hour" : m === 1440 ? "every day" : m > 60 ? `every ${m / 60} hours` : `every ${m} minutes`);
-/** Fewer than two left: it switches itself off. */
-export function toggleRotationOutfit(s: RotatorState, id: number): { outfitIds: number[]; enabled: boolean } {
-  const outfitIds = s.outfitIds.includes(id) ? s.outfitIds.filter((x) => x !== id) : [...s.outfitIds, id].slice(0, MAX_ROTATION_OUTFITS);
-  return { outfitIds, enabled: s.enabled && outfitIds.length >= MIN_ROTATION_OUTFITS };
+export const intervalLabel = (m: number): string => (m < 60 ? `Every ${m} minutes` : m === 60 ? "Every hour" : m < 1440 ? `Every ${m / 60} hours` : "Every day");
+
+export function toggleRotationOutfit(s: RotatorState, id: number): Pick<RotatorState, "outfitIds" | "enabled"> {
+  const { outfitIds: was } = s, outfitIds = was.includes(id) ? was.filter((x) => x !== id) : was.length < MAX_ROTATION_OUTFITS ? [...was, id] : [...was];
+  return { outfitIds, enabled: s.enabled && enough(outfitIds) };
 }
-export function rotatorConfirmLines(minutes: number, names: readonly string[], now: number): string[] {
-  return [
-    `This will change your Roblox avatar ${intervalLabel(minutes)} (every ${minutes} minutes), wearing your chosen outfits one after another: ${names.join(", ")}.`,
-    `The first change is at ${clock(now + minutes * 60_000)}. Nothing changes right now.`,
-    "It only runs while a Roblox tab is open and logged in as you. Stop it any time from the Outfit rotator tab or the badge on any Roblox page.",
-  ];
-}
+/** What the user says yes to before Start, one sentence per list entry. */
+export const rotatorConfirmLines = (minutes: number, names: readonly string[], now: number): string[] => [
+  `${intervalLabel(minutes)}, it changes your Roblox avatar to the next outfit.`,
+  `The order: ${names.join(", ")}. Then it starts over.`,
+  `Nothing changes right now. The first change comes at ${clock(now + minutes * MINUTE)}${minutes < MAX_INTERVAL ? "" : " tomorrow"}.`,
+  "It only runs while a Roblox tab is open and signed in to this account.",
+  'You can stop it at any time, in the tab "Outfit rotator" or on the badge at the bottom of every Roblox page.',
+];

@@ -10,14 +10,16 @@ import { addMany, applyLayerMeta, gridCaps, layerSequence, placeLayer, type WAss
 import { findPasted } from "../api/items.shared";
 import { classify } from "../look/cost";
 import { facialOn, groupWorn, withFacial } from "../look/draft";
+import { LAYER_HINT } from "../look/groups";
 import { canRefine } from "../look/refine";
+import { cutText } from "../look/refs";
 import { picture, pricesOf } from "../view.shared";
 import type { Stage } from "./state";
 
 const OPEN = "rx.aved.wear";
 const remembered = (): boolean => { try { return localStorage.getItem(OPEN) !== "0"; } catch { return true; } };
 export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
-  const count = h("p", { class: "small muted", "data-rx": "aved-count" }), groups = h("div"), layers = h("div", { role: "list" }), layerBox = h("div", null, h("h4", null, "Layers"), h("p", { class: "small muted" }, "The top one is drawn over the others."), layers), off = new Set<number>(), asked = new Set<number>();
+  const count = h("p", { class: "small muted", "data-rx": "aved-count" }), groups = h("div"), layers = h("div", { role: "list" }), layerBox = h("div", null, h("h4", null, "Layers"), h("p", { class: "small muted" }, LAYER_HINT), layers), off = new Set<number>(), asked = new Set<number>();
   const face = toggle({ label: "Facial animation", checked: false, onChange: (on) => s.commit(withFacial(s.draft, on)) });
   let was = "", seq: number[] = [], asking: Promise<void> | null = null;
 
@@ -55,8 +57,9 @@ export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
     if (next) s.commit(applyLayerMeta(next)); else { was = ""; draw(); }
   } });
   const ids = textField({ label: "Item links or IDs", placeholder: "One or more, with spaces or on lines of their own", rows: 2, onInput: () => ids.set({ error: null }) });
-  const add = button({ label: "Add to preview", size: "s", onPress: () => { const typed = ids.input.value; add.set({ busy: true }); void findPasted(ctx, typed, s.rules).then((f) => {
-    const p = addMany(s.draft, f.items, s.rules, gridCaps(s.rules)), wrong = [...f.errors, ...p.errors], done = p.added.length > 0 && !wrong.length && !s.busy && ids.input.value === typed; // busy: nothing is taken, and says so
+  const add = button({ label: "Add to preview", size: "s", onPress: () => { const typed = ids.input.value, { era, base } = s; add.set({ busy: true }); void findPasted(ctx, typed, s.rules).then((f) => {
+    if (era !== s.era || base !== s.base) { ids.set({ error: "Your avatar was saved, changed or discarded meanwhile, so nothing was added. Press again." }); return; }
+    const p = addMany(s.draft, f.items, s.rules, gridCaps(s.rules)), wrong = [...f.errors, ...p.errors, cutText(typed)].filter(Boolean), done = p.added.length > 0 && !wrong.length && !s.busy && ids.input.value === typed; // busy: nothing is taken, and says so
     if (p.added.length) s.commit(p.assets);
     ids.set({ error: wrong.length ? wrong.join(". ") : null, ...(done ? { value: "" } : {}) });
   }, () => ids.set({ error: "The items couldn't be looked up. Try again." })).finally(() => add.set({ busy: false })); } });

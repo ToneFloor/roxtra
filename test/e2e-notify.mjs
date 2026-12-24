@@ -105,7 +105,7 @@ try {
     check("everything off again: no alarms", (await alarmsNow()).length === 0);
   });
   await step("messages in the background", async () => {
-    // ── new messages (RoGold-derived, shared/msgnotify.ts) through the real worker with a mocked Roblox ──
+    // ── new messages through the real worker with a mocked Roblox ──
     await cfg({ "notify.messages": true }); await settle();
     a = await alarmsNow();
     check("message notifications on -> the same 5-minute rx-notify alarm", a.length === 1 && a[0].n === "rx-notify" && a[0].p === 5, JSON.stringify(a));
@@ -299,7 +299,7 @@ try {
   });
   await step("Watch: row, target, stop", async () => {
     await ip.bringToFront();
-    // WP2 (docs/port/FEATURE-AUDIT.md B9): Watch is the Watch row of the one ROXTRA block under the price, not a box under the title
+    // Watch is the Watch row of the one ROXTRA block under the price, not a box under the title
     check("button is the Watch row of the ROXTRA block, under the price area and not between the title and the price", (await ip.locator('#rx-item > [slot="watch"]').getByRole("switch", { name: "Watch this item" }).count()) === 1 && await ip.evaluate(() => { const card = document.getElementById("rx-item"), label = card.shadowRoot.querySelector('slot[name="watch"]').previousElementSibling, t = document.querySelector(".item-details-name-row"); return label?.textContent === "Watch" && t.nextElementSibling !== card && !!(document.getElementById("item-details-container").compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING); }));
     await w.on.click(); await has(1, (l) => l.length === 1);
     const w1 = (await list(1)) ?? [];

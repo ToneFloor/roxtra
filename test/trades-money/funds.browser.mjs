@@ -21,7 +21,7 @@ await run("community funds", { settings: { "bar.friendsButton": true, "bar.messa
     await p.locator("#navbar-robux").hover(); const tip = p.getByRole("tooltip"); await tip.getByText(/Worth/).waitFor(); check("money.style: the worth is in italics", await tip.locator("i").innerText() === "$154.31", await tip.innerHTML()); await shot(p, `tip-${light ? "light" : "dark"}`);
     await mine.getByRole("button").click(); const panel = p.getByRole("dialog", { name: "Community funds" }); await panel.getByText("R$ 40 pending").nth(1).waitFor(); const words = await panel.innerText(); check("each community, and the total with my own", /R\$ 7,550/.test(words) && /R\$ 19,895 with your own R\$ 12,345/.test(words), words);
     await p.waitForTimeout(300); check("the tip is gone", await tip.count() === 0 || !await tip.first().isVisible()); await shot(p, `funds-${light ? "light" : "dark"}`);
-    await p.reload(); await until(p, "the total, kept", async () => /7\.5/.test(await SHOWN(mine))); check("the next page asks nothing", w.asked === 2, w.asked); await p.close();
+    await p.reload(); await until(p, "the total, asked anew", async () => /7\.5/.test(await SHOWN(mine))); check("F5 asks anew", w.asked === 4, w.asked); await p.close();
   });
   await step("back after a while", async () => {
     const w = world(), p = await b.page("/home", home(), w.routes), mine = p.locator(KEY), back = async () => { await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 360_000; }"); await p.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); }); };

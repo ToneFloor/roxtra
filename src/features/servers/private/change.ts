@@ -21,11 +21,11 @@ export type IO = {
 export type Result = { state: "cancelled" | "done" | "refused" | "unknown"; text: string; server: Ps | null };
 
 export const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = {
-  cancelled: "Nothing was changed.", account: "Your Roblox account changed. Nothing was changed.", unchecked: "Couldn't check who is logged in. Try again.",
+  cancelled: "Nothing was changed.", account: "You are no longer logged in to the same Roblox account. Nothing was changed.", unchecked: "Couldn't check who is logged in. Try again.",
   rate: "Roblox is limiting requests. Try again in a few minutes.", challenge: "Roblox wants to check that it is you. Make this change on Roblox's own page.", answer: "Roblox did not accept the change. Nothing was changed.",
 };
 const UNCLEAR = "No clear answer from Roblox, so this may have worked.";
-const same = (a: Ps, b: Ps): boolean => Object.is(a.sub.price, b.sub.price) && a.sub.expired === b.sub.expired && a.sub.active === b.sub.active;
+const same = (a: Ps, b: Ps): boolean => Object.is(a.sub.price, b.sub.price) && a.sub.expired === b.sub.expired && a.sub.active === b.sub.active && a.sub.priceChanged === b.sub.priceChanged;
 const renewed = (x: Ps | null): x is Ps => !!x && x.sub.active && !x.sub.expired;
 /** The server as Roblox has it now. Renewed: a payment that was open before this was asked went through. It is over, and nobody is asked to pay it again.
  *  One that started while Roblox answered is not proven by that answer. */
@@ -47,7 +47,8 @@ export async function changeServer(io: IO, seen: Ps, c: Change, as: number): Pro
     if (spends(c) && renewed(now)) return end("done", "This server is already renewed. Nothing was paid now.", now);
     p = now;
   }
-  const no = blocked(p, c);
+  const unsure = c.kind !== "active" || !c.on ? "" : p.sub.priceChanged ? "changed this server's price" : Number.isNaN(p.sub.price) ? "didn't say what this server costs" : ""; // as in bulk.ts: no price was agreed to
+  const no = blocked(p, c) || (unsure && `Roblox ${unsure}, so it was not turned on. Do that on Roblox's own page.`);
   if (no) return end("refused", no, p);
   if (!await io.confirm(describe(p, c))) return end("cancelled", "", p);
   if (!io.allowed()) return end("cancelled", "", p);
@@ -74,6 +75,9 @@ export async function changeServer(io: IO, seen: Ps, c: Change, as: number): Pro
 async function renew(io: IO, p: Ps, c: Change, as: number, since: number, end: (s: Result["state"], t: string, p?: Ps | null) => Result, exact: () => Promise<Result | null>): Promise<Result> {
   let gate: Gate;
   try { gate = await io.gate(); } catch (e) { return end("refused", e instanceof Error ? e.message : "Renewing is not possible right now. Nothing was paid.", p); }
+  const just = p.sub.expired && await gate.paid(as, "ps_renew", String(p.id)).catch(() => null); // `since` stops only what was paid after the question was opened
+  if (just === null) return end("refused", "Couldn't read your earlier payments. Nothing was paid.", p);
+  if (just) return end("refused", "You renewed this a moment ago. Roblox can take a few minutes to show it. Nothing was paid now.", applyChange(p, c));
   const order = { viewer: as, kind: "ps_renew" as const, target: String(p.id), name: p.name, price: p.sub.price, since, answer: "status" as const, request: () => ({ ...requestFor(p, c), collectible: false as const }) };
   // read again and pay as one step: no other tab can renew in between. If the page took that lock away, `since` still stops it in the payment record
   const attempt = async (again?: Payment): Promise<Result | PayResult> =>

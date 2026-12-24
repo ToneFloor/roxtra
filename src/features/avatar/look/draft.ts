@@ -1,96 +1,125 @@
-// The staged editor's rules: a draft on top of what you wear, undo and redo, what Save would send, and which part of the 3D model is which item.
-import { buildPlan, gridCaps, isAccessory, LAYERED_TYPES, toggleItem, type Toggle } from "./plan";
-import { canRefine, mergeRefine, refineOf, withRefine } from "./refine";
-import { wearingPayload } from "./steps";
-import type { Meta, Rules, WAsset } from "./types";
+// The rules of an unsaved avatar: undo steps, what counts as a change, the changes made again on a newer list, what is sent and what the model is built from.
 import { stableStringify } from "../viewer/model.shared";
+import { buildPlan, gridCaps, isAccessory, LAYERED_TYPES, toggleItem, type Toggle } from "./plan";
+import { AXES, canRefine, mergeRefine, refineOf, withRefine } from "./refine";
+import { wearingPayload } from "./steps";
+import { isObj, posInt, type Meta, type Rules, type WAsset } from "./types";
 
-/** Snapshots. One record per finished edit: a whole drag is one step. */
-export class History<T> {
-  past: T[] = []; future: T[] = [];
-  constructor(public cap = 100) {}
-  record(before: T): void { this.past.push(before); if (this.past.length > this.cap) this.past.shift(); this.future = []; }
-  undo(cur: T): T | undefined { const p = this.past.pop(); if (p !== undefined) this.future.push(cur); return p; }
-  redo(cur: T): T | undefined { const n = this.future.pop(); if (n !== undefined) this.past.push(cur); return n; }
-  clear(): void { this.past = []; this.future = []; }
-  get canUndo(): boolean { return this.past.length > 0; }
-  get canRedo(): boolean { return this.future.length > 0; }
-}
+const HEAD = 79, PLACE = ["position", "rotation", "scale"] as const;
 type List = readonly WAsset[];
-/** The worn list as Roblox would get it, in any order. Same key: nothing to save. */
-export const lookKey = (assets: List): string => JSON.stringify(wearingPayload(assets).assets.map(stableStringify).sort());
-export const sameLook = (a: List, b: List): boolean => lookKey(a) === lookKey(b);
-/** A press on a card: accessories stack, single slots replace, a worn one comes off. */
-export const stageToggle = (draft: List, item: WAsset, rules: Rules | null | undefined): Toggle => toggleItem(draft, item, rules, gridCaps(rules));
 
-const DYNAMIC_HEAD = 79;
-export const withFacial = (draft: List, on: boolean): WAsset[] => draft.map((a) => (a.assetType.id === DYNAMIC_HEAD ? { ...a, meta: { ...a.meta, version: typeof a.meta?.version === "number" ? a.meta.version : 1, staticFacialAnimation: !on } } : a));
-/** null: no dynamic head. */
-export const facialOn = (draft: List): boolean | null => { const h = draft.find((a) => a.assetType.id === DYNAMIC_HEAD); return h ? h.meta?.["staticFacialAnimation"] !== true : null; };
-
-const PLACED = ["position", "rotation", "scale"] as const;
-const isPlaced = (a: WAsset) => !!a.meta && PLACED.some((k) => k in a.meta!);
-/** What Save sends: every adjustment is put inside Roblox's limits once more. */
-export function savePlan(draft: List, rules: Rules | null | undefined): WAsset[] {
-  let out = [...draft];
-  for (const a of draft) {
-    if (!isPlaced(a) || !canRefine(rules, a.assetType.id)) continue;
-    const w = withRefine(out, a.id, refineOf(a), rules);
-    if ("assets" in w) out = w.assets;
+// ── undo ──
+export class History<T> {
+  #past: T[] = [];
+  #next: T[] = [];
+  readonly #max: number;
+  constructor(max = 200) { this.#max = max; }
+  get canUndo(): boolean { return this.#past.length > 0; }
+  get canRedo(): boolean { return this.#next.length > 0; }
+  /** `before`: the state the change started from. */
+  record(before: T): void { this.#past.push(before); this.#next = []; if (this.#past.length > this.#max) this.#past.shift(); }
+  undo(current: T): T | undefined { return History.#go(this.#past, this.#next, current); }
+  redo(current: T): T | undefined { return History.#go(this.#next, this.#past, current); }
+  clear(): void { this.#past = []; this.#next = []; }
+  static #go<S>(from: S[], to: S[], current: S): S | undefined {
+    if (!from.length) return undefined;
+    to.push(current);
+    return from.pop();
   }
-  return out;
 }
-/** The user's changes (`draft` against `oldBase`) made again on what is worn now. What was taken off stays off, what was added goes on under
- *  Roblox's limits, adjustments stay. Something changed elsewhere is kept. */
+
+// ── comparing ──
+/** One text per item, so the order of the list does not count. */
+export const lookKey = (assets: List): string => assets.map((a) => stableStringify(wearingPayload([a]))).sort().join();
+export const sameLook = (a: List, b: List): boolean => lookKey(a) === lookKey(b);
+
+// ── changes ──
+export const stageToggle = (draft: List, item: WAsset, rules: Rules): Toggle => toggleItem(draft, item, rules, gridCaps(rules));
+
+/** Roblox stores the opposite: true is a face that stands still. */
+export function facialOn(draft: List): boolean | null {
+  for (const { assetType, meta } of draft) if (assetType.id === HEAD) return meta?.staticFacialAnimation !== true;
+  return null;
+}
+export const withFacial = (draft: List, on: boolean): WAsset[] =>
+  draft.map((a) => a.assetType.id === HEAD ? { ...a, meta: { ...a.meta, version: posInt(a.meta?.version) ?? 1, staticFacialAnimation: !on } } : a);
+
+const placed = (a: WAsset): boolean => PLACE.some((k) => isObj(a.meta?.[k]));
+/** Inside Roblox's limits once more: a saved place can be from before they changed. */
+export const savePlan = (draft: List, rules: Rules): WAsset[] => draft.map((a) => {
+  const r = placed(a) && canRefine(rules, a.assetType.id) ? withRefine([a], a.id, refineOf(a), rules) : null;
+  return r && "assets" in r ? r.assets[0]! : a;
+});
+
+/** What the user changed from `was` to `mine`, made on `now`. */
+function onTop(was: WAsset | undefined, mine: WAsset, now: WAsset): WAsset {
+  const w = was?.meta ?? {}, m = mine.meta ?? {}, meta: Meta = { ...now.meta };
+  let changed = false;
+  const put = (k: string, v: unknown) => { changed = true; if (v === undefined) delete meta[k]; else meta[k] = v; };
+  for (const k of new Set([...Object.keys(w), ...Object.keys(m)])) {
+    if (k !== "version" && !PLACE.some((p) => p === k) && stableStringify(w[k]) !== stableStringify(m[k])) put(k, m[k]);
+  }
+  const there = refineOf(now), start = refineOf(was ?? { ...mine, meta: {} }), next = mergeRefine(start, refineOf(mine), there), none = refineOf({ ...now, meta: {} });
+  for (const k of PLACE) {
+    const equal = (x: typeof next) => AXES.every((a) => next[k][a] === x[k][a]);
+    const gone = m[k] === undefined && equal(none); // a place taken away is gone, not zeros
+    if (!equal(there) || gone && w[k] !== undefined) put(k, gone ? undefined : next[k]);
+  }
+  if (!changed) return now;
+  if (!mine.meta && Object.keys(meta).every((k) => k === "version")) { const { meta: _, ...bare } = now; return bare; }
+  return { ...now, meta: { ...(m["version"] === undefined ? {} : { version: m["version"] }), ...meta } };
+}
+/** The user's changes since `oldBase`, made again on what is worn now. What does not fit any more is left out: compare to find it. */
 export function rebase(oldBase: List, draft: List, fresh: List, rules?: Rules | null): WAsset[] {
   if (sameLook(oldBase, fresh)) return [...draft];
-  const was = new Map(oldBase.map((a) => [a.id, a])), mine = new Map(draft.map((a) => [a.id, a])), now = new Set(mine.keys());
-  const removed = new Set([...was.keys()].filter((id) => !now.has(id))), added = draft.filter((a) => !was.has(a.id) && !fresh.some((f) => f.id === a.id));
-  return buildPlan(fresh, added, removed, rules, gridCaps(rules)).assets.map((a) => {
-    const old = was.get(a.id), my = mine.get(a.id);
-    if (!my?.meta) return a;
-    return old ? withMyMeta(old, my, a) : { ...a, meta: my.meta }; // added by the user: its layer is the one they gave it
+  const by = (list: List, id: number) => list.find((a) => a.id === id);
+  const added = draft.filter(({ id }) => !by(oldBase, id) && !by(fresh, id)), gone = new Set<number>();
+  for (const { id } of oldBase) if (!by(draft, id)) gone.add(id);
+  return buildPlan(fresh, added, gone, rules, gridCaps(rules)).assets.map((planned) => {
+    const { id } = planned, mine = by(draft, id);
+    if (!mine) return planned;
+    return by(fresh, id) ? onTop(by(oldBase, id), mine, planned) : mine; // a new one as the user made it, whatever layer the plan gave it
   });
 }
-/** Only the extras the user changed, on top of the ones there now. */
-function withMyMeta(was: WAsset, mine: WAsset, now: WAsset): WAsset {
-  const json = (v: unknown) => stableStringify(v ?? null), old = was.meta ?? {}, my = mine.meta ?? {}, place = isPlaced(mine) ? mergeRefine(refineOf(was), refineOf(mine), refineOf(now)) : null;
-  const keys = Object.keys(my).filter((k) => (place && (PLACED as readonly string[]).includes(k) ? json(place[k as (typeof PLACED)[number]]) !== json(refineOf(now)[k as (typeof PLACED)[number]]) : json(my[k]) !== json(old[k]) && !(k === "version" && !was.meta)));
-  if (!keys.length) return now;
-  const meta: Meta = { version: 1, ...now.meta };
-  for (const k of keys) meta[k] = place && (PLACED as readonly string[]).includes(k) ? place[k as (typeof PLACED)[number]] : my[k];
-  return { ...now, meta };
-}
 
-// ── 3D ──
-const isRigid = (t: number) => isAccessory(t) || t === 57 || t === 58;
-/** Drawn as a "Handle" in Roblox's model. */
-export const isHandleType = (t: number): boolean => isRigid(t) || LAYERED_TYPES.includes(t);
-/** Which group of the model is which item. Assumed, not documented: one "Handle<n>" per accessory, in the order of the worn list. When the
- *  numbers don't add up it is empty: then the sliders work and the model waits for Save. */
-export function mapParts(groups: readonly string[], assets: List): Map<number, string> {
-  const num = (g: string) => Number(/(\d+)$/.exec(g)?.[1] ?? 0), handles = groups.filter((g) => /^handle\d*$/i.test(g)).sort((a, b) => num(a) - num(b));
-  const rigid = assets.filter((a) => isRigid(a.assetType.id)), both = assets.filter((a) => isHandleType(a.assetType.id));
-  const pick = handles.length === rigid.length ? rigid : handles.length === both.length ? both : [];
-  return new Map(pick.map((a, i) => [a.id, handles[i]!]));
+// ── the model ──
+const RIGID = (t: number): boolean => isAccessory(t) || t === 57 || t === 58, LAYERED = new Set<number>(LAYERED_TYPES);
+export const isHandleType = (typeId: number): boolean => RIGID(typeId);
+/** Item id to the name of its part. Roblox does not document it, so the numbers must match exactly: a wrong guess would move another hat. */
+export function mapParts(groupNames: readonly string[], assets: List): Map<number, string> {
+  const no = (name: string) => { const m = /^handle(\d*)$/i.exec(name); return m ? m[1] ? Number(m[1]) : -1 : null; };
+  const parts = [...new Set(groupNames)].flatMap((name) => { const n = no(name); return n === null ? [] : [{ name, n }]; }).sort((a, b) => a.n - b.n);
+  for (const layeredToo of [false, true]) {
+    const owners: number[] = [];
+    for (const { id, assetType } of assets) if (RIGID(assetType.id) || layeredToo && LAYERED.has(assetType.id)) owners.push(id);
+    if (owners.length === parts.length) return new Map(parts.map(({ name }, i) => [owners[i]!, name]));
+  }
+  return new Map();
 }
-/** What the model is built from: the draft's items with the adjustments as last saved. So a slider never asks Roblox for a new model. */
+/** Every item in its saved place: the preview moves the part itself, so a slider asks for no new model. */
 export function renderAssets(draft: List, base: List): WAsset[] {
-  const rest = (m: WAsset["meta"]) => stableStringify(Object.fromEntries(Object.entries(m ?? {}).filter(([k]) => k !== "version" && !(PLACED as readonly string[]).includes(k))));
-  return draft.map((a) => {
-    if (!isPlaced(a)) return a;
-    const was = base.find((x) => x.id === a.id);
-    if (was && rest(was.meta) === rest(a.meta)) { if (was.meta === a.meta) return a; const { meta: _gone, ...bare } = a; return was.meta ? { ...bare, meta: was.meta } : bare; }
-    const meta: Record<string, unknown> = { ...a.meta };
-    for (const k of PLACED) { if (was?.meta?.[k] !== undefined) meta[k] = was.meta[k]; else delete meta[k]; }
-    return { ...a, meta: meta as NonNullable<WAsset["meta"]> };
+  const nowhere = { position: undefined, rotation: undefined, scale: undefined };
+  const text = (meta?: Meta) => stableStringify({ ...meta, ...nowhere, version: undefined }); // it leaves out what is undefined
+  return draft.map((mine) => {
+    if (!placed(mine)) return mine;
+    const { meta, ...bare } = mine, old = base.find((b) => b.id === mine.id);
+    if (old && text(old.meta) === text(meta)) return old.meta ? { ...bare, meta: old.meta } : bare;
+    const mix: Meta = { ...meta, ...nowhere };
+    for (const k of PLACE) if (old?.meta?.[k] === undefined) delete mix[k]; else mix[k] = old.meta[k];
+    return Object.keys(mix).length ? { ...bare, meta: mix } : bare; // empty extras would be another model than none
   });
 }
 
-// ── what you wear, in groups ──
+// ── "Currently wearing" ──
 export type Kind = "clothing" | "accessories" | "body" | "animations" | "other";
+const BODY = new Set([17, 18, 27, 28, 29, 30, 31, 76, 77, HEAD, 88, 89, 90]);
+/** 78 is a mood: a face animation. 61 is an emote. */
+export const kindOf = (t: number): Kind =>
+  t === 2 || t === 11 || t === 12 || LAYERED.has(t) ? "clothing" : RIGID(t) ? "accessories" : BODY.has(t) ? "body" : t >= 48 && t <= 56 || t === 61 || t === 78 ? "animations" : "other";
+const LABELS: readonly (readonly [Kind, string])[] = [["clothing", "Clothing"], ["accessories", "Accessories"], ["body", "Body"], ["animations", "Animations"], ["other", "Other"]];
 export type WornGroup = { key: Kind; label: string; items: WAsset[] };
-const CLOTHING = [2, 11, 12, ...LAYERED_TYPES], BODY = [17, 18, 27, 28, 29, 30, 31, 76, 77, 79, 88, 89, 90], ANIM = [48, 49, 50, 51, 52, 53, 54, 55, 56, 61];
-export const kindOf = (t: number): Kind => (CLOTHING.includes(t) ? "clothing" : isRigid(t) ? "accessories" : BODY.includes(t) ? "body" : ANIM.includes(t) ? "animations" : "other");
-const LABEL: Record<Kind, string> = { clothing: "Clothing", accessories: "Accessories", body: "Body", animations: "Animations", other: "Other" };
-export const groupWorn = (assets: List): WornGroup[] => (Object.keys(LABEL) as Kind[]).map((key) => ({ key, label: LABEL[key], items: assets.filter((a) => kindOf(a.assetType.id) === key) })).filter((g) => g.items.length);
+export function groupWorn(assets: List): WornGroup[] {
+  const sorted = new Map<Kind, WAsset[]>(LABELS.map(([key]) => [key, []]));
+  for (const a of assets) sorted.get(kindOf(a.assetType.id))!.push(a);
+  return LABELS.flatMap(([key, label]) => { const items = sorted.get(key)!; return items.length ? [{ key, label, items }] : []; });
+}

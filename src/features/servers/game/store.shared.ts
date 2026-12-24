@@ -51,8 +51,8 @@ export class ServerStore {
   tell(): void { for (const run of [...this.#seen]) run(); }
   /** Seconds until Roblox takes another list request. */
   get wait(): number { return Math.max(0, Math.ceil((this.#until - Date.now()) / 1000)); }
-  /** A press on a quick join button would do nothing now. */
-  get locked(): boolean { return this.busy || !!this.joining || this.wait > 0; }
+  /** A press on a quick join button would do nothing now. A list on its way does not count: quickJoin waits for it. */
+  get locked(): boolean { return !!this.joining || this.wait > 0; }
   get waitText(): string { return `Roblox is limiting requests. Try again in ${many(this.wait, "second")}.`; }
   get all(): Srv[] { return everything(this.lists, this.friends ?? [], this.friendsAt); }
 
@@ -118,7 +118,7 @@ async function remember(ctx: Ctx, placeId: number, serverId: string): Promise<vo
  *  launcher file did not come: the caller says so (`oops`). */
 export async function goTo(ctx: Ctx, store: ServerStore, server: string | Promise<string | null>, press: JoinOptions["press"], any = false): Promise<JoinResult> {
   const started = Date.now(), { placeId } = store, { join } = await import("../launch/join");
-  const to = (id: string | null): JoinTarget | null => id ? { kind: "server", placeId, jobId: id } : any && !ctx.signal.aborted ? { kind: "public", placeId } : null;
+  const to = (id: string | null): JoinTarget | null => ctx.signal.aborted ? null /* left, or switched off */ : id ? { kind: "server", placeId, jobId: id } : any ? { kind: "public", placeId } : null;
   return join(typeof server === "string" ? to(server) : server.then(to), { press, started,
     notice: (t) => t.kind !== "server" ? { kind: "auto", title: gameName() }
       : { kind: "server", title: gameName(), region: store.region?.(t.jobId) ?? "", names: ctx.get("servers.friends") ? store.friends?.find((f) => f.id === t.jobId)?.friends.map((f) => f.name) ?? [] : [] },

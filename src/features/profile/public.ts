@@ -14,4 +14,4 @@ export const openCopy = async (ctx: Ctx, t: CopyTarget): Promise<void> => (await
 /** Somebody's status message, plain text by a stranger, 128 letters at most; "" when there is none. Rejects when Roblox does not answer. Ask only while "profile.status" is on. */
 export const readStatus = async (life: Life, uid: number): Promise<string> => (await import("./statusText")).readStatus(life, uid);
 /** Your element as a pill beside the friend counts, so every button there looks alike. Order: 1 friends since, 2 Trade, 3 free (Send Robux), 4 Explore. */
-export const headerPill = async (ctx: Ctx, el: HTMLElement, order: number): Promise<void> => (await import("./page.shared")).pill(ctx, el, order);
+export const headerPill = async (ctx: Ctx, el: HTMLElement, order: number): Promise<void> => (await import("./pill.shared")).pill(ctx, el, order);

@@ -29,7 +29,7 @@ Pages: "all" = every `https://www.roblox.com/*` page (not `create.roblox.com`, n
 | `theme.roundness` | `default` | `sharp` 2px, `round` 18px, `square` 0 (also inputs, menus, `[class*=radius-]`) | all |
 | `theme.font` | `default` | `system`, `verdana`, `mono`; icons (`i`, `[class*=icon]`) are left alone | all |
 | `layout.width` | 100 (80 to 140, step 5) | Content max width = 1040px x value | all |
-| `ui.classicPlaceIcons` | off | Nine classic icons for Roblox's `/GameIcon<1-11>/` placeholders | all |
+| `ui.classicPlaceIcons` | off | Nine small pictures of our own in place of Roblox's `/GameIcon<1-11>/` placeholders | all |
 | `theme.creatorMode` | `visual` | Theme creator: `visual` or `classic` | settings |
 | `adv.customCss` | empty | User CSS, added last, never blocked | all |
 | Theme packs (no setting id; own storage keys) | none | Import, paste, preview, apply, remove, export; 4 built in; creator | settings; applied on all |
@@ -145,7 +145,7 @@ New, cache only, safe to delete: `roxtra.lookCache` = `{stamp, css}` (5.1).
 | `GET voice.roblox.com/v1/settings` | `bar.voiceBan` | `{isBanned, bannedUntil}`. `bannedUntil` may be seconds, ms, ISO text or `{Seconds}`. Kept 10 min per account, no retry on 429 |
 | `GET users.roblox.com/v1/users/authenticated/age-bracket` | `bar.ageGroup` | `{ageBracket}`: 0 = 13+, 1 = <13, anything else shows nothing. Same cache |
 
-Themes, layout, streamer mode and all hide switches send nothing. Both answer shapes come from RoGold, never seen live.
+Themes, layout, streamer mode and all hide switches send nothing. Neither answer shape was ever seen live.
 
 ### 2.4 The exact theme pack format
 
@@ -339,7 +339,7 @@ If anything fails, the page keeps Roblox's own look. Streamer mode does not depe
 | `public.ts` | The only file others import: open the editor, themes block for `settings-ui`, streamer part ids and preset switch, Home model, greeting messages. Types and lazy imports only | nothing runs on import |
 | `boot.ts` | Inject cache and pack, mode class, streamer mirror, open the editor | with core, target 3 KB or less |
 | `compile.ts`, `hideRules.ts` | Settings and layout to CSS, small sheets inlined | after a change |
-| `classicicons.css` | 60 KB of pictures, stays a file | only while on |
+| `classicicons.ts` | nine drawings of our own, about 3 KB | only while on |
 | `streamer/parts.ts`, `streamer/mode.ts` | Selector lists, pill, toggle | only while streamer mode is on, or on the first switch |
 | `nav.ts` | Tags sidebar and top-bar rows, custom links, tooltips, menu button, age chip, voice line | only while one of these is used |
 | `lists.ts` | Card size and lock | those pages, while on |
@@ -441,7 +441,7 @@ Money and logins: this area makes no purchase and reads no login. Its only risks
 | `scripts/icons.mjs` | Used as reference; build step, hand to `foundation`. Icon output must not change |
 | `scripts/motd.mjs` | Merged into the message build step |
 | `src/content/bars.ts` | Split: `nav.ts`, `lists.ts` |
-| `src/content/css/classicicons.css` | Used, same pictures, own file |
+| `src/content/css/classicicons.css` | Gone: nine new pictures of our own in `look/classicicons.ts` |
 | `src/content/css/hide.css` | Merged into `hideRules.ts`, without `:has()` |
 | `src/content/css/lighter.css` | Merged into `compile.ts` |
 | `src/content/css/motion.css` | Merged into `compile.ts`, on `ui` tokens |

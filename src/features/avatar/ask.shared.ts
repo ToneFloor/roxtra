@@ -43,12 +43,13 @@ async function finish(me: number, r: Outcome): Promise<Answer> {
   if (r.state === "unknown") return { state: "unknown", text: r.why, look: r.look };
   if (r.state !== "partly") return { state: "refused", text: r.state === "refused" ? r.why : "", look: null };
   // half of it went through: one offer to go back, never by itself. Also when the pane is gone
-  const { before } = r, part = `Only part of it worked. ${r.why}`, back = await preview(ALWAYS, () => before);
+  const { before } = r, part = r.unseen ? r.why : `Only part of it worked. ${r.why}`, back = await preview(ALWAYS, () => before);
   if ("error" in back) return { state: "refused", text: part, look: r.look };
   if (back.diff.noop) return { state: "refused", text: r.why, look: r.look };
-  const yes = await confirm({ title: "Only part of it worked", confirm: "Go back", cancel: "Leave it",
+  const yes = await confirm({ title: r.unseen ? "Maybe only part of it worked" : "Only part of it worked", confirm: "Go back", cancel: "Leave it",
     body: h("div", null, h("p", null, r.why), h("p", null, "Go back to what you wore before?"), h("ul", null, back.lines.map((l) => h("li", null, l)))) });
   if (!yes) return { state: "refused", text: part, look: r.look };
   const b = await change(ALWAYS, me, () => before, { shown: back }).catch(failedTurn);
-  return b.state === "done" ? { state: "cancelled", text: "You wear what you wore before.", look: b.look } : { state: b.state === "unknown" ? "unknown" : "refused", text: b.state === "unknown" ? b.why : `Only part of it worked, and going back did not. ${"why" in b ? b.why : "Your avatar changed somewhere else, so nothing more was sent."}`, look: "look" in b ? b.look : null };
+  if (b.state === "partly" && b.unseen) return { state: "unknown", text: "Going back may have worked: Roblox did not answer the last request. Look at your avatar before you try again.", look: null }; // its own "all of it" would read as the new look
+  return b.state === "done" ? { state: "cancelled", text: "You wear what you wore before.", look: b.look } : { state: b.state === "unknown" ? "unknown" : "refused", text: b.state === "unknown" ? b.why : `${r.unseen ? "Going back did not work." : "Only part of it worked, and going back did not."} ${"why" in b ? b.why : "Your avatar changed somewhere else, so nothing more was sent."}`, look: "look" in b ? b.look : null };
 }

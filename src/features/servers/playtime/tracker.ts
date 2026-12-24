@@ -1,12 +1,12 @@
 // The once-a-minute check: am I in a game? One request, also for the riders' friends. The worker sleeps in between, so nothing is kept in
 // memory. Without a known account nothing is written.
-import { account, ApiError, forget, known, read, remember, type Snapshot } from "../../../core/worker";
+import { account, ApiError, forget, known, login, read, remember, type Snapshot } from "../../../core/worker";
 import { dayKey, K_META, monthOf, parsePresence, type Meta } from "./model";
 import type { Rider } from "./riders";
 import { addMinute, adoptPlaytime, prune, readMeta } from "./store";
 
 const PRESENCE = "https://presence.roblox.com/v1/presence/users", MIN = 60_000, TOO_SOON = 45_000, WAITS = [2, 4, 8, 16, 30], SIGNED_OUT = 10, LONGEST = 60;
-export type Status = "off" | "backoff" | "offline" | "toosoon" | "busy" | "loggedout" | "ratelimited" | "error" | "idle" | "playing" | "watching";
+export type Status = "off" | "backoff" | "offline" | "toosoon" | "busy" | "loggedout" | "ratelimited" | "error" | "idle" | "playing" | "watching" | "switched";
 export type Deps = { get: Snapshot["get"]; riders: readonly Rider[]; now?: number; online?: boolean };
 
 type Group = { rider: Rider; ids: readonly number[] };
@@ -38,7 +38,9 @@ async function go(d: Deps): Promise<Status> {
   if (meta.lastTick && now >= meta.lastTick && now - meta.lastTick < TOO_SOON) return "toosoon";
   await save({ lastTick: now }); // this minute is taken before the first request
 
-  const life = { signal: AbortSignal.timeout(50_000) };
+  const life = { signal: AbortSignal.timeout(50_000) }, turn = login.revision(), mark = await login.mark();
+  /** Another login since then, also there and back again: an answer from meanwhile, also a 401, can be about that one. */
+  const moved = async () => await login.mark() !== mark || login.revision() !== turn;
   let uid: number, answer: unknown, watch: Group[], me: ReturnType<typeof parsePresence> = { inGame: false };
   try {
     uid = await account(life, now); await remember(uid);
@@ -50,7 +52,9 @@ async function go(d: Deps): Promise<Status> {
       return v;
     } });
     if (track && !(me = parsePresence(answer, uid))) throw new ApiError(0, "My own presence is missing");
+    if (await moved()) return "switched";
   } catch (e) {
+    if (await moved()) return "switched"; // no fault, so no pause
     const { status, retryAfter } = e instanceof ApiError ? e : { status: 0, retryAfter: null };
     if (status === 401) { await forget(); await save({ backoffUntil: now + SIGNED_OUT * MIN, status: "loggedout", statusAt: now }); return "loggedout"; }
     const step = Math.min(meta.backoffStep ?? 0, WAITS.length - 1), result = status === 429 ? "ratelimited" : "error";

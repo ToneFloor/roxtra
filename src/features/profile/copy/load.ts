@@ -33,6 +33,8 @@ const prices = async (ctx: Ctx, kind: Line["kind"], ids: readonly number[]) => {
 
 /** "The specified Asset does not exist!": nobody owns it. Any other refusal says nothing. */
 const gone = (e: unknown): boolean => e instanceof ApiError && e.status === 400 && obj((obj(e.body)?.["errors"] as unknown[] | undefined)?.[0])?.["code"] === 7;
+/** "Invalid assetId", "not found": no bundle is known for this part. */
+const refused = (e: unknown): boolean => e instanceof ApiError && (e.status === 400 || e.status === 404);
 /** Prices first, so there is something to look at; then what you own and which bundles bring the missing parts. `show` gets each stage. Gives back the error when an
  *  answer got lost: called again with the same `had`, it asks only for what is missing. */
 export async function lines(ctx: Ctx, items: readonly TargetItem[], viewer: number | null, show: (l: Line[], checking: boolean) => void, had = new Map<string, unknown>()): Promise<unknown> {
@@ -49,15 +51,17 @@ export async function lines(ctx: Ctx, items: readonly TargetItem[], viewer: numb
   const parts = bundleCandidates(all), asks = (id: number) => `bundle with ${id}`, found: Omit<BundleInfo, "row" | "owned">[] = [], seen = new Set<number>();
   let n = 0;
   for (const id of parts) {
-    if (seen.has(id) || n++ >= 8) continue; // one bundle often brings several of them
-    const b = await once(asks(id), () => read(ctx, `https://catalog.roblox.com/v1/assets/${id}/bundles?limit=10`, { maxAge: 600_000, parse: parseBundle }));
+    if (seen.has(id)) continue; // one bundle often brings several of them
+    if (!had.has(asks(id)) && n++ >= 8) { lost = new ApiError(0, "More bundles to ask about"); continue; } // with the next asking
+    const b = await once(asks(id), () => read(ctx, `https://catalog.roblox.com/v1/assets/${id}/bundles?limit=10`, { maxAge: 600_000, parse: parseBundle }).catch((e: unknown) => { if (refused(e)) return null; throw e; }));
     for (const a of b?.assetIds ?? []) seen.add(a);
     if (b && !found.some((f) => f.id === b.id)) found.push(b);
   }
   const nums = found.map((f) => f.id), [rows, mine] = await Promise.all([once(`prices of ${nums}`, () => prices(ctx, "Bundle", nums)), owns("Bundle", nums)]);
-  // no answer, or one question too many: such a part may well be for sale, only not by itself
-  const dark = new Set(parts.filter((id) => seen.has(id) ? !rows : !had.has(asks(id))));
-  show(attachBundles(all.map((l) => dark.has(l.id) ? { ...l, status: "unknown", price: null } : l), found.map((f) => ({ ...f, row: rows?.get(f.id) ?? null, owned: mine.get(f.id) ?? null }))), false);
+  // A part whose bundle is not known yet: that bundle can bring anything, also a hat, a shirt or an emote. What is bought alone now would be paid for again with it.
+  const blind = parts.filter((id) => !seen.has(id) && !had.has(asks(id)));
+  const waits = (l: Line): boolean => !l.owned && (blind.includes(l.id) || !!blind.length && l.price !== null);
+  show(attachBundles(all.map((l) => waits(l) ? { ...l, status: "unknown", price: null } : l), found.map((f) => ({ ...f, row: rows && rows.get(f.id), owned: mine.get(f.id) ?? null }))), false);
   return lost;
 }
 /** null: can't be read, so nothing is bought. */

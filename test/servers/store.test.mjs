@@ -71,6 +71,21 @@ test("only Roblox's Play is taken over by a play mode, never a Buy button", () =
   assert.equal(b("btn-primary", "Join waitlist"), false);
 });
 
+test("a play mode takes over a plain click on Play and no other (break: Ctrl+click, Play in browser, a script or the dice starts Roblox)", async (t) => {
+  const dom = fakePage("https://www.roblox.com/games/5/x"); fakeChrome(); dom.head.append(dom.el("meta", { name: "user-data" })); globalThis.__joins = []; t.after(() => { delete globalThis.__joins; });
+  const m = await load(null, { code: `export { start } from "./features/servers/game/playmode.feature"; export { serverStore } from "./features/servers/game/store.shared";`, stub: {
+    "features/servers/launch/launcher": `export const launch = async (target) => { globalThis.__joins.push(await target); return "player"; };`, "features/servers/launch/notice": `export const showLate = () => {}, showLaunch = () => {}, say = () => {};` } });
+  let mode = "smallest", click; const ctx = { page: { id: 5 }, signal: new AbortController().signal, get: (id) => id === "servers.joinMode" && mode, undo() {}, each: (_, run) => run({}), on: (_box, _type, run) => { click = run; } };
+  m.serverStore(ctx).lists = { Asc: page([srv("a", 1)], null, Date.now()) }; m.start(ctx);
+  const taken = (over = {}, className = "btn-common-play-game-lg", within = "") => { let stopped = 0; const b = { className, dataset: {}, textContent: "Play", innerHTML: "Play", matches: (sel) => !!within && sel.includes(within) };
+    click({ isTrusted: true, button: 0, target: { closest: () => b }, preventDefault() { stopped++; }, stopImmediatePropagation() { stopped++; }, ...over }); return stopped === 2; };
+  for (const over of [{ isTrusted: false }, { button: 1 }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { target: { closest: () => null } }]) assert.equal(taken(over), false, JSON.stringify(over));
+  assert.deepEqual([taken({}, "PurchaseButton btn-play"), taken({}, "play", ".rx-qb"), taken({}, "play", ".play-on-web")], [false, false, false]);
+  mode = "roblox"; assert.equal(taken(), false, "the rule is read at the press"); mode = "smallest";
+  await later(20); assert.deepEqual(globalThis.__joins, []);
+  assert.equal(taken(), true); await later(50); assert.deepEqual(globalThis.__joins, [{ kind: "server", placeId: 5, jobId: "a" }]);
+});
+
 test("the store: one request at a time, one shared wait, friends survive a failed answer", async () => {
   fakeChrome(); fakePage("https://www.roblox.com/games/5/x");
   const S = await load(null, { code: `import * as net from "./core/net"; export { ServerStore } from "./features/servers/game/store.shared"; export const ApiError = net.ApiError;` });
@@ -115,6 +130,21 @@ test("the wait is over for everybody at once, whoever sees it first", async () =
     assert.deepEqual(locked, { list: false, menu: false }, "breaks if each one waits for its own next second");
     assert.equal(timers.size, 0, "nobody goes on counting");
   } finally { Date.now = real; }
+});
+test("the menu's rows can be pressed while a list loads; only a join or Roblox's limit locks them", async () => { // breaks if the press is lost although quickJoin waits for the list
+  fakeChrome(); fakePage("https://www.roblox.com/games/5/x");
+  const made = globalThis.__rows = [];
+  const { toggle, ServerStore } = await load(null, { code: `export { toggle } from "./features/servers/game/menu"; export { ServerStore } from "./features/servers/game/store.shared";`, stub: {
+    "ui": `import { h } from "./core"; export const oops = () => {}, button = () => { const b = { el: Object.defineProperty(h("button"), "id", { writable: true }), set(p) { Object.assign(b, p); } }; globalThis.__rows.push(b); return b; };`,
+    "ui/flow.shared": "export const swap = async () => {};", "ui/forms.shared": `import { h } from "./core"; export const textField = () => ({ el: h("div"), input: Object.assign(h("input"), { classList: { add() {} } }), set() {} });`,
+    "ui/float.shared": "export const openPopover = () => ({ close() {}, closed: new Promise(() => {}) });", "features/servers/launch/join": "" } });
+  const store = new ServerStore(5), locked = () => [...new Set(made.map((b) => b.disabled))];
+  toggle({ signal: new AbortController().signal, every: () => () => {} }, store, document.body);
+  let done; const list = store.alone(() => new Promise((r) => { done = r; }));
+  assert.deepEqual([made.length, locked()], [4, [false]]);
+  store.joining = Promise.resolve(true); store.tell(); assert.deepEqual(locked(), [true]);
+  store.joining = null; done(); await list; assert.deepEqual(locked(), [false]);
+  delete globalThis.__rows;
 });
 /** Play on a game page with a play mode, up to the launcher: `joins` lists what it opened, `told` what the user reads. `list` answers another lookup that is under way (null: it
  *  is lost); `own`: there is none, and it answers Play's, or that of the `dice`. */

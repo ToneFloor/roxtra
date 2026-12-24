@@ -151,7 +151,7 @@ export function openInsights(ctx: View): Dialog {
     const paint = () => {
       const { s, d } = fact(t), r = riskFor(t), date = done?.dates.get(t.id), known = s && s.verdict !== "unknown";
       // JSON writes undefined as null: a date that was looked for and not found (null) must differ from one nobody looked for
-      const now = JSON.stringify([t.user.displayName, s?.verdict, s?.diff, values.state, !!t.shown && judging(view, t.shown), r, risks.get(t.id) === "busy", d, date === undefined ? 0 : date, t.failed, broken.has(t.id), !!t.detail, open.has(t.id)]);
+      const now = JSON.stringify([t.user.displayName, s?.verdict, s?.diff, values.state, values.at, !!t.shown && judging(view, t.shown), r, risks.get(t.id) === "busy", d, date === undefined ? 0 : date, t.failed, broken.has(t.id), !!t.detail, open.has(t.id)]);
       if (now === last) return;
       last = now;
       const projected = values.state === "ok" && t.shown && sidesOf(t.shown, myId())?.theirs.userAssets.some((a) => isProjected(a.assetId));
@@ -211,10 +211,11 @@ export function openInsights(ctx: View): Dialog {
         if (key !== headWas) { headWas = key; head.replaceChildren(...make()); }
         if (!unread) record(decisions);
       }
-      const none = all.length && !show.length && !waiting ? "none" : "";
-      const state = l.busy ? (all.length ? `${none}more` : "busy") : l.error || (!l.started ? "busy" : !all.length && !l.cursor ? "empty" : none) + (l.cursor ? "more" : l.looped ? "looped" : "");
+      // "none": without the filters there would be something. "miss": the words alone find nothing
+      const none = !all.length || show.length || waiting ? "" : filtering() && all.some((t) => rowMatches(of(t), { ...spec, ...NO_FILTER })) ? "none" : "miss";
+      const state = l.busy && !l.quiet ? (all.length ? `${none}more` : "busy") : l.error || (!l.started ? "busy" : !all.length && !l.cursor ? "empty" : none) + (l.cursor ? "more" : l.looped ? "looped" : "");
       older.set({ busy: l.busy });
-      const can = isFiltering(spec) && !state.startsWith("none"); // there the empty state has the button
+      const can = filtering() > 0 && !state.startsWith("none"); // there the empty state has the button
       if (clear.el.hidden === can) { clear.el.hidden = !can; if (can) void enter(clear.el, { from: "fade" }); }
       if (state === footWas) return;
       footWas = state;
@@ -223,7 +224,7 @@ export function openInsights(ctx: View): Dialog {
         l.error && !l.busy ? failed(l.error, l.why, again) : null,
         state.startsWith("empty") ? emptyState({ title: `No ${named(type).toLowerCase()} trades right now`, text: type === "Completed" ? "Trades you finish show up here." : "Your history is under Completed.",
           action: h("div", { style: "display:flex;gap:8px;margin-top:12px" }, (["Inbound", "Outbound", "Completed"] as const).filter((n) => n !== type).map((n) => button({ label: `See ${named(n).toLowerCase()}`, size: "s", onPress: () => bar.set({ value: n }) }).el)) }) : null,
-        state.startsWith("none") ? noMatch(reset) : null,
+        state.startsWith("none") ? noMatch(reset) : state.startsWith("miss") ? noMatch() : null,
         state.endsWith("more") ? older.el : null, state.endsWith("looped") ? h("p", { class: "small muted" }, "Roblox repeated a page, so only the trades above are shown.") : null,
       ].flat().filter((x): x is HTMLElement => !!x));
     };
@@ -250,9 +251,11 @@ export function openInsights(ctx: View): Dialog {
   }
 
   // ── search and filters ──
+  const NO_FILTER = { verdict: "all", minRisk: 0 } as const, filtering = () => Number(spec.verdict !== "all") + Number(spec.minRisk > 0);
   /** Every change of the filters. */
-  const sift = (p: Partial<typeof spec>) => { spec = { ...spec, ...p }; const n = Number(spec.verdict !== "all") + Number(spec.minRisk > 0); filters.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null }); draw(new Set()); };
-  const reset = () => { search.set({ value: "" }); sift(emptyFilter()); };
+  const sift = (p: Partial<typeof spec>) => { spec = { ...spec, ...p }; const n = filtering(); filters.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null }); draw(new Set()); };
+  /** "Clear filters", wherever it stands: the words in the search field stay. */
+  const reset = () => sift(NO_FILTER);
   const search = searchField({ label: "Search your trades", placeholder: "Player, item or ID", onSearch: (query) => sift({ query }) });
   const scoreAll = (type: ListTab) => {
     const now = () => {
@@ -266,18 +269,18 @@ export function openInsights(ctx: View): Dialog {
   const filters = button({ icon: iFilter, label: "Filter", onPress: () => {
     const result = select<typeof spec.verdict>({ label: "Result", value: spec.verdict, choices: [{ value: "all", label: "Any result" }, ...(["win", "fair", "loss", "unknown"] as const).map((v) => ({ value: v, label: VERDICT[v] }))], onChange: (verdict) => sift({ verdict }) });
     const risk = on.risk ? select({ label: "Risk of what you receive", value: String(spec.minRisk), choices: ["Any risk", ...RISKY.map((l, i) => (i < 3 ? `${l} or more` : l))].map((label, i) => ({ value: String(i), label })), onChange: (v) => sift({ minRisk: Number(v) }) }) : null;
-    const clear = button({ label: "Clear filters", kind: "quiet", size: "s", onPress: () => { result.set({ value: "all" }); risk?.set({ value: "0" }); sift({ verdict: "all", minRisk: 0 }); } });
+    const clear = button({ label: "Clear filters", kind: "quiet", size: "s", onPress: () => { result.set({ value: "all" }); risk?.set({ value: "0" }); reset(); } });
     clear.el.style.justifySelf = "start";
     openPopover(filters.el, { label: "Filters", body: h("div", { class: "pop" }, result.el, risk?.el, on.risk && tab !== "Rules" ? scoreAll(tab) : null, clear.el) });
   } });
   const toolbar = h("div", { class: "bar" }, search.el, filters.el), whole = h("div"), credit = h("p", { class: "credit small muted" });
-  let basis = values.state;
+  const table = () => `${values.state} ${values.at}`;
+  let basis = table();
   const painter = (only: Only) => {
-    if (basis !== values.state) { // a risk counts what Rolimons calls projected: told anew, the sales behind it are known
-      basis = values.state;
-      const told = [...risks].flatMap(([id, r]) => { const t = r !== "busy" && tradeOf(id); return t ? [t] : []; });
-      for (const t of told) risks.delete(t.id);
-      void score(told);
+    if (basis !== table()) { // a risk counts what Rolimons calls projected: told anew, the sales behind it are known. The old one stands until then, or a filter by risk would empty the list
+      basis = table();
+      const told = [...risks].flatMap(([id, r]) => { const d = r !== "busy" && tradeOf(id)?.detail; return d ? [[id, d] as const] : []; });
+      if (told.length) void import("./sales").then(({ riskOf }) => Promise.all(told.map(async ([id, d]) => { const r = await riskOf(view, d); if (r && risks.has(id)) risks.set(id, r); }))).then(() => changed(told.map(([id]) => id)));
     }
     draw(only); scoring();
     const said = !on.rolimons || values.state === "waiting" ? [] : values.state !== "ok" ? ["Rolimons values are not available right now: this shows RAP only."] : [...creditParts(Date.now(), values.at, values.stale), "."];
@@ -313,7 +316,7 @@ export function openInsights(ctx: View): Dialog {
     on = read();
     if (ctx.signal.aborted || JSON.stringify(on) === JSON.stringify(was)) return;
     void price(view, []); // before anything is drawn: it says whether values count now
-    if (on.filter !== was.filter) reset(); else if (!on.risk) sift({ minRisk: 0 });
+    if (on.filter !== was.filter) { search.set({ value: "" }); sift(emptyFilter()); } else if (!on.risk) sift({ minRisk: 0 });
     if (tab !== "Rules" || !on.rules) build();
     load(); painter(null); changed([]); // now: what stands there still names what was switched off. And the rules tab hears of it
   }));

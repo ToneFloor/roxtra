@@ -1,21 +1,20 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-87.js.
-// The numbers and words of a purchase. Pure.
+// The amounts in the confirm window, and the word on a card's button. Computes only.
 import { robux } from "../../../core/format";
 
-export type Summary = { price: string; balance: string; after: string | null; short: number; plus: string | null };
-/** What the confirm shows. `plus`: a quote, null when Plus does not apply. */
-export function summary(o: { price: number; balance: number; plus?: { plus: number; pct: number; assumed: boolean } | null }): Summary {
-  const after = o.balance - o.price, p = o.plus && o.plus.plus < o.price ? o.plus : null;
+export type Summary = { price: string; balance: string; /** null: the balance is too small, by `short`. */ after: string | null; short: number; plus: string | null };
+
+/** `after` and `short` count the full price: nobody knows before the purchase whether Roblox applies the Plus price. */
+export function summary({ price, balance, plus }: { price: number; balance: number; plus?: { plus: number; pct: number; /** The Plus level is a guess. */ assumed: boolean } | null }): Summary {
+  const left = balance - price;
   return {
-    price: o.price === 0 ? "Free" : robux(o.price), balance: robux(o.balance), after: after >= 0 ? robux(after) : null, short: after < 0 ? -after : 0,
-    plus: p ? `${p.assumed ? "~" : ""}${robux(p.plus)} with Plus (${p.pct}% off) if Roblox applies it at checkout` : null,
+    price: price === 0 ? "Free" : robux(price), balance: robux(balance), after: left < 0 ? null : robux(left), short: left < 0 ? -left : 0,
+    plus: plus && plus.plus < price ? `${plus.assumed ? "~" : ""}${robux(plus.plus)} with Plus (${plus.pct}% off), if Roblox gives you that price at checkout` : null,
   };
 }
 
-/** The card button's word before any lookup, from the card's own price text and its Limited icon. null: no button. */
+/** A first guess from the texts on Roblox's card, English only; the check after the press decides. null: no button. */
 export function cardLabel(priceText: string | null | undefined, limitedIcon: boolean): "Buy" | "Get" | "View" | null {
+  const t = (priceText ?? "").replace(/\s+/g, "").toLowerCase();
   if (limitedIcon) return "View";
-  const t = (priceText ?? "").trim();
-  if (/^free$/i.test(t)) return "Get";
-  return /off\s*sale|not\s*for\s*sale|unavailable/i.test(t) ? null : "Buy";
+  return t === "free" ? "Get" : /offsale|notforsale|unavailable/.test(t) ? null : "Buy";
 }

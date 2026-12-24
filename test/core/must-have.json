@@ -149,7 +149,6 @@
   "": [
    "#rx-hl-btn",
    "#rx-home",
-   ".rx-cont-foot",
    ".rx-hm-glink",
    ".rx-hm-status",
    ".rx-hm-user",
@@ -160,7 +159,6 @@
   "tile": [
    "#rx-hl-btn",
    "#rx-home",
-   ".rx-cont-foot",
    ".rx-hm-glink",
    ".rx-hm-status",
    ".rx-hm-user",

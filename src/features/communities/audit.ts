@@ -1,40 +1,66 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:79560-79830 (audit-log row), 80305-80430 (audit-log actionType enum). Only field names and enum values; the logic is Roxtra's.
-// The audit log: reading, filters, CSV.
+// Roblox's audit log: read, filtered, counted, and as CSV.
 import { byName } from "../../core/format";
 import { csv, day } from "./format";
-import { hasWords, id, isObj, obj, rows, str, time } from "./parse";
+import { hasWords, id, isObj, obj, rows, str, time, words } from "./parse";
 
+/** Roblox's names, in the order of the select box: people, roles, posts, the community, allies and enemies, money, games and items. */
 export const TYPES = [
-  "ChangeRank", "RemoveMember", "AcceptJoinRequest", "DeclineJoinRequest", "BanMember", "UnbanMember", "PostStatus", "DeletePost", "SpendGroupFunds",
-  "ConfigureItems", "CreateItems", "ConfigureGroupAsset", "CreateGroupAsset", "UpdateGroupAsset", "ConfigureGroupGame", "CreateGamePass",
-  "CreateGroupDeveloperProduct", "CreateBadge", "ConfigureBadge", "SavePlace", "PublishPlace", "AddGroupPlace", "RemoveGroupPlace",
-  "UpdateRolesetRank", "UpdateRolesetData", "UpdateRoleSetPermissions", "CreateRoleset", "DeleteRoleset", "AssignRole", "UnassignRole",
-  "SendAllyRequest", "AcceptAllyRequest", "DeclineAllyRequest", "DeleteAlly", "CreateEnemy", "DeleteEnemy", "ChangeOwner", "Rename",
-  "ChangeDescription", "UpdateGroupIcon", "UpdateGroupSecuritySettings", "JoinGroup", "LeaveGroup", "Lock", "Unlock", "BuyAd",
-  "PublishAnnouncement", "DeleteAnnouncement", "DeleteForumPost", "DeleteForumComment", "AdjustCurrencyAmounts",
+  "JoinGroup", "LeaveGroup", "AcceptJoinRequest", "DeclineJoinRequest", "RemoveMember", "BanMember", "UnbanMember",
+  "ChangeRank", "AssignRole", "UnassignRole", "CreateRoleset", "DeleteRoleset", "UpdateRolesetData", "UpdateRolesetRank", "UpdateRoleSetPermissions",
+  "PostStatus", "PublishAnnouncement", "DeleteAnnouncement", "DeletePost", "DeleteForumPost", "DeleteForumComment",
+  "Rename", "ChangeDescription", "UpdateGroupIcon", "UpdateGroupSecuritySettings", "ChangeOwner", "Lock", "Unlock",
+  "SendAllyRequest", "AcceptAllyRequest", "DeclineAllyRequest", "DeleteAlly", "CreateEnemy", "DeleteEnemy",
+  "SpendGroupFunds", "AdjustCurrencyAmounts", "BuyAd",
+  "AddGroupPlace", "RemoveGroupPlace", "SavePlace", "PublishPlace", "ConfigureGroupGame", "CreateGamePass", "CreateGroupDeveloperProduct", "CreateBadge", "ConfigureBadge",
+  "CreateItems", "ConfigureItems", "CreateGroupAsset", "UpdateGroupAsset", "ConfigureGroupAsset",
 ] as const;
-export const typeLabel = (t: string): string => t.replace(/Role[sS]et/g, "Role").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 
+const labels = new Map<string, string>(); // the search asks for every row at every key
+export function typeLabel(t: string): string { let l = labels.get(t); if (l === undefined) labels.set(t, l = words(t)); return l; }
+
+/** `actorId` 0: unknown. `text`: all details, never cut. */
 export type Entry = { readonly at: number; readonly actorId: number; readonly actor: string; readonly actorRole: string; readonly type: string; readonly text: string };
-const plain = (v: unknown): string => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
-/** "Key: value; Key: value". Roblox sends other fields for every kind of action. */
-export const describe = (d: unknown): string => !isObj(d) ? plain(d)
-  : Object.entries(d).filter(([, v]) => v != null && v !== "").map(([k, v]) => `${k.replace(/([a-z])([A-Z])/g, "$1 $2")}: ${plain(v)}`).join("; ").slice(0, 400);
-export const parseAudit = (raw: unknown): Entry[] => rows(raw).flatMap((r) => {
-  const at = time(r["created"]), actor = obj(r["actor"]), user = obj(actor["user"]);
-  return at == null ? [] : [{ at, actorId: id(user["userId"] ?? user["id"]), actor: str(user["username"] ?? user["name"]) || str(user["displayName"]), actorRole: str(obj(actor["role"])["name"]), type: str(r["actionType"]), text: describe(r["description"]) }];
-});
-/** `from` and `to`: YYYY-MM-DD, both included. */
-export function filterAudit(list: readonly Entry[], f: { readonly q?: string; readonly type?: string; readonly from?: string; readonly to?: string; readonly dayOf?: (ms: number) => string }): Entry[] {
-  const dayOf = f.dayOf ?? day;
-  return list.filter((r) => (!f.type || r.type === f.type) && (!f.from || dayOf(r.at) >= f.from) && (!f.to || dayOf(r.at) <= f.to)
-    && hasWords(`${r.actor} ${r.actorId} ${r.actorRole} ${r.type} ${typeLabel(r.type)} ${r.text}`, f.q ?? ""));
+
+/** One value, "" when there is none. */
+const said = (v: unknown): string => typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "");
+/** "Target name: alice · New role name: Mod". */
+export function describe(d: unknown): string {
+  if (!isObj(d)) return said(d);
+  const parts: string[] = [];
+  for (const field of Object.keys(d)) { const value = said(d[field]); if (value) parts.push(`${words(field)}: ${value}`); }
+  return parts.join(" · ");
 }
-/** How often each action happened, most first. */
+
+export function parseAudit(raw: unknown): Entry[] {
+  const log: Entry[] = [];
+  for (const { created, actor: by, actionType, description } of rows(raw)) {
+    const at = time(created), { user, role } = obj(by), who = obj(user);
+    if (at !== null) log.push({ at, actorId: id(who["userId"]), actor: str(who["username"]) || str(who["displayName"]), actorRole: str(obj(role)["name"]), type: str(actionType), text: describe(description) });
+  }
+  return log;
+}
+
+/** `from` and `to`: YYYY-MM-DD, the user's own days, both included. */
+export function filterAudit(list: readonly Entry[], f: { q?: string; type?: string; from?: string; to?: string; dayOf?: (ms: number) => string }): Entry[] {
+  const { q = "", type, from, to, dayOf = day } = f;
+  return list.filter((e) => {
+    if (type && e.type !== type) return false;
+    if (from || to) { const d = dayOf(e.at); if ((from && d < from) || (to && d > to)) return false; }
+    return !q || hasWords([e.actor, e.actorId || "", e.actorRole, e.type, typeLabel(e.type), e.text].join("\n"), q);
+  });
+}
+
+/** How often each action happened. Entries without an action name are left out: "" means "all actions" in the filter. */
 export function counts(list: readonly Entry[]): { type: string; count: number }[] {
-  const m = new Map<string, number>();
-  for (const r of list) m.set(r.type, (m.get(r.type) ?? 0) + 1);
-  return [...m].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count || byName(a.type, b.type));
+  const found = new Map<string, { type: string; count: number }>();
+  for (const { type } of list) {
+    const known = found.get(type);
+    if (known) known.count++; else if (type.trim()) found.set(type, { type, count: 1 });
+  }
+  return [...found.values()].sort((x, y) => byName(x.type, y.type)).sort((x, y) => y.count - x.count); // the second sort keeps equals by name
 }
-export const auditCsv = (list: readonly Entry[]): string =>
-  csv(["Date (UTC)", "Actor ID", "Actor", "Actor role", "Action", "Details"], list.map((r) => [new Date(r.at).toISOString(), r.actorId, r.actor, r.actorRole, r.type, r.text]));
+
+export function auditCsv(list: readonly Entry[]): string {
+  const lines = list.map(({ at, type, actor, actorRole, actorId, text }) => [new Date(at).toISOString(), type, actor, actorRole, actorId || null, text]);
+  return csv(["When (UTC)", "Action", "Done by", "Their role", "Their user ID", "Details"], lines);
+}

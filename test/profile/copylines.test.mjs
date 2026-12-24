@@ -1,11 +1,11 @@
-// Copy outfit: what is owned, missing and buyable, the totals, and the exact list that would be bought. The old checks of
-// test/unit/copyoutfit.test.mjs are here unchanged; its purchase runner is the payment gate now (test/catalog-buying/gate.test.mjs).
+// Copy outfit: what is owned, missing and buyable, the totals, and the exact list that would be bought.
+// The purchases themselves: copyrun.test.mjs and test/catalog-buying/gate.test.mjs.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
 const C = await load("features/profile/copy/lines.ts");
 
-test("0.8.0's checks", () => {
+test("groups, lines, bundles, totals, the plan and what is worn", () => {
 // ── grouping ──
 assert.equal(C.groupOf(8), "Accessories"); assert.equal(C.groupOf(46), "Accessories");
 assert.equal(C.groupOf(11), "Clothing"); assert.equal(C.groupOf(67), "Clothing");
@@ -87,10 +87,10 @@ assert.equal(C.planRobux(plan), 5 + 0 + 25000 + 170);
 assert.deepEqual(C.buyPlan(lines, new Set(), new Set(["Asset:1", "Asset:5"])).map((l) => l.key).filter((k) => k === "Asset:1" || k === "Asset:5"), [], "opt-in only works on not-owned Limiteds");
 
 // ── cap ──
-const many = Array.from({ length: 31 }, (_, i) => ({ key: "Asset:" + i, kind: "Asset", id: i + 1, name: "x", expected: 1, resale: false }));
-assert.equal(C.overCap(many, 0).length, 1, "31 items is over the 30 cap");
-assert.equal(C.overCap(many.slice(0, 30), 0).length, 0);
-assert.match(C.overCap([{ key: "a", expected: 1500 }], 1000)[0], /more than your limit of R\$ 1,000/);
+const many = Array.from({ length: C.MAX_ITEMS + 1 }, (_, i) => ({ key: "Asset:" + i, kind: "Asset", id: i + 1, name: "x", expected: 1, resale: false }));
+assert.equal(C.overCap(many, 0).length, 1, "one more than the most asks again");
+assert.equal(C.overCap(many.slice(1), 0).length, 0);
+{ const why = C.overCap([{ key: "a", expected: 1500 }], 1000); assert.equal(why.length, 1); assert.match(why[0], /R\$ 1,000/, "the reason names the limit"); }
 assert.equal(C.overCap([{ key: "a", expected: 1000 }], 1000).length, 0, "exactly the cap is fine");
 
 // ── ownedLook ──
@@ -136,6 +136,21 @@ test("a line with an open payment is not offered again", () => {
 test("a bundle whose ownership is unknown takes the parts but can't be bought", () => {
   const lines = C.attachBundles(C.buildLines([item(7, 27)], new Map(), new Map([[7, false]])), [{ id: 9, name: "B", row: { id: 9, price: 5 }, owned: null, assetIds: [7] }]);
   assert.equal(lines[0].via, "Bundle:9"); assert.deepEqual(C.buyPlan(lines, none, none), []);
+});
+test("a bundle is not offered while all its missing parts may be yours already (break: Robux for a part you have)", () => {
+  const at = (...own) => C.attachBundles(C.buildLines([item(7, 27), item(8, 28)], new Map(), new Map([[7, own[0]], [8, own[1]]])), [{ id: 9, name: "B", row: { id: 9, price: 5 }, owned: own[2], assetIds: [7, 8] }]);
+  const dark = at(null, null, false), b = dark.at(-1);
+  assert.deepEqual([b.key, b.owned, b.covers, dark[0].via], ["Bundle:9", null, 2, "Bundle:9"]);
+  assert.deepEqual([C.buyPlan(dark, none, none), C.totals(dark, 100).missingRobux], [[], 0]);
+  assert.deepEqual(C.buyPlan(at(null, false, false), none, none).map((l) => l.key), ["Bundle:9"], "one part is surely missing");
+  assert.equal(at(null, null, true).at(-1).status, "owned");
+});
+test("a part that is sold alone never makes a bundle buyable (break: R$ 900 for a torso that costs R$ 50)", () => {
+  const at = (torso, arm) => C.attachBundles(C.buildLines([item(7, 27), item(8, 28)], new Map([[7, { id: 7, price: 50 }]]), new Map([[7, torso], [8, arm]])), [{ id: 9, name: "B", row: { id: 9, price: 900 }, owned: false, assetIds: [7, 8] }]);
+  const buys = (l) => C.buyPlan(l, none, none).map((x) => x.key), dark = at(false, null);
+  assert.deepEqual(dark.map((l) => [l.key, l.owned, l.via]), [["Asset:7", false, "Bundle:9"], ["Asset:8", null, "Bundle:9"], ["Bundle:9", null, undefined]]);
+  assert.deepEqual([buys(dark), C.totals(dark, 1000).missingRobux], [[], 0]);
+  assert.deepEqual([buys(at(false, false)), buys(at(null, false)), buys(at(false, true))], [["Bundle:9"], ["Bundle:9"], ["Asset:7"]], "once the answer is there");
 });
 test("Roblox's answers", () => {
   const p = C.parsePrices({ data: [{ id: 1, itemType: "Asset", price: 5, name: "A\u202e" }, { id: 1, itemType: "Bundle", price: 9 }, { id: "x" }, { id: 2, price: -5, lowestResalePrice: "7" }] }, "Asset");

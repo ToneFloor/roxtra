@@ -45,7 +45,7 @@ export const pane: Pane = (ctx, d) => {
       if (got.length) draw();
     });
   }
-  const link = textField({ label: "Game link or place ID", maxLength: 300, onInput: () => link.set({ error: null }), onSubmit: () => add() });
+  const link = textField({ label: "Link or place ID of a game", maxLength: 300, onInput: () => link.set({ error: null }), onSubmit: () => add() });
   const add = () => {
     const id = parsePlaceId(link.input.value);
     if (!id) { link.set({ error: "That is not a Roblox game link or place ID." }); return; }
@@ -55,5 +55,5 @@ export const pane: Pane = (ctx, d) => {
   const open = () => { rows.replaceChildren(skeleton("text", { count: 4 })); readGames(d.uid).then((g) => { games = g; draw(); }, () => { rows.replaceChildren(failed("Couldn't load your saved games.", null, open)); }); };
   watchGames(ctx, d.uid, (g) => { games = g; draw(); });
   open();
-  return h("div", { class: "stack" }, h("p", { class: "small muted" }, "When you press Play on one of these games, ROXTRA asks before it changes your avatar."), h("div", { class: "fields" }, link.el, h("div", null, button({ label: "Add game", onPress: add }).el)), rows, outfitsFoot(ctx, own, draw, "Load more outfits").el);
+  return h("div", { class: "stack" }, h("p", { class: "small muted" }, "When you press Play on one of these games, ROXTRA asks before it changes your avatar."), h("div", { class: "fields" }, link.el, h("div", null, button({ label: "Add game", onPress: add }).el)), rows, outfitsFoot(ctx, own, draw, "More outfits").el);
 };

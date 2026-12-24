@@ -53,7 +53,7 @@ export default {
   "theme.noThumbBackground": { title: "Avatar pictures without backgrounds", short: "Leave out the backgrounds players put behind their avatar pictures." },
   "theme.noProfileFrame": { title: "Avatar pictures without frames", short: "Leave out the frames players put around their avatar pictures." },
   "ui.dateFormat": { title: "Date format", short: "Choose how dates appear in ROXTRA pages such as Playtime." },
-  "ui.classicPlaceIcons": { title: "Classic placeholder icons", short: "Use older Roblox images for games whose creator hasn’t added an icon." },
+  "ui.classicPlaceIcons": { title: "Pictures for games without an icon", short: "Show one of nine small ROXTRA pictures instead of Roblox’s placeholder." },
   "theme.creatorMode": { title: "Theme creator layout", short: "Edit colors directly on a preview or use a list of fields beside it.", choices: {visual: "Visual preview", classic: "List of fields"} },
   "layout.width": { title: "Page width outside Home", short: "Set the width of Roblox’s main content column as a percentage of its usual size." },
   "ui.verifiedBadge": { title: "Your verified mark", short: "Show beside your name in the left menu that your account is verified." },

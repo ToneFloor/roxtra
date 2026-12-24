@@ -6,7 +6,7 @@ import { openMenu, openPopover, tooltip } from "../../../../ui/float.shared";
 import { textField } from "../../../../ui/forms.shared";
 import { iPlus } from "../../../../ui/icons";
 import { canRefine } from "../../look/refine";
-import { parseRefs } from "../../look/refs";
+import { cutText, parseRefs } from "../../look/refs";
 import type { WAsset } from "../../look/types";
 import { failed, picture } from "../../view.shared";
 import type { Editor } from "./app";
@@ -61,7 +61,7 @@ export function wornList(e: Editor): HTMLElement {
       const refs = parseRefs(text);
       if (!refs.length) { field.set({ error: "Paste an item link, a bundle link or an ID" }); return; }
       field.set({ error: null }); ok.set({ busy: true }); out.replaceChildren();
-      try { const bad = (await (await import("./add")).addRefs(e, refs)).failed.join(" "); if (!bad) pop.close(); else if (open) out.textContent = bad; else e.say(bad, "bad"); }
+      try { const bad = [cutText(text), ...(await (await import("./add")).addRefs(e, refs)).failed].filter(Boolean).join(" "); if (!bad) pop.close(); else if (open) out.textContent = bad; else e.say(bad, "bad"); }
       catch (x) { if (open) out.replaceChildren(failed("Couldn't load that.", x, () => void go(text))); else e.oops("Couldn't load that.", x); } finally { ok.set({ busy: false }); }
     };
     const field = textField({ label: "Item links or IDs", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void go(v) }), ok = button({ label: "Put on", kind: "normal", onPress: () => void go(field.input.value) });

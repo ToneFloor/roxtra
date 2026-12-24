@@ -1,5 +1,4 @@
 // Places of an experience, the creator's other games, tab order, songs, friends and the avatar note. Pure.
-// orderTabs and songTime derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 import { byName } from "../../../core/format";
 import { clip, count, dataRows, positiveId, rec, rows, str, time } from "./read";
 
@@ -48,40 +47,43 @@ export function creatorGames(resp: unknown, exceptUniverse: number, max = 12): M
 }
 
 export type Song = { id: number; title: string; artist: string; seconds: number; art: number | null };
-/** `apis/music-discovery/v1/experience-songs`. */
-export function parseSongs(resp: unknown, max = 6): Song[] {
-  const out = new Map<number, Song>();
-  for (const raw of rows(resp, "songs")) {
-    const r = rec(raw), id = positiveId(r?.assetId);
-    if (r && id && !out.has(id)) out.set(id, { id, title: str(r.title) || `Track ${id}`, artist: str(r.artist), seconds: count(r.duration) ?? 0, art: positiveId(r.albumArtAssetId) });
-  }
-  return [...out.values()].slice(0, max);
+/** `music-discovery/v1/experience-songs`. The address says how many it wants; `max` only stops an answer that ignores it. */
+export function parseSongs(resp: unknown, max = 20): Song[] {
+  const known = new Set<number>();
+  return rows(resp, "songs").flatMap((raw): Song[] => {
+    const { assetId, title, artist, duration, albumArtAssetId } = rec(raw) ?? {}, id = positiveId(assetId);
+    if (id === null || known.has(id)) return [];
+    known.add(id);
+    return [{ id, title: str(title) || `Song ${id}`, artist: str(artist), seconds: count(duration) ?? 0, art: positiveId(albumArtAssetId) }];
+  }).slice(0, max);
 }
-/** 237 -> "3:57". */
-export const songTime = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+export function songTime(sec: number): string {
+  const all = Math.trunc(sec), rest = all % 60;
+  return `${(all - rest) / 60}:${rest < 10 ? "0" : ""}${rest}`;
+}
 
-// ── tab order ──
-/** What is saved, or nothing when a page script put something else there. */
-export const readOrder = (saved: unknown): string[] => (Array.isArray(saved) ? saved.filter((x): x is string => typeof x === "string") : []);
-/** Tab ids in the saved order; new tabs keep their page order after the known ones; ids not on this page are left out. */
-export const orderTabs = (current: readonly string[], saved: readonly unknown[]): string[] =>
-  [...new Set([...readOrder(saved).filter((id) => current.includes(id)), ...current])];
-/** The order to save: the shown tabs as they are now, and every absent tab still behind the one it followed. */
-export function keepAbsent(shown: readonly string[], saved: readonly unknown[]): string[] {
-  const out = [...shown], old = readOrder(saved);
-  old.forEach((id, i) => {
-    if (out.includes(id)) return;
-    const before = old.slice(0, i).reverse().find((x) => out.includes(x));
-    out.splice(before === undefined ? 0 : out.indexOf(before) + 1, 0, id);
-  });
-  return out;
+export function readOrder(saved: unknown): string[] {
+  const ids: string[] = [];
+  if (Array.isArray(saved)) for (const entry of saved) if (typeof entry === "string") ids.push(entry);
+  return ids;
 }
-/** `id` moved right before or right after `target`. */
+/** The tabs of this page: saved ones in the saved order, then the others as they stand. */
+export function orderTabs(current: readonly string[], saved: readonly unknown[]): string[] {
+  const wish = readOrder(saved), rank = (id: string) => { const at = wish.indexOf(id); return at < 0 ? wish.length : at; };
+  return [...new Set(current)].sort((a, b) => rank(a) - rank(b)); // equal ranks keep the page's order
+}
+/** What to save: the order shown, and each saved tab this page lacks still behind the one it followed. */
+export function keepAbsent(shown: readonly string[], saved: readonly unknown[]): string[] {
+  const here = new Set(shown), front: string[] = [], behind = new Map([...here].map((id) => [id, [id]]));
+  let group = front;
+  for (const id of new Set(readOrder(saved))) { const own = behind.get(id); if (own) group = own; else group.push(id); }
+  return [...front, ...[...behind.values()].flat()];
+}
 export function moveTab(order: readonly string[], id: string, target: string, side: "before" | "after"): string[] {
-  if (id === target || !order.includes(target)) return [...order];
-  const out = order.filter((x) => x !== id);
-  out.splice(out.indexOf(target) + (side === "after" ? 1 : 0), 0, id);
-  return out;
+  const row = order.filter((tab) => tab !== id), at = row.indexOf(target); // moved to itself, it finds no target either
+  if (at < 0) return order.slice();
+  row.splice(side === "after" ? at + 1 : at, 0, id);
+  return row;
 }
 
 export type FriendPlayed = { id: number; lastPlayed: string | null; ms: number };
@@ -95,14 +97,20 @@ export function normalizeFriendsPlayed(resp: unknown): FriendPlayed[] {
   return [...out.values()].sort((a, b) => b.ms - a.ms || a.id - b.id);
 }
 
-/** `avatar/v1/game-start-info`: the type the game forces, or null when players choose or the answer is unreadable. */
-export const parseStartType = (resp: unknown): "R6" | "R15" | null => { const t = rec(resp)?.gameAvatarType; return t === "MorphToR6" ? "R6" : t === "MorphToR15" ? "R15" : null; };
-/** `avatar/v1/users/{id}/avatar`: only its type. */
-export const parseAvatarType = (resp: unknown): string | null => str(rec(resp)?.playerAvatarType) || null;
-/** Only when the game forces a type and yours is the other one. */
+/** `avatar/v1/game-start-info`: the avatar type the game forces, null when players choose. */
+export function parseStartType(resp: unknown): "R6" | "R15" | null {
+  const type = rec(resp)?.gameAvatarType;
+  return type === "MorphToR6" ? "R6" : type === "MorphToR15" ? "R15" : null;
+}
+/** `avatar/v1/users/{id}/avatar` */
+export function parseAvatarType(resp: unknown): string | null {
+  const { playerAvatarType: type } = rec(resp) ?? {};
+  return typeof type === "string" && type !== "" ? type : null;
+}
+/** Only when both types are known and differ. */
 export function avatarTypeNote(game: string | null, mine: string | null): string | null {
-  const known = (t: string | null) => t === "R6" || t === "R15";
-  return known(game) && known(mine) && game !== mine ? `This game uses ${game}, so your ${mine} avatar will change while you play.` : null;
+  const clash = (game === "R6" && mine === "R15") || (game === "R15" && mine === "R6");
+  return clash ? `This game turns every avatar into ${game}. Yours is ${mine}, so it looks different, but only while you play.` : null;
 }
 
 /** A picture's description in one line, "" when it says nothing: Roblox puts the game's name there when the creator wrote none. */

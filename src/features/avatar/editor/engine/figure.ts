@@ -60,14 +60,16 @@ export function makeStore(lights: Lights, anisotropy: number) {
   };
 }
 /** The box around all parts of a figure as it stands now, and around what can be seen of its head and what is on it, in the scene. */
-export function bounds(s: Shown): { box: Box; head: Box; /** the middle of the bare head */ mid: V3; /** its height at rest, before any pose */ tall: number } {
+export function bounds(s: Shown): { box: Box; head: Box; /** the middle of the bare head */ mid: V3; /** its height at rest, before any pose */ tall: number; /** from the middle of the head to the upper corner of the biggest box that hangs on it, on the +x side only: what hangs down or sticks out on the other side doesn't count (measured on 23 more pictures) */ reach: number } {
   const all: Box = { lo: [...NOBOX.lo], hi: [...NOBOX.hi] }, head: Box = { lo: [...NOBOX.lo], hi: [...NOBOX.hi] }, v = new Vector3(), top = s.figure.bones.findIndex((b) => b.name === "Head"), take = (b: Box) => { b.lo = [Math.min(b.lo[0], v.x), Math.min(b.lo[1], v.y), Math.min(b.lo[2], v.z)]; b.hi = [Math.max(b.hi[0], v.x), Math.max(b.hi[1], v.y), Math.max(b.hi[2], v.z)]; }; s.root.updateMatrixWorld(true);
   const still: Box = { lo: [...NOBOX.lo], hi: [...NOBOX.hi] }, corners = (f: Frame, m: Matrix4, b: Box) => { for (let c = 0; c < 8; c++) { v.set(...f.size.map((d, k) => (c >> k & 1 ? d : -d) / 2) as V3).applyMatrix4(m); take(b); } }, at = new Matrix4(), m = new Matrix4();
-  for (const f of s.figure.frames) { at.fromArray(matrix(f.at)); corners(f, m.multiplyMatrices(s.bones[f.bone]!.matrixWorld, at), all); corners(f, m.fromArray(matrix(s.figure.bones[f.bone]!.at)).multiply(at), still); }
+  let reach = 0; const own = s.figure.frames.find((f) => f.bone === top); // the head itself doesn't count
+  for (const f of s.figure.frames) { at.fromArray(matrix(f.at)); corners(f, m.multiplyMatrices(s.bones[f.bone]!.matrixWorld, at), all); corners(f, m.fromArray(matrix(s.figure.bones[f.bone]!.at)).multiply(at), still);
+    if (f.bone === top && f !== own) { const b: Box = { lo: [...NOBOX.lo], hi: [...NOBOX.hi] }; corners(f, at, b); reach = Math.max(reach, Math.hypot(b.hi[0], b.hi[1])); } }
   for (const o of [...s.items.values()].flat()) if (o instanceof Mesh && (o.userData["onHead"] || o.parent === s.bones[top])) {
     const p = o.geometry.getAttribute("position"); if (o instanceof SkinnedMesh) o.skeleton.update();
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p as BufferAttribute, i); if (o instanceof SkinnedMesh) o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); take(head); }
   }
-  v.setFromMatrixPosition((s.bones[top] ?? s.root).matrixWorld); return { box: all, head: head.lo[0] < head.hi[0] ? head : all, mid: [v.x, v.y, v.z], tall: Math.max(0, still.hi[1] - still.lo[1]) };
+  v.setFromMatrixPosition((s.bones[top] ?? s.root).matrixWorld); return { box: all, head: head.lo[0] < head.hi[0] ? head : all, mid: [v.x, v.y, v.z], tall: Math.max(0, still.hi[1] - still.lo[1]), reach };
 }
 export const put = (o: Object3D, c: CF): void => { o.matrix.fromArray(matrix(c)); o.matrixWorldNeedsUpdate = true; };

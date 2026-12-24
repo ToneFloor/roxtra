@@ -56,7 +56,7 @@ try { await checks("editor gate", b, async (check) => {
   // ── it can't be read at the start: Roblox's editor, and why ──
   page = await b.open(); await until("the avatar can't be read, also not at the third try: Roblox's editor comes back", () => robloxShown(page), 40_000); const line = page.locator("[data-rx=avapp-note] .n"); await line.waitFor();
   const left = await page.locator("#rx-avapp").count(); await until("the frame is gone too", () => !frameOf(page), 2000); // Playwright hears of that a moment after the page
-  check("unreadable avatar: no editor of ours, and one line saying why", left === 0 && /couldn't load your avatar.*error \(500\)/.test(await line.textContent()), await line.textContent());
+  check("unreadable avatar: no editor of ours, and one line saying why", left === 0 && /couldn't load your avatar.*\b500\b/.test(await line.textContent()), await line.textContent());
   w.broken = false; await line.getByRole("button", { name: "Open the ROXTRA editor" }).click(); f = await ready(page); check("and it opens again when Roblox answers", !!f); await page.close();
 
   // ── an item that Roblox deleted; the shirt from above has a file that is no shirt ──

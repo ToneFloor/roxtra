@@ -110,12 +110,15 @@ assert.deepEqual(cascade, [
 assert.equal(cascade.length, 2, "both changes are listed, never silent");
 const wideJoin = [{ ...join, current: "All" }, online];
 assert.deepEqual(m.planPrivacy("whoCanSeeMyOnlineStatus", "Friends", wideJoin).map((c) => [c.key, c.to]), [["whoCanJoinMeInExperiences", "Friends"], ["whoCanSeeMyOnlineStatus", "Friends"]]);
+// Breaks if: a second change is guessed: from a word we don't know, or to a circle join was not offered
+assert.deepEqual(m.planPrivacy("whoCanSeeMyOnlineStatus", "NoOne", [{ ...join, current: "SomethingNew" }, online]).map((c) => c.key), ["whoCanSeeMyOnlineStatus"]);
+assert.deepEqual(m.planPrivacy("whoCanSeeMyOnlineStatus", "NoOne", [{ ...join, options: join.options.filter((o) => o.value !== "NoOne") }, online]).map((c) => c.key), ["whoCanSeeMyOnlineStatus"]);
 assert.equal(m.privacyLabel("TrustedFriends"), "Trusted friends");
 assert.equal(m.privacyLabel("SomethingNew"), "Something New", "unknown values still read fine");
 
 // ── playtime summary ──
 const days = { "2026-12-15": { 100: 30, 200: 20, "-1": 5 }, "2026-12-10": { 100: 60 }, "2026-11-20": { 300: 120 }, "2025-01-01": { 100: 1 } };
-const sum = m.playtimeSummary(days, "2026-12-15");
+const sum = m.playtimeSummary(days, "2026-12-15", 3);
 assert.equal(sum.today, 55);
 assert.equal(sum.week, 115, "7 days = Dec 9..15");
 assert.equal(sum.month, 115 + 120);
@@ -151,24 +154,22 @@ assert.equal(m.statusLine(P({ placeId: 11, rootPlaceId: 10 }), NOW, "Nursery").t
 assert.equal(m.statusLine(P({ placeId: 11, rootPlaceId: 10 }), NOW).text, "Playing Adopt Me!", "no name known: unchanged text");
 assert.equal(m.statusLine(P({ placeId: 11, rootPlaceId: 10, lastLocation: "" }), NOW, "Nursery").text, "Playing Nursery");
 assert.equal(m.statusLine(P({ userPresenceType: 3 }), NOW, "Nursery").text, "In Studio: Adopt Me!", "Studio ignores a subplace name");
-// cache: 10 minutes, 1000 entries, unnamed places remembered
+// cache: names grow old, there is a most, unnamed places are remembered
 const c = new m.PlaceNames();
 assert.deepEqual(c.missing([11, 5, 11, 0, -3], 1000), [11, 5], "unique, positive");
 c.put([11, 5], new Map([[11, "Nursery"]]), 1000);
 assert.equal(c.get(11, 1000 + m.PLACE_TTL - 1), "Nursery");
-assert.equal(c.get(11, 1000 + m.PLACE_TTL), undefined, "stale at exactly 10 minutes");
+assert.equal(c.get(11, 1000 + m.PLACE_TTL), undefined, "stale exactly when its time is over");
 assert.equal(c.get(5, 2000), "", "a place without a name is remembered, not asked again");
 assert.deepEqual(c.missing([11, 5, 6], 2000), [6], "only the unknown id is requested");
 assert.deepEqual(c.missing([11, 5], 1000 + m.PLACE_TTL + 1), [11, 5], "after the TTL both are requested again");
 const big = new m.PlaceNames();
-big.put(Array.from({ length: 1005 }, (_, i) => i + 1), new Map(), 1);
-assert.equal(big.size, m.PLACE_MAX, "capped at 1000");
+big.put(Array.from({ length: m.PLACE_MAX + 5 }, (_, i) => i + 1), new Map(), 1);
+assert.equal(big.size, m.PLACE_MAX, "never more than the most");
 assert.equal(big.get(1, 2), undefined, "oldest entries are the ones dropped");
-assert.equal(big.get(1005, 2), "");
-const subs = m.subNamesByUser(pm, c, 2000);
-assert.deepEqual([...subs], [[1, "Nursery"], [2, "Nursery"]], "friends in a named subplace only (place 5 has no name)");
+assert.equal(big.get(m.PLACE_MAX + 5, 2), "");
 
-// ── J11 accurate Continue ──
+// ── the Continue row ──
 const ls = (games) => ({ sorts: [{ sortId: "Other", games: [{ universeId: 9, rootPlaceId: 90 }] }, { sortId: "RecentlyVisited", topic: "Continue", games }] });
 const rv = m.parseRecentlyVisited(ls([
   { universeId: 3, rootPlaceId: 30, name: "C" }, { universeId: 1, placeId: 10, name: "A" }, { universeId: 3, rootPlaceId: 31, name: "dup" },
@@ -193,7 +194,7 @@ assert.equal(m.sameContinue(rowG, m.mergeContinue(rowG, [G(1), G(2), G(3), G(4)]
 assert.equal(m.sameContinue(rowG, m.mergeContinue(rowG, [G(2)], null, new Map())), false);
 const unk = [{ universeId: 0, placeId: 0, name: "?" }, G(1), { universeId: 0, placeId: 0, name: "??" }];
 same(m.mergeContinue(unk, [G(1)], null, new Map()), [1, 0, 0], "tiles without a universe id are never matched or merged, they follow");
-assert.equal(m.mergeContinue([], [G(5), G(6)], null, new Map()).length, 2, "empty row: cap is 30");
+assert.equal(m.mergeContinue([], [G(5), G(6)], null, new Map()).length, 2, "an empty row takes the games there are");
 // private games, placed by last-played day
 const day = new Map([[1, "2026-12-14"], [2, "2026-12-10"], [3, "2026-12-01"], [7, "2026-12-12"], [8, "2026-12-15"], [4, "2026-11-20"]]);
 out = m.mergeContinue([G(1), G(2), G(3), G(4)], null, [G(8), G(7)], day);

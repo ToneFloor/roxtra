@@ -105,7 +105,7 @@ function overview(view: View, filter: (q: string) => void, missing: number) {
 const drawn = new WeakMap<HTMLElement, ReturnType<typeof overview>>();
 /** Draws into `box` when something changed. `filter`: show the trades with this item. */
 export function paint(box: HTMLElement, rows: Trade[], view: View, filter: (q: string) => void): void {
-  const t = tally(rows.map((r) => verdict(view, r.shown))), missing = rows.filter((r) => !dates.get(r.id)).length, now = JSON.stringify([t, missing, busy, says, rows.map((r) => r.user.displayName)]);
+  const t = tally(rows.map((r) => verdict(view, r.shown))), missing = rows.filter((r) => !dates.get(r.id)).length, now = JSON.stringify([t, prices(view).basis, missing, busy, says, rows.map((r) => [r.id, r.user.displayName])]);
   let o = drawn.get(box);
   if (!o) drawn.set(box, o = overview(view, filter, missing));
   if (o.last === now && o.el.parentElement === box) return;

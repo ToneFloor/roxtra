@@ -109,8 +109,8 @@ assert.equal(m.isOpenableCatalogUrl("https://www.roblox.com/catalog/123/../../x"
 assert.equal(m.isOpenableCatalogUrl("javascript:alert(1)"), false);
 
 // ── scale ──
-assert.equal(m.scaleLabel({ height: 1.05, width: 0.9, head: 1, depth: 1, proportion: 0.5, bodyType: 0 }),
-  "Height 105% · Width 90% · Head 100% · Proportions 50% · Body type 0%");
+assert.deepEqual(m.scaleLabel({ height: 1.05, width: 0.9, head: 1, depth: 1, proportion: 0.5, bodyType: 0 }).match(/\d+%/g), ["105%", "90%", "100%", "50%", "0%"]);
+assert.match(m.scaleLabel({ height: 1.05 }), /Height 105%/);
 assert.equal(m.scaleLabel(null), "");
 
 console.log("outfits.test: all passed");

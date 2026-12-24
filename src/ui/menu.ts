@@ -1,7 +1,7 @@
 import type { Choice, Handle, MenuItem, OpenMenu, Select, SelectOptions, SelectState } from "./api";
 import { float } from "./float";
 import { iCheck, iDown } from "./icons";
-import { add, attr, EASE, focused, glide, h, icon, real, run, uid, use } from "./index";
+import { add, attr, EASE, focused, glide, h, icon, oops, real, run, uid, use } from "./index";
 
 const CSS = `
 .k-mn{min-width:180px}
@@ -52,7 +52,7 @@ export const openMenu: OpenMenu = (anchor, o) => {
     if (it === "line") { el.append(h("hr", { role: "separator" })); continue; }
     const check = it.checked !== undefined;
     const b = h("button", { type: "button", role: check ? "menuitemcheckbox" : "menuitem", tabindex: -1, class: it.danger ? "k-danger" : null, disabled: it.disabled, "aria-checked": check ? String(it.checked) : null }, it.icon ? icon(it.icon, 18) : null, h("span", { class: "k-tx" }, it.label), it.hint ? h("span", { class: "muted" }, it.hint) : null, it.checked ? icon(iCheck, 16) : null);
-    b.addEventListener("click", (e) => { if (!real(e)) return; f.close(); it.onPress(e); });
+    b.addEventListener("click", (e) => { if (!real(e)) return; f.close(); const work: unknown = it.onPress(e); if (work instanceof Promise) work.catch(oops); });
     el.append(b); list.push({ label: it.label, el: b });
   }
   const go = rows(el, list, () => f.close());

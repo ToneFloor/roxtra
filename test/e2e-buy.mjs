@@ -344,7 +344,7 @@ try {
   await mp.route(/^https:\/\/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420"><rect width="420" height="420" fill="#8a9"/><text x="60" y="220" font-size="60">thumb</text></svg>' }));
   const hidden = async (u) => { await mp.goto(u, { waitUntil: "domcontentloaded" }); await mp.waitForSelector("#rx-hidden", { timeout: 11000 }).catch(() => {}); return mp.$eval("#rx-hidden", (e) => e.innerText.replace(/\s+/g, " ")).catch(() => null); };
   t = await hidden("https://www.roblox.com/catalog/7001/Hidden-Mock");
-  check("MOCK moderated item (thumbnail Blocked): last known price, group creator, 'image removed' note, no picture", !!t && /Mock Hat/.test(t) && /Creator\s*MockStudio/.test(t) && /Type\s*Hat/.test(t) && /Last known price\s*R\$ 150 \(not for sale\)/.test(t) && /Created\s*Mar 2, 2019/.test(t) && /removed this item's image/i.test(t) && (await mp.locator("#rx-hidden img").count()) === 0, t);
+  check("MOCK moderated item (thumbnail Blocked): last known price, group creator, 'image removed' note, no picture", !!t && /Mock Hat/.test(t) && /Creator\s*MockStudio/.test(t) && /Type\s*Hat/.test(t) && /Last known price\s*R\$ 150 \(not for sale\)/.test(t) && /Created\s*Mar 2, 2019/.test(t) && /took this item's picture away/i.test(t) && (await mp.locator("#rx-hidden img").count()) === 0, t);
   check("MOCK moderated item: group creator links to /communities/77", (await mp.getAttribute("#rx-hidden a", "href")) === "/communities/77");
   await mp.screenshot({ path: path.join(OUT, "buy-hidden-mock-blocked.png"), clip: { x: 0, y: 0, width: 1280, height: 520 } });
   itemCalls.resale = 0;

@@ -29,5 +29,7 @@ test("a left-out game is not free: asked again, three times at most; and a bough
   t.mock.timers.tick(61_000); T.mine = [1]; T.lost = new Error("500"); T.back(); await next();
   assert.deepEqual([tags(), T.asked.slice(8)], [["R$ 799", "R$ 25", "", "R$ 60"], [1, 2]], "a lost answer takes nothing away");
   T.lost = null; await next(); await next(); assert.deepEqual(tags(), ["", "R$ 25", "", "R$ 60"], "bought in another tab");
+  t.mock.timers.tick(61_000); T.rows[2] = { id: 2, price: 40 }; T.back(); await next();
+  assert.deepEqual([tags()[1], cards[1].querySelector(".rx-paid").title], ["R$ 40", "This game costs 40 Robux, paid once"], "another price: words and tooltip follow");
   const n = T.asked.length; t.mock.timers.tick(660_000); T.back(); await next(); assert.deepEqual(T.asked.slice(n), [2], "11 minutes later: what is free or yours is not asked about again");
 });

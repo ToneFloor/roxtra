@@ -22,7 +22,7 @@ function world({ reads = [ps()], says = [true], pays = [{ kind: "bought" }], wri
     async write(r, as) { log.writes.push([r.url, r.body, as]); return write; },
     async gate() {
       if (!gate) throw new Error("Not ready. Nothing was paid.");
-      return { async pay(o, again) { log.orders.push([o, again]); return next(pays); }, async open() { return waiting; }, async proven() { log.proven++; } };
+      return { async pay(o, again) { log.orders.push([o, again]); return next(pays); }, async open() { return waiting; }, async paid() { return false; }, async proven() { log.proven++; } };
     },
     allowed, alone: (_, run) => run(),
   };
@@ -44,7 +44,7 @@ test("a plain change: asked once, sent once, as the account it was read for", as
 test("another account, a lost connection and a rate limit are told apart", async () => {
   const say = async (write, reads) => { const w = world({ write, reads }); const r = await changeServer(w.io, live, { kind: "friends", on: true }, 7); assert.equal(w.log.writes.length, 1, "never sent twice"); return r; };
   const other = await say({ state: "refused", why: "account" });
-  assert.equal(other.state, "refused"); assert.match(other.text, /account changed. Nothing was changed/);
+  assert.equal(other.state, "refused"); assert.match(other.text, /same Roblox account. Nothing was changed/);
   assert.match((await say({ state: "refused", why: "rate" })).text, /limiting requests/);
   const lost = await say({ state: "unknown", status: 0 }, [{ ...live, friendsAllowed: true }]);
   assert.equal(lost.state, "unknown"); assert.equal(lost.server.friendsAllowed, true, "shows what Roblox has now"); assert.doesNotMatch(lost.text, /[Nn]othing was changed/);
@@ -59,7 +59,7 @@ test("a new link: the old one is never shown as the new one", async () => {
 test("a renewal: the confirm names Roblox's price of now, and one more read before paying agrees with it", async () => {
   const w = world({ reads: [ps({ price: 150 })] }), r = await changeServer(w.io, ps({ price: 100 }), renew, 7);
   assert.equal(r.state, "done");
-  assert.ok(w.log.asked[0].lines.some((l) => /R\$ 150 now/.test(l)), "breaks if the price on the page is trusted");
+  assert.ok(w.log.asked[0].lines.some((l) => /R\$ 150/.test(l)), "breaks if the price on the page is trusted");
   const [o] = w.log.orders[0];
   assert.deepEqual([o.viewer, o.kind, o.target, o.price, o.request("t").body], [7, "ps_renew", "9", 150, { active: true, price: 150 }]);
   assert.equal(w.log.writes.length, 0, "money only goes through the gate");
@@ -71,7 +71,7 @@ test("a renewal stops, with nothing paid, when anything is unsure", async () => 
   await stops({ reads: [ps(), ps({ price: 101 })] }, /changed while you were looking/);
   await stops({ reads: [ps(), live] }, /changed while you were looking/); // renewed in another tab
   await stops({ reads: [ps(), "gone"] }, /Couldn't read the price again/);
-  await stops({ reads: [ps({ insufficient: true })] }, /enough Robux/);
+  await stops({ reads: [ps({ insufficient: true })] }, /Robux/);
   await stops({ gate: false }, /Nothing was paid/);
   await stops({ says: [false] }, /^$/);
   let on = true;
@@ -114,14 +114,26 @@ test("turning a server on: another price while the question was open stops it", 
   const off = (price) => ps({ active: true, expired: false, price }, { active: false }), on = { kind: "active", on: true };
   const w = world({ reads: [off(0), off(150)] }), r = await changeServer(w.io, off(0), on, 7);
   assert.deepEqual([r.state, w.log.asked.length, w.log.writes.length], ["refused", 1, 0]); assert.match(r.text, /price or the server changed/);
-  const ok = world({ reads: [off(NaN)] }); assert.equal((await changeServer(ok.io, off(NaN), on, 7)).state, "done"); assert.equal(ok.log.writes.length, 1, "still unknown is no change");
+  for (const now of [off(NaN), ps({ active: true, expired: false, priceChanged: true }, { active: false }), seenServer({ id: 9, active: false, subscription: { expired: false } }, "9").ps]) { // breaks if: a price nobody agreed to is sent
+    const w = world({ reads: [now] }), r = await changeServer(w.io, now, on, 7);
+    assert.deepEqual([r.state, w.log.asked.length, w.log.writes.length], ["refused", 0, 0]); assert.match(r.text, /Roblox's own page/);
+  }
 });
 
-test("turning a server on says that it can cost Robux, with Roblox's price of now", async () => { // breaks if: the price is the page's old one, or an unknown one counts as free
-  const said = async (sub, from = ps) => { const w = world({ says: [false], reads: [from(sub, { active: false })] }); await changeServer(w.io, ps({ active: true, expired: false }), { kind: "active", on: true }, 7); return w.log.asked[0].lines.join(" "); };
-  assert.match(await said({ active: true, expired: false, price: 150 }), /can cost Robux. This one is R\$ 150 a month/);
+test("turning a server on: a changed price stops it in the game page's list too, and when it comes while the question is open", async () => {
+  const raw = { id: 9, active: false, subscription: { active: true, expired: false, price: 150, canRenew: true, hasPriceChanged: true } }, on = { kind: "active", on: true };
+  const listed = seenServer(raw, "9").ps, w = world({ reads: [listed] }), r = await changeServer(w.io, listed, on, 7); // breaks if: the list loses Roblox's flag
+  assert.deepEqual([r.state, w.log.asked.length, w.log.writes.length], ["refused", 0, 0]); assert.match(r.text, /changed this server's price/);
+  const before = seenServer({ ...raw, subscription: { ...raw.subscription, hasPriceChanged: false } }, "9").ps, fine = world({ reads: [before] });
+  assert.equal((await changeServer(fine.io, before, on, 7)).state, "done"); assert.equal(fine.log.writes.length, 1);
+  const late = world({ reads: [before, listed] }), l = await changeServer(late.io, before, on, 7); // breaks if: same() leaves the flag out
+  assert.deepEqual([l.state, late.log.asked.length, late.log.writes.length], ["refused", 1, 0]); assert.match(l.text, /price or the server changed/);
+});
+
+test("turning a server on says that it can cost Robux, with Roblox's price of now", async () => { // breaks if: the price is the page's old one
+  const said = async (sub) => { const w = world({ says: [false], reads: [ps(sub, { active: false })] }); await changeServer(w.io, ps({ active: true, expired: false }), { kind: "active", on: true }, 7); return w.log.asked[0].lines.join(" "); };
+  assert.match(await said({ active: true, expired: false, price: 150 }), /R\$ 150/);
   assert.doesNotMatch(await said({ active: true, expired: false, price: 0 }), /Robux/);
-  assert.match(await said({}, () => seenServer({ id: 9, active: false, subscription: { expired: false } }, "9").ps), /can cost Robux. Roblox did not say the price/);
 });
 
 test("paid but still read as expired: not shown as expired, which would invite a second payment", async () => {
@@ -158,9 +170,9 @@ test("the question names the server and game of Roblox's answer, whatever the pa
     return w.log.asked[0].lines[0];
   };
   for (const c of [{ kind: "active", on: false }, { kind: "friends", on: true }, { kind: "link" }]) {
-    assert.equal(await first(raw, c), '"Hangout" (Obby)');
-    assert.equal(await first({ ...raw, game: { id: 1, rootPlace: { id: 2 } } }, c), '"Hangout" (place 2)', "no name: the id");
-    assert.equal(await first({ ...raw, name: undefined, game: undefined }, c), "Private server 9 (server 9)");
+    assert.match(await first(raw, c), /Hangout.*Obby/);
+    assert.match(await first({ ...raw, game: { id: 1, rootPlace: { id: 2 } } }, c), /Hangout.*\b2\b/, "no name: the id");
+    assert.match(await first({ ...raw, name: undefined, game: undefined }, c), /\b9\b/);
   }
   assert.equal(seenServer({ ...raw, id: 10 }, "9"), null, "an answer about another server");
   el.remove();
@@ -180,6 +192,20 @@ test("two tabs, and the page broke the lock: the payment record refuses the seco
   }
 });
 
+test("renewed, and Roblox still says expired: a tab that asks later doesn't pay again for 10 minutes; a server that runs is not held up", async () => { // breaks if: only payments after the question count
+  fakeChrome();
+  const sent = [], real = Date.now; let now = ps();
+  const tab = () => changeServer({ read: async () => now, confirm: async () => true, write: async () => assert.fail("money only goes through the gate"), allowed: () => true, alone,
+    gate: async () => M.createGate({ async read() { throw new Error("not for a server"); }, async send(r) { sent.push(r); return { status: 200, body: {} }; }, viewer: async () => 7, ledger: M.ledger, payment: M.paymentOf }) }, now, renew, 7);
+  try {
+    assert.equal((await tab()).state, "done"); await later(5);
+    const second = await tab();
+    assert.deepEqual([second.state, second.server.sub.expired, sent.length], ["refused", false, 1]); assert.match(second.text, /renewed this a moment ago.*Nothing was paid now/);
+    now = ps({ expired: false }); assert.equal((await tab()).state, "done"); assert.equal(sent.length, 2, "renewal off and on again");
+    now = ps(); Date.now = () => real() + 11 * 60_000; assert.equal((await tab()).state, "done"); assert.equal(sent.length, 3);
+  } finally { Date.now = real; }
+});
+
 test("the lock taken away by the page: the answer of the payment still arrives", async () => {
   let go; const run = alone(5, () => new Promise((r) => go = r));
   while (!go) await new Promise((r) => setTimeout(r));
@@ -189,8 +215,8 @@ test("the lock taken away by the page: the answer of the payment still arrives",
 
 // Breaks if: the end of a change goes to a page that is gone, or a change that never went out is told as one.
 test("the page was left before Roblox answered: what became of the change is said until it is closed, with the server's name", async () => {
-  const { change, settingsReady } = await load(null, { code: `export { change } from "./features/servers/private/io"; export { settingsReady } from "./core/settings/store";`, stub: { "ui/toast.shared": "export const toast = (t) => { globalThis.__said.push(t); }, copy = async () => true;", "ui/window.shared": "export const confirm = async () => globalThis.__at('question');",
-    "features/catalog-buying/public": "export const payments = async () => ({ open: async () => null, pay: async () => { globalThis.__at('sent'); return globalThis.__paid; } });" } });
+  const { change, normalizePs, settingsReady } = await load(null, { code: `export { change } from "./features/servers/private/io"; export { normalizePs } from "./features/servers/private/model"; export { settingsReady } from "./core/settings/store";`, stub: { "ui/toast.shared": "export const toast = (t) => { globalThis.__said.push(t); }, copy = async () => true;", "ui/window.shared": "export const confirm = async () => globalThis.__at('question');",
+    "features/catalog-buying/public": "export const payments = async () => ({ open: async () => null, paid: async () => false, pay: async () => { globalThis.__at('sent'); return globalThis.__paid; } });" } });
   await settingsReady();
   const raw = { id: 9, name: "Hangout", active: true, game: { id: 1, name: "Obby", rootPlace: { id: 2 } }, subscription: { active: false, expired: true, price: 100, canRenew: true }, permissions: { friendsAllowed: false } };
   /** What is said when the page is left at this moment. `end`: Roblox's answer to the change, or how the payment ended. */
@@ -198,7 +224,7 @@ test("the page was left before Roblox answered: what became of the change is sai
     const life = new AbortController(), at = (now) => { if (now === leave) life.abort(); return !life.signal.aborted; };
     Object.assign(globalThis, { __said: [], __at: at, __paid: end });
     fakeRoblox((q) => q.method === "PATCH" ? (at("sent"), end) : q.url.endsWith("/users/authenticated") ? (at("account"), { json: { id: 7 } }) : { json: raw });
-    await change({ signal: life.signal, get: () => true }, "servers.privateManage", c === renew ? ps() : live, c, 7);
+    await change({ signal: life.signal, get: () => true }, "servers.privateManage", c === renew ? ps() : live, c, 7, async () => { life.signal.throwIfAborted(); return normalizePs(raw); });
     return globalThis.__said.map((t) => { assert.equal(t.ms, 0); assert.equal(t.body[1].getAttribute("data-rx-private"), "servers", "streamer mode covers the name"); return `${t.kind}: ${t.text} ${t.body[0]}${t.body[1].textContent}`; }).join();
   };
   const friends = { kind: "friends", on: true }, no = (code) => ({ kind: "refused", code, message: "Nothing was paid." });

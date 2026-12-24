@@ -3,6 +3,7 @@
 // request with a missing or extra part gets through.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fakePage } from "../kit.mjs";
 import { A, colors, loadPage, look, SCALES } from "./frame.mjs";
 
 const m = await loadPage(["page/state", "page/wear", "steps"].map((f) => `export * from "./features/avatar/editor/${f}";`).join("\n"));
@@ -90,4 +91,15 @@ test("anything bent is stopped", () => {
   bend(0, (s) => { s.body.avatarDefinition.updateAvatarModel.assets[0].id = "1"; }); bend(0, (s) => { s.body.avatarDefinition.updateAvatarModel.assets.push(s.body.avatarDefinition.updateAvatarModel.assets[0]); });
   bend(0, (s) => { s.body.avatarDefinition.updateAvatarModel.bodyColors.headColor = "red"; }); bend(0, (s) => { s.body.avatarDefinition.updateAvatarModel.scale.height = NaN; }); bend(0, (s) => { s.url += "?x=1"; }); bend(0, (s) => { s.method = "POST"; });
   bend(1, (s) => { s.body.outfitDefinition.updateOutfitModel.name = " "; }); bend(2, (s) => { s.url = s.url.replace("/5", "/0"); }); bend(3, (s) => { s.body.updateTypes = ["UpdateName", "UpdateAssets"]; }); bend(4, (s) => { s.body = { x: 1 }; }); bend(6, (s) => { s.body.name = "x".repeat(51); }); bend(7, (s) => { s.url += "/../5"; });
+});
+test("Undo of Discard brings the changes back and keeps what was put on since", async () => {
+  Object.assign(fakePage().body.constructor.prototype, { classList: { add() {}, toggle() {} }, dataset: {} }); const ui = globalThis.ui = {}, el = `const el = () => document.createElement("div");`, UI = "../../../../ui", none = "export {};", handle = `(o) => { ui[o.label] = o.onPress; return { el: el(), set() {} }; }`;
+  const { openEditor } = await loadPage(`export { openEditor } from "./features/avatar/editor/page/app";`, {
+    [UI]: `${el} export const button = ${handle}, iconButton = button, focused = () => null, mount = () => ({ box: el() });`, [`${UI}/flow.shared`]: `${el} export const skeleton = el, swap = () => {};`, [`${UI}/float.shared`]: "export const openMenu = () => {}, tooltip = () => {};",
+    [`${UI}/icons`]: `export const ${["Bolt", "Camera", "Cart", "Gear", "Layers", "Left", "Move", "Person", "Play", "Redo", "Undo"].map((x) => `i${x} = ""`).join(", ")};`, [`${UI}/toast.shared`]: "export const toast = () => {}, undoable = (_, undo) => { ui.undo = undo; };",
+    "../../view.shared": `export const failed = () => {}, VIEW_CSS = "", waitText = () => "";`, "./browse": `${el} export const browse = el, firstSpot = () => ({});`, "./now": "export const rulesNow = async () => ({});", "./style": `export const CSS = "";`,
+    "./reads": "export const reader = (ctx, me, store) => { ui.store = store; return { first: async () => false, again: async () => {}, stale() {} }; };", "./stage": `${el} export const readPrefs = async () => ({}), makeStage = () => ({ el: el(), top: el(), show() {} });`,
+    "./visible": "export const watchBar = (x) => x;", "./worn": `${el} export const wornList = el;`, "./recovery": none, "./save": none, "../../api/avatar.shared": none, ...Object.fromEntries(["adjust", "layers", "picture", "shot", "render", "settings", "cart", "more", "play"].map((f) => [`./tools/${f}`, none])) });
+  const stop = new AbortController(); openEditor({ signal: stop.signal, on() {}, back() {}, undo() {}, after() {}, again: async (run) => run() }, { me: 10, theme: "dark" }, () => {});
+  const s = ui.store; s.reset(D([A(1)])); s.set(D([A(1), A(2)])); ui.Discard(); assert.deepEqual(ids(s.doc), [1]); s.set(D([A(1), A(3)])); ui.undo(); assert.deepEqual(ids(s.doc).sort(), [1, 2, 3]); stop.abort();
 });

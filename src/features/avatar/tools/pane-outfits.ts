@@ -6,7 +6,7 @@ import { disclosure, emptyState, noMatch, skeleton } from "../../../ui/flow.shar
 import { searchField, textField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
-import { describeDiff, diffLooks, type Look, type OutfitRef } from "../api/avatar.shared";
+import { describeDiff, diffLooks, MAX_OUTFIT_NAME, type Look, type OutfitRef } from "../api/avatar.shared";
 import { replaceOutfit, saveOutfit, checkOutfitName } from "../api/outfits.shared";
 import { wearable } from "../api/wearable.shared";
 import { askAndWear, toneOf } from "../ask.shared";
@@ -85,7 +85,7 @@ export const pane: Pane = (ctx, d) => {
     all.el.hidden = !own.rows.some((o) => !facts.has(o.id));
     none.replaceChildren(...(l.length || own.next === "" ? [] : [n ? noMatch() : emptyState({ title: "No outfits yet" })]));
   }
-  const name = textField({ label: "Save what you wear as", placeholder: "Outfit name", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => submit() });
+  const name = textField({ label: "Save what you wear as", placeholder: "Outfit name", maxLength: MAX_OUTFIT_NAME, onInput: () => name.set({ error: null }), onSubmit: () => submit() });
   const go = button({ label: "Save as outfit", kind: "primary", onPress: () => submit() });
   let saving = false;
   function submit(): void {

@@ -5,7 +5,7 @@ import type { Ref } from "./body";
 import type { Clip } from "./clip";
 import type { Figure, FromWorker, ToWorker } from "./kinds";
 
-const /** as many as one connection takes */ AT_ONCE = 100, SHIPPED = "avatar/assets/rbxasset/", FILE_MS = 30_000, /** movements that stay at hand */ CLIPS = 24, /** So long one that couldn't be had isn't asked for again. */ AGAIN = 5000;
+const /** as many as one connection takes */ AT_ONCE = 100, SHIPPED = "avatar/assets/rbxasset/", /** So long nothing may come of a file. A slow one that keeps coming goes on. */ FILE_MS = 30_000, /** movements that stay at hand */ CLIPS = 24, /** So long one that couldn't be had isn't asked for again. */ AGAIN = 5000;
 /** A thread that left "are you there?" unanswered for so many seconds of one figure is stuck. While it waits for files it answers. The slowest real figure needs about 3. */
 const STUCK = 20, TRIES = 3;
 /** `gone`: Roblox refused it or doesn't have it, so asking again is no use while the editor is open. */
@@ -20,18 +20,21 @@ export function makeLink(signal: AbortSignal) {
   let busy = 0, asked = 0, sent = 0; const jobs = new Map<number, Job>(), asks = new Map<number, { ref: number; twice: boolean; ok(m: Moving): void }>(), clips = new Map<number, Promise<Moving>>(), queue: (() => void)[] = [];
   /** A few files at a time, first come, first served. */
   const turn = async <T>(run: () => Promise<T>): Promise<T> => { if (busy >= AT_ONCE) await new Promise<void>((ok) => queue.push(ok)); busy++; try { return await run(); } finally { busy--; queue.shift()?.(); } };
-  /** A file that takes too long counts as not loaded, and the next one gets its turn. */
+  /** A file that stands still counts as not loaded, and the next one gets its turn. */
   async function load(ref: Ref, format: string): Promise<Got> {
-    const late = new AbortController(), t = setTimeout(() => late.abort(), FILE_MS), end = AbortSignal.any([signal, late.signal]);
-    try { return await Promise.race([get(ref, format, end), new Promise<Got>((ok) => { end.addEventListener("abort", () => ok({ bytes: null, gone: false })); })]); } finally { clearTimeout(t); }
+    const late = new AbortController(), end = AbortSignal.any([signal, late.signal]); let t = 0;
+    const alive = () => { clearTimeout(t); t = setTimeout(() => late.abort(), FILE_MS); }; alive();
+    try { return await Promise.race([get(ref, format, end, alive), new Promise<Got>((ok) => { end.addEventListener("abort", () => ok({ bytes: null, gone: false })); })]); } finally { clearTimeout(t); }
   }
-  async function get(ref: Ref, format: string, signal: AbortSignal): Promise<Got> {
+  async function get(ref: Ref, format: string, signal: AbortSignal, alive: () => void): Promise<Got> {
     const none = (s: number): Got => ({ bytes: null, gone: s === 403 || s === 404 || s === 400 || s === 410 });
     try {
       if (typeof ref === "string") { const r = await fetch(chrome.runtime.getURL(SHIPPED + ref), { signal }); return r.ok ? { bytes: await r.arrayBuffer(), gone: false } : none(404); }
       const a = await patient(`https://assetdelivery.roblox.com/v2/asset?id=${ref}`, { signal, ...(format ? { headers: { "roblox-assetformat": format } } : {}) }); if (!a.ok) return none(a.status);
       const to = ((await a.json()) as { locations?: { location?: string }[] }).locations?.[0]?.location; if (!to) return none(404);
-      const r = await patient(to, { signal }); return r.ok ? { bytes: await r.arrayBuffer(), gone: false } : none(r.status);
+      alive(); const r = await patient(to, { signal }); if (!r.ok) return none(r.status);
+      const parts: BlobPart[] = [], from = r.body?.getReader(); for (let x; from && !(x = await from.read()).done;) { alive(); parts.push(x.value); }
+      return { bytes: await new Blob(parts).arrayBuffer(), gone: false };
     } catch { return { bytes: null, gone: false }; }
   }
   // ── movements ──

@@ -97,7 +97,7 @@ try {
   ])));
   for (const [id, price, label] of [
     [1003, "Free"], [1004, "40", "Limited"], [1005, "10", "Limited Unique"], [1006, "10", "Limited"],
-    [1007, "Price unavailable", "Limited Unique"], [1008, "Off sale"], [1009, ""], [1010, "10"]
+    [1007, "Price unavailable", "Limited Unique"], [1008, "Off sale"], [1009, "Price unknown"], [1010, "10"]
   ]) {
     const card = cards[id];
     check(`wearing ${id}: price and ribbon count after switching tabs`, card?.price === price &&

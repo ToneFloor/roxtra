@@ -10,7 +10,6 @@ import { must, NotDone } from "../data/outcome";
 import { JOIN, ONLINE, parsePrivacy, planPrivacy, privacyLabel, privacyResult, runPrivacy, selectable, settingTitle, type PrivacyKey, type PrivacySetting } from "./privacy-model";
 
 const API = "https://apis.roblox.com/user-settings-api/v1/user-settings";
-const NAMES: Readonly<Record<PrivacyKey, string>> = { [JOIN]: "Who can join me", [ONLINE]: "Who sees me online" };
 /** A press that moved on ends on the button itself: longer than the rest of a click, shorter than a wait anyone notices. */
 const CLICK_END = 300;
 
@@ -50,10 +49,10 @@ async function change(life: Life, me: number, key: PrivacyKey, to: string): Prom
 
 function one(life: Life, me: number, key: PrivacyKey, shown: AbortSignal): HTMLElement {
   let waiting = false;
-  const b = button({ label: NAMES[key], icon: iDown, kind: "quiet", size: "s", onPress: () => void press() });
+  const b = button({ label: settingTitle(key), icon: iDown, kind: "quiet", size: "s", onPress: () => void press() });
   const face: Face = { shown, draw() {
     const now = owner === me ? known.find((s) => s.key === key) : undefined;
-    b.set({ label: NAMES[key] + (now ? `: ${privacyLabel(now.current)}` : ""), busy: waiting || saving });
+    b.set({ label: settingTitle(key) + (now ? `: ${privacyLabel(now.current)}` : ""), busy: waiting || saving });
   } };
   const press = async () => {
     if (waiting || changing) return;

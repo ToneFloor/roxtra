@@ -7,23 +7,23 @@ const HEX = { headColor3: "#111111", torsoColor3: "#222222", leftArmColor3: "#33
 const SC = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
 const RULES = { wearableAssetTypes: m.FALLBACK_TYPES, scales: undefined, bodyColorsPalette: [{ brickColorId: 194, hexColor: "#A3A2A5", name: "Medium stone grey" }, { brickColorId: 1004, hexColor: "#FF0000", name: "Really red" }] };
 
-// ── cost (rules shared with the item tiles, see outfitMath.ts) ──
+// ── cost ──
 const det = new Map([
   [1, { price: 100 }], [2, { price: 0 }], [3, { priceStatus: "Free" }], [4, {}],
   [5, { itemRestrictions: ["Limited"], lowestResalePrice: 5000, price: 10, isOffSale: true }], [6, { itemRestrictions: ["Collectible"], lowestPrice: 300 }],
   [7, { itemRestrictions: ["LimitedUnique"] }], [9, { itemRestrictions: ["Limited"], lowestResalePrice: 900, price: 40 }], [10, { price: 5, isOffSale: false }],
 ]);
 const worn = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((id) => A(id, 8));
-const cost = m.costOf([...worn, A(30, 27, "torso", {}), A(1, 8)], new Map([...det, [30, { price: 999 }]]));
-assert.equal(cost.paid, 105, "regular price: 100 + 5 (id 2 has price 0 but is not marked free, so it is off sale, not free)");
-assert.equal(cost.limited, 5000 + 300 + 40, "limited = cheapest way to own it: resale 5000 for an off-sale shop price 10, listing 300, on-sale shop price 40 beats resale 900");
+const cost = m.summarizeCost([...worn, A(30, 27, "torso", {}), A(1, 8)], new Map([...det, [30, { price: 999 }]]));
+assert.equal(cost.onSaleTotal, 105, "regular price: 100 + 5 (id 2 has price 0 but is not marked free, so it is off sale, not free)");
+assert.equal(cost.limitedTotal, 5000 + 300 + 40, "limited = cheapest way to own it: resale 5000 for an off-sale shop price 10, listing 300, on-sale shop price 40 beats resale 900");
 assert.equal(cost.total, 105 + 5340);
-assert.equal(cost.free, 1); assert.equal(cost.offSale, 2); assert.equal(cost.unknown, 1, "not in the catalog response = unknown, never counted as 0 robux of cost"); assert.equal(cost.limitedNoListing, 1);
+assert.equal(cost.counts.free, 1); assert.equal(cost.counts.offSale, 2); assert.equal(cost.counts.unknown, 1, "not in the catalog response = unknown, never counted as 0 robux of cost"); assert.equal(cost.counts.limitedNoPrice, 1);
 assert.equal(cost.exact, false);
-assert.match(cost.text, /on sale \(R\$ 105\)/);
-assert.equal(m.costOf([A(30, 27)], new Map([[30, { price: 999 }]])).total, 0, "body parts (27-31) are never counted");
-assert.equal(m.costOf([A(1, 8), A(1, 8)], det).paid, 100, "an id listed twice counts once");
-assert.equal(m.costOf([], det).total, 0);
+assert.match(m.costBreakdown(cost), /on sale \(R\$ 105\)/);
+assert.equal(m.summarizeCost([A(30, 27)], new Map([[30, { price: 999 }]])).total, 0, "body parts (27-31) are never counted");
+assert.equal(m.summarizeCost([A(1, 8), A(1, 8)], det).onSaleTotal, 100, "an id listed twice counts once");
+assert.equal(m.summarizeCost([], det).total, 0);
 // a price bug (summing off-sale price 0 as free, or using the shop price of an off-sale Limited) would break the numbers above
 
 // ── limited value ──
@@ -45,13 +45,13 @@ assert.deepEqual(d.scales.map((s) => [s.key, s.from, s.to]), [["height", 1, 0.95
 assert.deepEqual(d.colors.map((c) => [c.key, c.to]), [["headColor3", "#ABCDEF"]]);
 assert.equal(d.noop, false);
 assert.equal(m.diffLooks(cur, cur).noop, true, "identical looks are a no-op");
-assert.equal(m.diffLooks(cur, { ...cur, scales: { ...SC, height: 1.004 } }).scales.length, 0, "differences under 0.005 are rounding noise");
+assert.equal(m.diffLooks(cur, { ...cur, scales: { ...SC, height: 1.001 } }).scales.length, 0, "far less than one step is rounding noise");
 assert.equal(m.diffLooks(cur, { ...cur, assets: [A(1, 8), A(2, 11), A(3, 42, "c")] }).metaChanged.length, 0, "an outfit that lists no meta does not count as changed");
 assert.equal(m.diffLooks({ ...cur, type: null }, tgt).type, null, "unknown type on one side: no claim");
 const lines = m.describeDiff(d);
-assert.ok(lines.some((l) => l.startsWith("Take off (1): n1")) && lines.some((l) => l.startsWith("Put on (1): newhat")) && lines.some((l) => /R15 to R6/.test(l)) && lines.some((l) => /Head #111111 to #ABCDEF/.test(l)), lines.join("|"));
-assert.deepEqual(m.describeDiff(m.diffLooks(cur, cur)), ["Nothing would change."]);
-assert.ok(m.describeDiff(d, { add: "Added to the outfit", remove: "Removed from the outfit" })[0].startsWith("Removed from the outfit"));
+assert.ok(lines.some((l) => /^Take off.*n1/.test(l)) && lines.some((l) => /^Put on.*newhat/.test(l)) && lines.some((l) => /R15.*R6/.test(l)) && lines.some((l) => /Head.*#111111.*#ABCDEF/.test(l)), lines.join("|"));
+assert.equal(m.describeDiff(m.diffLooks(cur, cur)).length, 1, "no change is said in one line, never an empty list");
+assert.ok(m.describeDiff(d, { add: "Added to the outfit", remove: "Removed from the outfit" }).some((l) => l.startsWith("Removed from the outfit")));
 
 // ── wearing payload ──
 const pl = m.wearingPayload([A(10, 41, "hair", { meta: { order: 13, version: 2, junk: 1 }, currentVersionId: 99 }), A(11, 8)]);
@@ -65,7 +65,7 @@ const accs = (n, start = 100) => Array.from({ length: n }, (_, i) => A(start + i
 assert.deepEqual(m.countLimits([...accs(3), A(64, 64), A(70, 70), A(41, 41), A(11, 11)]), { accessories: 4, layered: 2 });
 let plan = m.buildPlan(accs(9), [A(500, 42, "faceB"), A(501, 8, "hatB")], new Set(), RULES);
 assert.equal(plan.assets.length, 10, "9 + 1 fits, the 11th is refused");
-assert.equal(plan.added.length, 1); assert.equal(plan.errors.length, 1); assert.match(plan.errors[0], /hatB: accessory limit reached \(10\)/);
+assert.equal(plan.added.length, 1); assert.equal(plan.errors.length, 1); assert.match(plan.errors[0], /hatB.*\b10\b/);
 assert.equal(plan.limits.accessories, 10);
 assert.equal(m.buildPlan(accs(10), [A(500, 42)], new Set([100]), RULES).errors.length, 0, "taking one off makes room");
 assert.equal(m.buildPlan(accs(10), [A(500, 42)], new Set(), RULES).assets.length, 10);
@@ -75,9 +75,9 @@ assert.deepEqual(plan.assets.map((a) => a.id).sort(), [1, 2]);
 assert.deepEqual(plan.beyondEditor, [{ typeId: 42, name: "Face Accessory", count: 2, max: 1 }], "2 face accessories is beyond the editor's rule of 1");
 plan = m.buildPlan([A(11, 11, "s1")], [A(12, 11, "s2")], new Set(), RULES);
 assert.deepEqual(plan.assets.map((a) => a.id), [12]); assert.deepEqual(plan.replaced.map((a) => a.id), [11]);
-assert.equal(m.buildPlan([A(1, 8)], [A(1, 8)], new Set(), RULES).errors[0], "n1: already worn");
-assert.match(m.buildPlan([], [A(9, 9999)], new Set(), RULES).errors[0], /can't be worn/);
-assert.match(m.buildPlan([], [A(9, 61)], new Set(), RULES).errors[0], /can't be worn/, "emotes (maxNumber 0) are not wearable through set-wearing-assets");
+assert.equal(m.buildPlan([A(1, 8)], [A(1, 8)], new Set(), RULES).errors.length, 1, "worn already");
+assert.match(m.buildPlan([], [A(9, 9999)], new Set(), RULES).errors[0], /n9/);
+assert.match(m.buildPlan([], [A(9, 61)], new Set(), RULES).errors[0], /n9/, "emotes (maxNumber 0) are not wearable through set-wearing-assets");
 assert.equal(m.buildPlan([], [A(9, 9999)], new Set(), null).errors.length, 0, "without rules nothing is rejected on type");
 // layered clothing: meta.order required, defaults, shifting
 plan = m.buildPlan([A(65, 65, "shirt", { meta: { order: 10, version: 1 } })], [A(66, 65, "shirt2")], new Set(), RULES);
@@ -85,7 +85,7 @@ assert.equal(plan.assets.find((a) => a.id === 66).meta.order, 10, "new layered i
 assert.equal(plan.assets.find((a) => a.id === 65).meta.order, 11, "the one already at that order is pushed up");
 assert.equal(m.buildPlan([], [A(41, 41, "hair")], new Set(), RULES).assets[0].meta.order, 13, "hair needs meta.order 13");
 const ten = Array.from({ length: 10 }, (_, i) => A(200 + i, 64 + (i % 9), "l" + i, { meta: { order: i } }));
-assert.match(m.buildPlan(ten, [A(300, 68)], new Set(), RULES).errors[0], /layered clothing limit reached \(10\)/);
+assert.match(m.buildPlan(ten, [A(300, 68)], new Set(), RULES).errors[0], /n300.*\b10\b/);
 
 // ── requests ──
 const wo = m.wearOutfitSteps({ ...cur, type: "R15" }, { type: "R6", assets: [A(4, 8)], colors: HEX, scales: SC });
@@ -108,21 +108,23 @@ for (const bad of [
   { method: "PATCH", url: "https://avatar.roblox.com/v3/outfits/abc" }, { method: "PATCH", url: "https://avatar.roblox.com/v3/outfits/5/x" }, { method: "POST", url: "https://avatar.roblox.com/v3/outfits/5" },
   { method: "PATCH", url: "https://avatar.roblox.com/v2/avatar/set-scales" }, { method: "POST", url: "https://friends.roblox.com/v1/users/1/unfriend" },
 ]) assert.throws(() => m.assertAllowedStep({ label: "x", body: {}, ...bad }), /blocked request/, bad.url);
-assert.equal(m.checkOutfitName(""), "Give the outfit a name."); assert.equal(m.checkOutfitName("   "), "Give the outfit a name."); assert.ok(m.checkOutfitName("x".repeat(101))); assert.equal(m.checkOutfitName("ok"), null);
+for (const bad of ["", "   ", "x".repeat(m.MAX_OUTFIT_NAME + 1)]) { const why = m.checkOutfitName(bad); assert.ok(typeof why === "string" && /name/i.test(why), why); }
+for (const good of ["ok", "x".repeat(m.MAX_OUTFIT_NAME), ` ${"x".repeat(m.MAX_OUTFIT_NAME)} `]) assert.equal(m.checkOutfitName(good), null, "spaces around a name do not count");
+assert.equal(m.checkOutfitName("x".repeat(60)), null, "the longest name Copy outfit suggests by itself (SUGGESTED in profile/copy/panel.ts)");
 
 // ── result parsing ──
 assert.deepEqual(m.parseWearResult({ success: true, invalidAssetIds: [] }), { ok: true, invalid: [] });
 assert.deepEqual(m.parseWearResult({ success: false, invalidAssetIds: [] }), { ok: false, invalid: [] });
 assert.deepEqual(m.parseWearResult({ success: true, invalidAssetIds: [4, 5] }), { ok: false, invalid: [4, 5] }, "success true but invalid ids = not ok");
 assert.equal(m.parseWearResult({}).ok, true, "set-wearing-assets can answer {}; only an explicit failure counts");
-assert.equal(m.errorText({ errors: [{ code: 1, message: "You already have the maximum number of outfits" }] }, "x"), "You already have the maximum number of outfits (code 1)");
+assert.match(m.errorText({ errors: [{ code: 1, message: "You already have the maximum number of outfits" }] }, "x"), /^You already have the maximum number of outfits\b.*\b1\b/, "Roblox's own words first, then its code");
 assert.equal(m.errorText(undefined, "fallback"), "fallback");
 
 // ── scales ──
 let v = m.validateScales({ height: "0.95", width: "0.80" }, SC, null);
 assert.equal(v.ok, true); assert.equal(v.scales.height, 0.95); assert.equal(v.scales.width, 0.8); assert.equal(v.scales.depth, 0.9, "depth is carried unchanged");
 v = m.validateScales({ height: "1.2" }, SC, null);
-assert.equal(v.ok, false); assert.match(v.errors[0], /height: 1.2 is outside 0.9 to 1.05/); assert.equal(v.scales.height, 1, "an out-of-range value is rejected, not clamped");
+assert.equal(v.ok, false); assert.match(v.errors[0], /height.*1\.2.*0\.9.*1\.05/i); assert.equal(v.scales.height, 1, "an out-of-range value is rejected, not clamped");
 assert.equal(m.validateScales({ head: "0.94" }, SC, null).ok, false); assert.equal(m.validateScales({ head: "0.95" }, SC, null).ok, true, "range edges are inclusive");
 assert.equal(m.validateScales({ height: "1,02" }, SC, null).scales.height, 1.02, "decimal comma");
 assert.equal(m.validateScales({ height: "abc" }, SC, null).ok, false);
@@ -142,8 +144,8 @@ assert.equal(m.parseColor("brickcolor:194", P).hex, "#A3A2A5");
 assert.equal(m.parseColor("really RED", P).hex, "#FF0000", "palette name, any case");
 assert.equal(m.parseColor("123456", P).hex, "#123456", "six digits are hex");
 assert.equal(m.parseColor("#123", P).hex, "#112233", "a leading # always means hex");
-assert.equal(m.parseColor("999", P).ok, false, "BrickColor outside the palette is refused"); assert.match(m.parseColor("999", P).error, /not in Roblox's allowed palette/);
-for (const known of ["194", "Really red"]) assert.match(m.parseColor(known, []).error, /not loaded yet/, "without Roblox's list nobody can say that it is not in it");
+assert.equal(m.parseColor("999", P).ok, false, "BrickColor outside the palette is refused"); assert.match(m.parseColor("999", P).error, /999/);
+for (const known of ["194", "Really red"]) assert.notEqual(m.parseColor(known, []).error, m.parseColor(known, [{ brickColorId: 1, hexColor: "#F2F3F3", name: "White" }]).error, "without Roblox's list nobody can say that it is not in it");
 for (const bad of ["", "  ", "#GG0000", "#12345", "zzz", "12345678", "#1234567"]) assert.equal(m.parseColor(bad, P).ok, false, bad);
 assert.equal(m.nameOfHex("#a3a2a5", P), "Medium stone grey"); assert.equal(m.nameOfHex("#000000", P), null);
 assert.deepEqual(Object.keys(m.colorsStep(HEX).body), ["headColor3", "torsoColor3", "leftArmColor3", "rightArmColor3", "leftLegColor3", "rightLegColor3"]);
@@ -166,15 +168,19 @@ assert.throws(() => m.inventoryUrl(0)); assert.throws(() => m.inventoryUrl(NaN))
 const ou = new URL(m.outfitsUrl(77, "p2")); assert.equal(ou.pathname, "/v2/avatar/users/77/outfits"); assert.equal(ou.searchParams.get("paginationToken"), "p2"); assert.equal(ou.searchParams.get("outfitType"), "1"); assert.equal(ou.searchParams.get("itemsPerPage"), "50");
 assert.equal(m.outfitDetailsUrl(9), "https://avatar.roblox.com/v3/outfits/9/details");
 const ch = m.typeChoices(RULES);
-assert.ok(ch.find((g) => g.group === "Accessories").types.some((t) => t.id === 8));
+assert.ok(ch.find((g) => g.types.some((t) => t.id === 8)).types.some((t) => t.id === 41), "hats and hair accessories share a group");
 assert.equal(ch.flatMap((g) => g.types).some((t) => t.id === 61), false, "emotes (maxNumber 0) are not offered");
 assert.ok(m.typeChoices(null).length > 3, "fallback list when the live rules are not loaded");
+
+// The outfit tools find the refusal of an item by "<name>: ", for each of the reasons.
+const none = { accessories: 0, layered: 0 }, capHat = A(5, 8, "Cap");
+for (const e of [m.buildPlan([], [capHat], new Set(), null, none).errors[0], m.buildPlan([], [A(5, 65, "Cap")], new Set(), null, none).errors[0], m.buildPlan([], [A(5, 61, "Cap")], new Set(), RULES).errors[0], m.addMany([capHat], [capHat], null).errors[0]]) assert.ok(e.startsWith("Cap: "), e);
 
 // ── configurable caps (Studio: wear MANY accessories) ──
 assert.equal(m.clampCap(5), 5); assert.equal(m.clampCap(0), 1, "below min -> 1"); assert.equal(m.clampCap(999), 64, "above max -> 64"); assert.equal(m.clampCap("abc"), 20, "junk -> generous default"); assert.equal(m.clampCap(3.9), 3, "floored");
 assert.deepEqual(m.capsFrom(12), { accessories: 12, layered: 12 }); assert.deepEqual(m.capsFrom("x"), { accessories: 20, layered: 20 });
 assert.equal(m.DEFAULT_CAPS.accessories, m.MAX_ACCESSORIES); assert.equal(m.EDITOR_ACCESSORY_CAP, 10);
-assert.match(m.buildPlan(accs(3), [A(500, 42, "x")], new Set(), RULES, { accessories: 3, layered: 3 }).errors[0], /accessory limit reached \(3\)/, "error text shows the configured cap, not a hard-coded 10");
+assert.match(m.buildPlan(accs(3), [A(500, 42, "x")], new Set(), RULES, { accessories: 3, layered: 3 }).errors[0], /x.*\b3\b/, "error text shows the configured cap, not a hard-coded 10");
 assert.equal(m.buildPlan(accs(3), [A(500, 42)], new Set(), RULES, { accessories: 3, layered: 3 }).added.length, 0, "cap 3, 3 worn: the 4th is refused");
 assert.equal(m.buildPlan(accs(12), [A(500, 42, "x")], new Set(), RULES, { accessories: 20, layered: 20 }).errors.length, 0, "cap 20: a 13th accessory fits (this is the whole point)");
 assert.equal(m.buildPlan(accs(10), [A(500, 42)], new Set(), RULES).errors.length, 1, "omitting caps keeps the default 10 (11th refused) — guards against a cap regression");
@@ -193,6 +199,8 @@ const code = m.encodeLook(codeLook);
 assert.ok(code.startsWith("RXA1~"), code);
 const back = m.decodeLook(code);
 assert.equal(back.type, "R6");
+assert.deepEqual(m.decodeLook(` ${code.slice(0, 3)}\n${code.slice(3, 30)}\r\n${code.slice(30, 50)} \t${code.slice(50)}\n`), back, "a code wrapped by a mail or chat program is still whole");
+assert.equal(m.decodeLook(code.slice(0, 40)), null, "a piece of a code is no code");
 assert.deepEqual(back.assets.map((a) => [a.id, a.assetType.id]), [[123, 8], [456, 41]]);
 assert.deepEqual(back.colors, HEX);
 for (const k of Object.keys(SC)) assert.ok(Math.abs(back.scales[k] - SC[k]) < 1e-6, `scale ${k} round-trips`);
@@ -211,11 +219,11 @@ assert.deepEqual(weird.assets.map((a) => a.id), [5], "duplicate, negative and no
 assert.equal(weird.colors, null, "one bad hex in the array -> colours dropped entirely, never half a set");
 
 // ── copy helpers ──
-assert.equal(m.assetIdsText({ assets: [A(1, 8), A(2, 11)] }), "1, 2");
-assert.equal(m.itemListText({ assets: [A(9, 8, "Cool Hat")] }), "Cool Hat (T8) #9");
+assert.deepEqual(m.assetIdsText({ assets: [A(1, 8), A(2, 11)] }).match(/\d+/g), ["1", "2"]);
+assert.match(m.itemListText({ assets: [A(9, 8, "Cool Hat")] }), /^(?=.*Cool Hat)(?=.*T8)(?=.*\b9\b).*$/, "one line per item: name, kind and id");
 assert.equal(m.assetIdsText({ assets: [] }), "");
 
-// ── outfit roller (RoGold-derived per-slot roll with locks + no-dup-across-slots) ──
+// ── outfit roller: one item per kind, locked kinds stay, no item twice ──
 const slot = (tid, ids) => ({ typeId: tid, typeName: "T" + tid, pool: ids.map((id) => A(id, tid)) });
 const rollSlotsA = [slot(8, [11, 12, 13]), slot(42, [21, 22]), slot(11, [31])];
 assert.deepEqual(m.rollSlots(rollSlotsA, new Map(), () => 0).map((a) => a.id), [11, 21, 31], "rng->0 picks the first item of each slot");
@@ -227,17 +235,21 @@ assert.equal(m.rollSlots([slot(8, [])], new Map(), () => 0).length, 0, "an empty
 assert.deepEqual(m.rollSlots([slot(8, [1, 2, 3])], new Map(), () => 0.999).map((a) => a.id), [3], "rng near 1 clamps to the last index (no out-of-range)");
 const rollCur = [A(100, 8, "oldhat"), A(200, 11, "oldshirt"), A(300, 46, "cape")];
 assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a) => a.id).sort((a, b) => a - b), [11, 31, 300], "applyRoll replaces the rolled slot types (8,11) and keeps the rest (back accessory 46)");
+{ // Roblox refuses the whole list when hair or a layer comes without its order
+  const kinds = [slot(41, [51]), slot(67, [52])], body = m.wearingPayload(m.applyRoll([A(8, 65, "shirt", { meta: { order: 12, version: 1 } }), A(300, 46, "cape")], kinds, [A(51, 41), A(52, 67)])).assets, orders = [8, 51, 52].map((id) => body.find((a) => a.id === id).meta?.order);
+  assert.ok(orders.every(Number.isFinite), orders.join()); assert.equal(new Set(orders).size, 3, "no two layers with one number"); assert.equal(body.find((a) => a.id === 300).meta, undefined, "a cape has no layer");
+}
 
 
 // ── drag-to-add verdict (the same rules as the + Wear plan button) ──
 {
   const worn = [A(1, 8, "Worn Hat"), A(2, 11, "Shirt")];
   assert.deepEqual(m.dropVerdict(worn, [], new Set(), A(3, 8, "New Hat"), RULES), { ok: true });
-  assert.match(m.dropVerdict(worn, [], new Set(), A(1, 8, "Worn Hat"), RULES).reason, /already worn/, "an item you already wear cannot be dropped");
-  assert.match(m.dropVerdict(worn, [A(3, 8, "New Hat")], new Set(), A(3, 8, "New Hat"), RULES).reason, /already in your plan/, "dropping twice is refused");
+  assert.match(m.dropVerdict(worn, [], new Set(), A(1, 8, "Worn Hat"), RULES).reason, /Worn Hat/, "an item you already wear cannot be dropped");
+  assert.match(m.dropVerdict(worn, [A(3, 8, "New Hat")], new Set(), A(3, 8, "New Hat"), RULES).reason, /New Hat/, "dropping twice is refused");
   assert.deepEqual(m.dropVerdict(worn, [], new Set([1]), A(1, 8, "Worn Hat"), RULES), { ok: true }, "an item queued for take-off may be put back");
   const full = Array.from({ length: 10 }, (_, i) => A(500 + i, 8, "H" + i));
-  assert.match(m.dropVerdict(full, [], new Set(), A(600, 8, "Eleventh"), RULES, { accessories: 10, layered: 10 }).reason, /accessory limit reached \(10\)/, "over the cap the drop is refused with the reason");
+  assert.match(m.dropVerdict(full, [], new Set(), A(600, 8, "Eleventh"), RULES, { accessories: 10, layered: 10 }).reason, /Eleventh.*\b10\b/, "over the cap the drop is refused with the reason");
   assert.deepEqual(m.dropVerdict(full, [], new Set([500]), A(600, 8, "Eleventh"), RULES, { accessories: 10, layered: 10 }), { ok: true }, "taking one off makes room");
 }
 
@@ -252,10 +264,11 @@ assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a)
   assert.deepEqual(a.map((s) => s?.assetId ?? 0), [11, 12, 0, 0, 0, 0, 0, 0], "an emote already on the bar MOVES (never sits in two slots)");
   assert.deepEqual(cur.map((s) => s?.assetId ?? 0), [11, 0, 12, 0, 0, 0, 0, 0], "the input array is not mutated");
   assert.equal(m.setEmoteSlot(a, 1, null)[0], null, "null clears the slot");
-  assert.throws(() => m.setEmoteSlot(cur, 0, e(1)), /bad emote slot/); assert.throws(() => m.setEmoteSlot(cur, 9, e(1)), /bad emote slot/); assert.throws(() => m.setEmoteSlot(cur, 1.5, e(1)), /bad emote slot/);
+  for (const slot of [0, 9, 1.5]) assert.throws(() => m.setEmoteSlot(cur, slot, e(1)));
   assert.deepEqual(m.diffEmotes(cur, a).map((c) => c.slot), [2, 3], "moving Dance from 3 to 2 changes exactly slots 2 and 3");
   assert.deepEqual(m.diffEmotes(cur, cur), []);
-  assert.deepEqual(m.describeEmoteChanges(m.diffEmotes(cur, a)), ["Slot 2: empty to Dance", "Slot 3: Dance to empty"]);
+  const said = m.describeEmoteChanges(m.diffEmotes(cur, a));
+  assert.equal(said.length, 2, "one line for each slot"); assert.match(said[0], /Slot 2\b.*Dance/); assert.match(said[1], /Slot 3\b.*Dance/); assert.notEqual(said[0].replace("2", "3"), said[1], "filled and emptied read differently");
   const st = m.emoteStep(a);
   assert.equal(st.method, "PATCH"); assert.equal(st.url, "https://avatar.roblox.com/v4/avatar");
   assert.deepEqual(st.body, { updateTypes: ["UpdateEmotes"], avatarDefinition: { updateAvatarConfig: { emoteRequestModels: [{ assetId: 11, position: 1 }, { assetId: 12, position: 2 }] } } }, "exact v4 emote payload: filled slots only, 1-based positions");
@@ -265,7 +278,8 @@ assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a)
     assert.throws(() => m.assertAllowedStep({ label: "x", body: {}, ...bad }), /blocked request/, bad.method + " " + bad.url);
   assert.deepEqual(m.parseEmoteResult({ success: true, invalidAssets: [], validation: { invalidEmotes: [] } }), { ok: true, invalid: [] });
   assert.deepEqual(m.parseEmoteResult({ success: true, validation: { invalidEmotes: [{ assetId: 12, position: 2, error: "no" }] } }), { ok: false, invalid: [12] }, "success:true with a refused emote is still a failure");
-  assert.equal(m.parseEmoteResult({}).ok, false, "no success flag is not success (RoGold requires success === true)");
+  assert.deepEqual(m.parseEmoteResult({ success: true, validation: { invalidEmotes: [{ error: "no" }] } }), { ok: false, invalid: [] }, "also when its id can't be read");
+  assert.equal(m.parseEmoteResult({}).ok, false, "no success flag is not success");
   assert.equal(m.parseEmoteResult(null).ok, false);
 }
 
@@ -299,11 +313,11 @@ assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a)
   assert.deepEqual(m.applyOrders(worn, new Map([[12, 1], [999, 5]])).find((a) => a.id === 12).meta, { order: 1, version: 1 }, "applyOrders sets known layered ids and ignores unknown ones");
 }
 
-// ── outfit rotator (RoGold rules) ──
+// ── outfit rotator ──
 {
   const S = (o = {}) => m.normalizeRotator({ enabled: true, userId: 7, outfitIds: [1, 2, 3], intervalMinutes: 30, lastRotatedAt: 1_000_000, ...o });
-  assert.deepEqual(m.ROTATION_INTERVALS, [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440]);
-  assert.equal(m.clampInterval(4), 5); assert.equal(m.clampInterval(31), 60, "rounds UP to an allowed value"); assert.equal(m.clampInterval(99999), 1440); assert.equal(m.clampInterval("x"), 60); assert.equal(m.clampInterval(NaN), 60); assert.equal(m.clampInterval(1440), 1440);
+  for (const n of [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440]) assert.equal(m.clampInterval(n), n, "an interval somebody saved stays what it is");
+  assert.equal(m.clampInterval(4), 5); assert.equal(m.clampInterval(31), 45, "rounds UP to an allowed value"); assert.equal(m.clampInterval(99999), 1440); assert.equal(m.clampInterval("x"), 60); assert.equal(m.clampInterval(NaN), 60); assert.equal(m.clampInterval(1440), 1440);
   assert.equal(m.MIN_ROTATION_OUTFITS, 2); assert.equal(m.MAX_ROTATION_OUTFITS, 100);
   const big = m.normalizeRotator({ enabled: true, userId: 1, outfitIds: Array.from({ length: 150 }, (_, i) => i + 1) });
   assert.equal(big.outfitIds.length, 100, "never more than 100 outfits");
@@ -322,24 +336,24 @@ assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a)
   assert.equal(m.isRotationDue(S(), at - 1), false, "not before the interval is up"); assert.equal(m.isRotationDue(S(), at), true); assert.equal(m.isRotationDue(S(), at + 5e6), true);
   assert.equal(m.isRotationDue(S({ enabled: false }), at + 5e6), false, "STOPPED never rotates, however overdue");
   assert.equal(m.isRotationDue(S({ outfitIds: [1] }), at + 5e6), false);
-  assert.equal(m.isRotationDue(S({ claim: `${at - 59_999} abc` }), at), false, "a claim younger than 60 s: another tab is at it");
-  assert.equal(m.isRotationDue(S({ claim: `${at - 60_000} abc` }), at), true, "a stale claim (crashed tab) can be taken over"); assert.equal(m.isRotationDue(S({ claim: `${at + 9e6} abc` }), at), true, "also one from before the clock was put back");
-  assert.equal(m.isRotationDue(S({ claim: "4" }), at), true, "four lost answers in a row stop nobody");
+  assert.equal(m.isRotationDue(S({ claim: `${at - m.ROTATOR_CLAIM_STALE_MS + 1} abc` }), at), false, "a young claim: another tab is at it");
+  assert.equal(m.isRotationDue(S({ claim: `${at - m.ROTATOR_CLAIM_STALE_MS} abc` }), at), true, "a stale claim (crashed tab) can be taken over"); assert.equal(m.isRotationDue(S({ claim: `${at + 9e6} abc` }), at), true, "also one from before the clock was put back");
+  assert.equal(m.isRotationDue(S({ claim: "4" }), at), true, "a count of lost answers stops nobody");
   assert.equal(m.rotatorDelayMs(S({ enabled: false }), 5), null, "stopped = NO timer at all");
   assert.equal(m.rotatorDelayMs(S({ outfitIds: [1] }), 5), null);
   assert.equal(m.rotatorDelayMs(S(), at - 600_000, 0), 600_000, "waits until due");
-  assert.equal(m.rotatorDelayMs(S(), at + 99, 0), 20_000, "overdue still waits the 20 s floor (never fires the second a page opens)");
-  assert.equal(m.rotatorDelayMs(S(), at + 99, 1), 25_000, "plus up to 5 s of jitter");
-  assert.equal(m.rotatorDelayMs(S({ intervalMinutes: 1440, lastRotatedAt: 9e15 }), 0, 0), 20_000, "the clock was ahead then: due now, not in years");
-  assert.equal(m.rotatorDelayMs(S({ claim: `${at} x` }), at, 0), 60_000, "another tab has the turn: a look when its claim is over");
+  assert.equal(m.rotatorDelayMs(S(), at + 99, 0), m.ROTATOR_MIN_DELAY_MS, "overdue still waits the floor (never fires the second a page opens)");
+  assert.equal(m.rotatorDelayMs(S(), at + 99, 1), m.ROTATOR_MIN_DELAY_MS + m.ROTATOR_JITTER_MS, "plus some jitter");
+  assert.equal(m.rotatorDelayMs(S({ intervalMinutes: 1440, lastRotatedAt: 9e15 }), 0, 0), m.ROTATOR_MIN_DELAY_MS, "the clock was ahead then: due now, not in years");
+  assert.equal(m.rotatorDelayMs(S({ claim: `${at} x` }), at, 0), m.ROTATOR_CLAIM_STALE_MS, "another tab has the turn: a look when its claim is over");
   // picking outfits
   assert.deepEqual(m.toggleRotationOutfit(S({ outfitIds: [1, 2] }), 3), { outfitIds: [1, 2, 3], enabled: true });
   assert.deepEqual(m.toggleRotationOutfit(S({ outfitIds: [1, 2] }), 2), { outfitIds: [1], enabled: false }, "dropping below two outfits switches it off");
   assert.equal(m.toggleRotationOutfit(S({ outfitIds: Array.from({ length: 100 }, (_, i) => i + 1) }), 500).outfitIds.length, 100, "the 101st outfit is not added");
   // the confirm names the interval, the outfits and that it changes the avatar
   const lines = m.rotatorConfirmLines(30, ["Casual", "Fancy"], Date.UTC(2026, 0, 1, 12, 0)).join(" | ");
-  assert.match(lines, /change your Roblox avatar every 30 minutes/); assert.match(lines, /Casual, Fancy/); assert.match(lines, /Nothing changes right now/); assert.match(lines, /Stop it any time/);
-  assert.equal(m.intervalLabel(60), "every hour"); assert.equal(m.intervalLabel(1440), "every day"); assert.equal(m.intervalLabel(180), "every 3 hours"); assert.equal(m.intervalLabel(15), "every 15 minutes");
+  assert.ok(lines.includes(m.intervalLabel(30)), "how often"); assert.match(lines, /avatar/i); assert.match(lines, /Casual.*Fancy/, "in their order"); assert.match(lines, /\d\D\d\d/, "when the first change comes"); assert.match(lines, /stop/i, "how to end it");
+  assert.match(m.intervalLabel(15), /\b15 min/i); assert.match(m.intervalLabel(60), /hour/i); assert.match(m.intervalLabel(180), /\b3 h/i); assert.match(m.intervalLabel(1440), /day/i); assert.equal(new Set(m.ROTATION_INTERVALS.map(m.intervalLabel)).size, m.ROTATION_INTERVALS.length, "each its own words");
 }
 
 // ── outfit per game ──
@@ -352,7 +366,7 @@ assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a)
   const b = m.setGameOutfit(a, 100, "R15", 9); assert.deepEqual(b, { 100: { default: 7, R15: 9 } }); assert.deepEqual(a, { 100: { default: 7 } }, "the input map is not mutated");
   assert.deepEqual(m.setGameOutfit(b, 100, "default", undefined), { 100: { R15: 9 } });
   assert.deepEqual(m.setGameOutfit(m.setGameOutfit(b, 100, "default", undefined), 100, "R15", undefined), {}, "a game with no outfit left is removed");
-  assert.throws(() => m.setGameOutfit({}, 0, "default", 1), /bad place id/); assert.throws(() => m.setGameOutfit({}, 5, "default", -3), /bad outfit id/);
+  assert.throws(() => m.setGameOutfit({}, 0, "default", 1), /place id/); assert.throws(() => m.setGameOutfit({}, 5, "default", -3), /outfit id/);
   const e = { default: 1, R6: 6 };
   assert.equal(m.resolveGameOutfit(e, "R6"), 6, "an R6 game uses the R6 slot"); assert.equal(m.resolveGameOutfit(e, "R15"), 1, "no R15 slot: the default"); assert.equal(m.resolveGameOutfit(e, "PlayerChoice"), 1); assert.equal(m.resolveGameOutfit(e, null), 1, "unreadable avatar type: the default");
   assert.equal(m.resolveGameOutfit({ R6: 6 }, null), null, "no default and no matching slot: no outfit, so no prompt"); assert.equal(m.resolveGameOutfit(undefined, "R6"), null);

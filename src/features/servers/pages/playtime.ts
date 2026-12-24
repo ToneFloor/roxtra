@@ -155,9 +155,14 @@ async function drawState(): Promise<void> {
   stateText.textContent = !on ? "Turn it on to record what you play. ROXTRA then asks Roblox once a minute if you are in a game."
     : `${STATE[m.status ?? ""] ?? "Waiting for the first check, once a minute."}${m.statusAt ? ` Last check: ${dateTime(m.statusAt)}.` : ""}`;
 }
+let whoKey = "";
 function drawWho(): void {
+  const key = JSON.stringify([!looked, String(me), viewing, users, people, hides("ownName")]);
+  if (key === whoKey) return; // nothing new: an open picker and the focus stay
+  whoKey = key;
   const bar = accountBar({ select, badge }, { signedIn: looked ? me : undefined, viewing, ids: users, names: people, what: "playtime", onPick(id) { viewing = id; picked = true; drawWho(); void load(); } });
   who.replaceChildren(bar);
+  dispatchEvent(new Event("resize")); // a list of names that is still open closes: its button is gone
 }
 
 // ── reading ──
@@ -194,10 +199,11 @@ async function lookup(ids: readonly string[]): Promise<void> {
     for (const g of got) if (g.status === "rejected") throw g.reason;
   });
 }
-let looked = 0, tries = 0; // 0: Roblox has not said who is signed in
+let looked = 0, tries = 0, newest = 0; // looked 0: Roblox has not said who is signed in
 async function loadPeople(): Promise<void> {
   looked = Date.now();
-  const now = await freshViewer(life, true).catch(() => undefined);
+  const mine = ++newest, now = await freshViewer(life, true).catch(() => undefined);
+  if (mine !== newest) return; // asked before the user came back once more: maybe the account before
   if (now !== undefined) { me = now; tries = 0; } else { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void loadPeople().then(load); }, 15_000); } // no answer: once more, then whenever the user comes back
   if (now) await adoptPlaytime(now, Date.now()).catch(() => {});
   const all = (await allKeys().catch(() => [])).flatMap((k) => { const s = unscoped(k); return s && s.key.startsWith(K_PREFIX) ? [s.uid] : []; });
@@ -238,8 +244,8 @@ async function start(): Promise<void> {
   links();
   // before the first read: streamer mode may be switched on while the page loads
   watchSettings((changed) => { links(); if (changed("playtime.track") || changed("ui.dateFormat")) void drawState(); if (changed("ui.dateFormat")) draw();
-    // the names are words in the picker, not blurred; a list of them that is open closes at a resize, because its button is gone
-    if (changed("streamer.preset") || changed("streamer.p.ownName")) { drawWho(); dispatchEvent(new Event("resize")); } });
+    // the names are words in the picker, not blurred
+    if (changed("streamer.preset") || changed("streamer.p.ownName")) drawWho(); });
   // the page stands before Roblox says who is signed in: what is not known yet keeps its place, unseen
   await drawState(); drawWho(); drawYear();
   void swap(box, shell, { from: "fade" });
@@ -248,6 +254,6 @@ async function start(): Promise<void> {
   topWait.remove(); shell.removeAttribute("aria-busy");
   watchKeys([K_META], () => void drawState());
   // another account may have been switched to in another tab
-  back(() => { if (Date.now() - looked > 60_000) void loadPeople().then(load); return true; }, undefined, 1_000);
+  back(() => { void loadPeople().then(load); return true; }, undefined, 5_000);
 }
 void start().catch(() => { root.box.append(emptyState({ icon: iClock, title: "The Playtime page couldn't start", text: "Reload the page to try again." })); });

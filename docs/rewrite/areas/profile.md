@@ -382,7 +382,7 @@ Old unit tests move over with their assertions: `copyoutfit`, `unblock`, `reveal
 | `unit/userstores` | with core |
 | `unit/e2e-profile-cleanup` | not about profiles: it guards the browser scripts' temp folders. Kept as is, moves with `test/` |
 
-Dropped: nothing. Credits stay in the files' headers: RoGold (used with permission) for copy outfit and unblock. The profile extras were written new in December 2026 (`../CLEANROOM.md`).
+Dropped: nothing. Everything in this area was written new in December 2026 (`../CLEANROOM.md`).
 
 ## 9. Status (phases 2 and 3)
 

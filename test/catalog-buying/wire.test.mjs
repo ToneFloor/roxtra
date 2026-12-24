@@ -23,6 +23,7 @@ const world = async () => {
     if (q.url.includes("/is-owned")) return R.owned instanceof Object ? R.owned : { json: R.owned };
     if (q.url.endsWith("/currency")) return { json: { robux: 1000 } };
     if (/assets\/1\/details/.test(q.url)) return { json: { AssetId: 1, Name: "Hat 1", PriceInRobux: 55, IsForSale: true, ProductId: 9001, Creator: { CreatorTargetId: 7, CreatorType: "User", Name: "Maker" }, CollectibleItemId: U(1), CollectibleProductId: U(51) } };
+    if (/vip-servers/.test(q.url)) return { text: "<html>" };
     if (/purchase/.test(q.url)) return (buyAnswer ?? R.buy)(q);
     return { status: 404 };
   });
@@ -48,6 +49,19 @@ for (const [name, buy] of [["lost connection", () => "lost"], ["502", () => ({ s
     assert.equal((await b.gate.pay(d.order)).kind, "open"); assert.equal((await (await tab()).gate.check(HAT)).reason, "open"); assert.equal(buys().length, 1);
   });
 
+test("a renewal answered by a login page with status 200 is unknown, not renewed", async () => { // breaks if the status of an unreadable answer is handed on
+  const { gate } = await tab(), r = await gate.pay({ viewer: 10, kind: "ps_renew", target: "9", name: "Base", price: 100, answer: "status", since: Date.now(), request: () => ({ url: "https://games.roblox.com/v1/vip-servers/9/subscription", method: "PATCH", body: { active: true, price: 100 }, collectible: false }) });
+  assert.deepEqual([r.kind, (await jobs())[0].state], ["unknown", "unknown"]);
+});
+
+test("a tab that stood still while Roblox was asked who is logged in: the payment does not leave any more", async () => { // breaks if the core looks at timers only: the user may have paid again elsewhere since
+  const { gate } = await tab(), c = await gate.check(HAT), real = Date.now;
+  const post = chrome.runtime.sendMessage; let saved = false;
+  chrome.runtime.sendMessage = (m) => { saved ||= m.type === "rx-pay-reserve"; return post(m); };
+  step = (url) => { if (saved && /authenticated/.test(url)) Date.now = () => real() + 600_000; };
+  try { assert.equal((await gate.pay(c.order)).code, "NotSent"); } finally { Date.now = real; step = () => {}; }
+  assert.equal(buys().length, 0); assert.equal((await jobs())[0].state, "failed");
+});
 test("account switched between confirm and click: nothing sent, nothing recorded", async () => {
   const { gate } = await tab(), c = await gate.check(HAT);
   R.uid = 11; const r = await gate.pay(c.order);

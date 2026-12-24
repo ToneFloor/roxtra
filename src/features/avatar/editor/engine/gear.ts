@@ -26,7 +26,8 @@ const three = (i: Inst, k: string): V3 => list(i, k, [1, 1, 1]).slice(0, 3) as V
 
 export function stuff(p: Inst, mesh?: Inst): Stuff {
   const s = kidOf(p, "SurfaceAppearance"), kind = num(p, "Material", 256), double = yes(p, "DoubleSided"), alpha = 1 - num(p, "Transparency"), base = { tone: toneOf(p), alpha, shine: num(p, "Reflectance") + (kind === GLASS ? 0.2 : 0), neon: kind === NEON, double };
-  if (!s) return { ...base, map: mesh ? file(mesh, "TextureId") : file(p, "TextureId"), mode: "over", by: mesh ? three(mesh, "VertexColor") : [1, 1, 1], normal: null, rough: null, metal: null, glow: null };
+  // the picture of a SpecialMesh covers all of it: Roblox doesn't let the part's colour through (seen at the edges of the Black Iron Crown)
+  if (!s) return { ...base, map: mesh ? file(mesh, "TextureId") : file(p, "TextureId"), mode: mesh ? "opaque" : "over", by: mesh ? three(mesh, "VertexColor") : [1, 1, 1], normal: null, rough: null, metal: null, glow: null };
   const power = num(s, "EmissiveStrength", 1), mask = file(s, "EmissiveMask");
   return { ...base, map: file(s, "ColorMap"), mode: MODES[num(s, "AlphaMode")] ?? "over", by: three(s, "Color"), normal: file(s, "NormalMap"), rough: file(s, "RoughnessMap"), metal: file(s, "MetalnessMap"), glow: mask && power > 0 ? { mask, tint: three(s, "EmissiveTint"), power } : null };
 }

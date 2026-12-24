@@ -51,6 +51,8 @@ export type WriteOptions<T> = {
   gap?: number;
   /** ms, default 15 s. An upload needs more. */
   timeout?: number;
+  /** Not sent once the clock (Date.now()) is past this. A timer may still sleep when a tab that stood still wakes up. */
+  until?: number;
   /** Reads the answer. Throwing means the answer can't be trusted: the outcome is unknown. */
   parse?(answer: unknown): T;
 };
@@ -85,7 +87,7 @@ function until<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-type Sent = { method: string; body?: BodyInit; headers: Readonly<Record<string, string>>; gap?: number; timeout?: number; fresh?: boolean };
+type Sent = { method: string; headers: Readonly<Record<string, string>> } & { [K in "gap" | "timeout" | "until"]?: number | undefined } & { body?: BodyInit | undefined; fresh?: boolean | undefined };
 type Answer = { status: number; ok: boolean; text: string; headers: Headers; retryAfter: number | null; newToken: boolean; challenge: boolean };
 const isRaw = (b: unknown): b is BodyInit => b instanceof FormData || b instanceof Blob || b instanceof URLSearchParams;
 /** The JSON in an answer; {} when it is empty. A good answer that is not JSON throws. */
@@ -118,7 +120,7 @@ export function createNet(env: Env) {
     // cookies and the token only ever go to Roblox
     let res: Response, text: string;
     try {
-      res = await fetch(url, { method: s.method, headers, credentials: ours ? "include" : "omit", ...(s.fresh ? { cache: "no-store" } : {}), signal: AbortSignal.any([signal, AbortSignal.timeout(s.timeout ?? TIMEOUT)]), ...(s.body !== undefined ? { body: s.body } : {}) });
+      res = await fetch(url, { method: s.method, headers, credentials: ours ? "include" : "omit", cache: s.fresh ? "no-store" : "default", signal: AbortSignal.any([signal, AbortSignal.timeout(s.timeout ?? TIMEOUT)]), body: s.body ?? null });
       text = await res.text();
     } catch (e) { throw signal.aborted ? aborted() : new ApiError(0, `No answer from ${endpoint(url)}`, null, (e as Error).name); }
     const given = ours ? res.headers.get("x-csrf-token") : null, challenge = res.headers.has("rblx-challenge-id"), wait = Number(res.headers.get("retry-after") ?? res.headers.get("x-ratelimit-reset") ?? NaN);
@@ -183,7 +185,7 @@ export function createNet(env: Env) {
   async function read<T>(life: Life, url: string, o: ReadOptions<T>): Promise<T> {
     const { signal } = life, body = o.body === undefined ? undefined : JSON.stringify(o.body);
     if (!isRoblox(url) && body !== undefined) throw new ApiError(0, "Only Roblox gets a request with a body");
-    const s: Sent = { method: body === undefined ? "GET" : "POST", headers: o.headers ?? {}, ...(body !== undefined ? { body } : {}), ...(o.gap ? { gap: o.gap } : {}), ...(o.fresh ? { fresh: true } : {}) };
+    const s: Sent = { method: body === undefined ? "GET" : "POST", headers: o.headers ?? {}, body, gap: o.gap, fresh: o.fresh };
     if (signal.aborted) throw aborted();
     const me = env.shown(), owner = typeof o.private === "string" ? o.private : o.private ? me : "";
     if (o.fresh || owner === null) return o.parse(await ask(url, s, o as ReadOptions<unknown>, signal));
@@ -220,7 +222,7 @@ export function createNet(env: Env) {
   const freshViewer = (life: Life, retry = false): Promise<number | null | undefined> => read(life, WHO, { parse: id, fresh: true, retry, hidden: true }).catch((e) => { if ((e as Error).name === "AbortError") throw e; return (e as ApiError).status === 401 ? null : undefined; });
 
   async function write<T = unknown>(life: Life, url: string, o: WriteOptions<T>): Promise<Outcome<T>> {
-    const a = await guarded(life, url, { method: o.method ?? "POST", headers: o.headers ?? {}, ...(o.body !== undefined ? { body: isRaw(o.body) ? o.body : JSON.stringify(o.body) } : {}), ...(o.gap ? { gap: o.gap } : {}), ...(o.timeout ? { timeout: o.timeout } : {}) }, o.as);
+    const a = await guarded(life, url, { method: o.method ?? "POST", headers: o.headers ?? {}, body: o.body === undefined || isRaw(o.body) ? o.body : JSON.stringify(o.body), gap: o.gap, timeout: o.timeout, until: o.until }, o.as);
     if ("state" in a) return a;
     let body: unknown;
     try { body = json(a); if (a.ok) return { state: "done", value: o.parse ? o.parse(body) : body as T }; } catch { return { state: "unknown", status: a.status }; }
@@ -243,6 +245,7 @@ export function createNet(env: Env) {
         let live: number | null = null;
         try { const a = await patient(WHO, { method: "GET", headers: {}, fresh: true }, signal); if (a.status === 401) stop("account"); if (a.ok) live = id(json(a)); } catch (e) { if (no || signal.aborted) throw e; }
         if (live !== as) stop(live === null ? "unchecked" : "account");
+        if (s.until && Date.now() > s.until) stop("cancelled");
       };
       try {
         // Leaving the page stops the waiting. Once sent, nothing stops it: that would not undo it.

@@ -49,25 +49,26 @@ try {
 
   await step("trusted friend", async () => {
     await b.set({ "friends.trusted": true, "friends.cancelRequest": true });
-    await press(page.getByRole("button", { name: "Add trusted friend" })); await ask.waitFor();
+    const add = page.locator('[data-rx="trusted"]').getByRole("button"); // Friends: one thing to do
+    await press(add); await ask.waitFor();
     assert.deepEqual(sentOnly(log), []);
     await ask.getByRole("button", { name: "Cancel" }).click(); await ask.waitFor({ state: "detached" }); assert.deepEqual(sentOnly(log), []);
-    await press(page.getByRole("button", { name: "Add trusted friend" })); await ask.getByRole("button", { name: "Send request" }).click();
+    await press(add); await ask.locator("footer button").last().click();
     await page.waitForTimeout(1200);
     assert.equal(sentOnly(log).length, 1); assert.match(sentOnly(log)[0], /send-trusted-friend-request/);
     await page.close();
   });
 
-  await step("cancel a request: Keep it", async () => {
+  await step("cancel a request: No", async () => {
     log.length = 0;
     page = await b.page(`/users/${THEM}/profile`, profilePage({ state: "pending" }), routes);
     ask2 = page.getByRole("alertdialog"), cancel = page.locator('[data-rx="cancel-request"]').getByRole("button");
-    await press(cancel); await ask2.getByRole("button", { name: "Keep it" }).click(); await ask2.waitFor({ state: "detached" });
+    await press(cancel); await ask2.locator("footer button").first().click(); await ask2.waitFor({ state: "detached" });
     assert.deepEqual(sentOnly(log), []);
   });
 
   await step("each button follows its own setting on the same page", async () => {
-    const trusted = page.locator('[data-rx="trusted"]').getByRole("button", { name: "Add trusted friend" });
+    const trusted = page.locator('[data-rx="trusted"]').getByRole("button");
     await trusted.waitFor();
     await b.set({ "friends.cancelRequest": false }); await cancel.waitFor({ state: "detached" }); assert.equal(await trusted.count(), 1, "the other one stays");
     await b.set({ "friends.cancelRequest": true }); await cancel.waitFor();
@@ -79,7 +80,7 @@ try {
   await step("cancel a request: they accepted meanwhile", async () => {
     world.status = "Friends"; // they accepted meanwhile
     await press(cancel); await ask2.getByRole("button", { name: "Cancel request" }).click();
-    await page.getByText("They already answered. Reload the page.").waitFor();
+    await page.locator('[data-rx="cancel-request"]').getByRole("status").waitFor();
     assert.deepEqual([log.includes("live status"), sentOnly(log)], [true, []], "asked again, and a new friend is not removed");
   });
 

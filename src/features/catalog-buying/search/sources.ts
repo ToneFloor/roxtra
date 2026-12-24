@@ -3,6 +3,7 @@ import { send } from "../../../core/messages";
 import { ApiError, read, viewer, type Life } from "../../../core/net";
 import { searchDevforum } from "../../discover-chat/public";
 import type { Parsed, Source } from "./query";
+import { cut } from "./text";
 import { docsBody, myGamesUrl, normalizeDevforum, normalizeDocs, normalizeExact, normalizeGames, normalizeGroups, normalizeItems, normalizeMyGames, normalizeUsers, ownedGroups, type Result } from "./results";
 
 export class Limited extends Error {}
@@ -23,7 +24,7 @@ async function myGames(life: Life, text: string): Promise<unknown> {
 }
 
 async function fetchSource(life: Life, src: Source, p: Parsed): Promise<Result[]> {
-  const t = p.text, q = encodeURIComponent(t.slice(0, 60));
+  const t = p.text, q = encodeURIComponent(cut(t.replace(/\p{Cs}/gu, ""), 60)); // half an emoji can't be encoded
   // Roblox allows 4 of these a second, 12 item searches a minute, 300 community searches a minute
   const get = (url: string, gap: number, parse: (v: unknown, q: string) => Result[], body?: unknown) => read(life, url, { gap, retry: false, maxAge: KEEP, parse: (v) => parse(v, t), ...(body ? { body } : {}) });
   const omni = (type: string) => `https://apis.roblox.com/search-api/omni-search?searchQuery=${q}&sessionId=${session}&verticalType=${type}`;

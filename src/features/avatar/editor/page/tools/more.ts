@@ -8,7 +8,7 @@ import { textField } from "../../../../../ui/forms.shared";
 import { iDice } from "../../../../../ui/icons";
 import { decodeLook, encodeLook } from "../../../look/code";
 import { rollSlots, applyRoll, type RollSlot } from "../../../look/owned";
-import { parseRefs } from "../../../look/refs";
+import { cutText, parseRefs } from "../../../look/refs";
 import type { WAsset } from "../../../look/types";
 import { makeDesk } from "../../../tools/desk";
 import { ownedPage } from "../../../tools/ownedPage";
@@ -50,16 +50,16 @@ function code(e: Editor): HTMLElement {
 }
 function byId(e: Editor): HTMLElement {
   const out = h("p", { class: "small", role: "status" }), field = textField({ label: "Item links or IDs", placeholder: "One or more, with spaces or on lines of their own", rows: 4 }), ok = button({ label: "Put on", onPress: async () => {
-    const refs = parseRefs(field.input.value);
+    const pasted = field.input.value, refs = parseRefs(pasted);
     if (!refs.length) return field.set({ error: "No link or ID in there" });
     field.set({ error: null }); ok.set({ busy: true });
-    try { const r = await addRefs(e, refs); out.textContent = [r.on ? `${r.on} put on.` : "", ...r.failed].filter(Boolean).join(" "); } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
+    try { const r = await addRefs(e, refs); out.textContent = [r.on ? `${r.on} put on.` : "", cutText(pasted), ...r.failed].filter(Boolean).join(" "); } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
   } });
   return h("div", { class: "form" }, h("p", { class: "muted small" }, "This tries them on. Save only works for items you own."), field.el, h("div", { class: "actions" }, ok.el), out);
 }
 function tester(e: Editor): HTMLElement {
-  const field = textField({ label: "Item or bundle links (you can leave this empty)", rows: 3 });
-  return h("div", { class: "form" }, h("p", { class: "muted" }, "The UGC Tester shows any items on an avatar in 3D, in a window over this page. Nothing is worn or bought."), field.el, h("div", { class: "actions" }, button({ label: "Open the UGC Tester", onPress: () => e.host({ rxEditor: "tester", items: parseRefs(field.input.value) }) }).el));
+  const out = h("p", { class: "small", role: "status" }), field = textField({ label: "Item or bundle links (you can leave this empty)", rows: 3 }); // no toast: the window would cover it
+  return h("div", { class: "form" }, h("p", { class: "muted" }, "The UGC Tester shows any items on an avatar in 3D, in a window over this page. Nothing is worn or bought."), field.el, h("div", { class: "actions" }, button({ label: "Open the UGC Tester", onPress: () => { out.textContent = cutText(field.input.value); e.host({ rxEditor: "tester", items: parseRefs(field.input.value) }); } }).el), out);
 }
 const KINDS: readonly [number, string][] = [[41, "Hair"], [8, "Hats"], [42, "Face"], [43, "Neck"], [44, "Shoulder"], [45, "Front"], [46, "Back"], [47, "Waist"], [11, "Shirts"], [12, "Pants"], [2, "T-Shirts"], [67, "Jackets"], [66, "3D pants"], [65, "3D shirts"]];
 /** A random look from what you own, tried on here. Save keeps it, Undo brings back the last one. */
@@ -80,7 +80,7 @@ function roller(e: Editor): HTMLElement {
       if (!on) return;
       note.textContent = "Lock a kind to keep it on the next roll. Undo brings back the one before.";
       go.set({ label: "Roll again" });
-    } catch (x) { e.oops("Couldn't load your items.", x); } finally { go.set({ busy: false }); }
+    } catch (x) { e.oops("Your items couldn't be loaded.", x); } finally { go.set({ busy: false }); }
   }
   const drawLocks = () => locks.replaceChildren(...KINDS.filter(([t]) => use.has(t)).map(([t, name]) => chip({ label: locked.has(t) ? `${name}: locked` : `Lock ${name.toLowerCase()}`, pressed: locked.has(t), onPress: () => { if (!locked.delete(t)) locked.add(t); drawLocks(); } }).el));
   const kinds = h("div", { class: "actions" }, KINDS.map(([t, name]) => { const c = chip({ label: name, pressed: use.has(t), onPress: () => { if (!use.delete(t)) use.add(t); locked.delete(t); c.set({ pressed: use.has(t) }); drawLocks(); } }); return c.el; }));

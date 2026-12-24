@@ -15,7 +15,7 @@ import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { onSaved, readCats } from "../data/saved.shared";
 import { computeTags, TAG_KINDS, type Cache, type Tag, type TagKind } from "../data/tagrules.shared";
 import { CARD, cardId } from "./cards";
-import { again, inbox, moreRequests, MOST, recheck } from "./inbox.shared";
+import { anew, inbox, moreRequests, MOST, recheck } from "./inbox.shared";
 import { countTags, filterByTag, filterRequests, priorityRank, requestSentText, sortRequests, type FriendRequest, type RequestSort } from "./requests-model";
 
 const SORTS = [["newest", "Newest first"], ["oldest", "Oldest first"], ["name", "Name: A to Z"], ["mutual", "Most mutual friends"], ["priority", "Notable first"]] as const;
@@ -37,7 +37,7 @@ export function openRequests(ctx: Ctx, me: number): Panel {
   const rows = (): FriendRequest[] => inbox().all.filter((r) => r.name || named.has(r.id)).map((r) => { const p = names.get(r.id); const banned = r.banned || factsOf(cache, r.id).banned === true; return p ? { ...r, name: p.name, displayName: p.displayName, verified: r.verified || p.verified, banned } : { ...r, banned }; }); // new objects: the list looks at a row again only then
   const kept = new Map<number, { of: string; tags: Tag[] }>(); // every step of eight people draws all of them, up to 1,000
   const tagsOf = (r: FriendRequest): Tag[] => {
-    const e = cache[r.id], of = [e?.a, e?.g, e?.u, e?.b, r.verified, r.banned, r.mutual.length].join(); // a lookup writes into the entry and gives it a new time
+    const e = cache[r.id], of = [e?.a, e?.g, e?.u, e?.b, e?.c, r.verified, r.banned, r.mutual.length].join(); // a lookup writes into the entry
     let k = kept.get(r.id);
     if (k?.of !== of) kept.set(r.id, k = { of, tags: computeTags({ ...factsOf(cache, r.id), ...(r.verified ? { verified: true } : {}), ...(r.banned ? { banned: true } : {}), mutual: r.mutual.length }, { now: Date.now(), on, cats }) });
     return k!.tags;
@@ -182,11 +182,17 @@ export function openRequests(ctx: Ctx, me: number): Panel {
       }).finally(() => { waiting = false; last = Date.now(); if (done) look([]); else due.clear(); }); // no list: the next reason starts anew
     });
   };
-  // back on this page: the profiles opened from here, the cards on the page, and the newest hundred
-  back(() => { look([...opened, ...[...document.querySelectorAll(CARD)].map(cardId), ...inbox().all.slice(0, 1).map((r) => r.id)]); return true; }, life.signal, 5_000);
+  // back on this page: the profiles opened from here, the cards on the page, and the newest hundred. An empty list has nobody to look for: its first page again.
+  // After a lost answer the rest is loaded first, also when the dates under the cards have filled the list meanwhile
+  back(() => {
+    const newest = inbox().all[0];
+    if (!loading && (broken || !newest)) { if (!newest) anew(); void load(); }
+    if (newest) look([...opened, ...[...document.querySelectorAll(CARD)].map(cardId), newest.id]); // waits for that load
+    return true;
+  }, life.signal, 5_000);
 
   // ── start ──
-  again(); // some may have been answered since the last look
+  anew(); // some may have been answered since the last look
   all.append(skeleton("box", { height: 60, count: 5 }));
   void (async () => {
     [cache, cats] = await Promise.all([loadCache(), readCats(me).catch(() => EMPTY_CATS)]);

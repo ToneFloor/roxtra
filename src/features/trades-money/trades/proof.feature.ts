@@ -25,6 +25,7 @@ export const start: Start = (ctx) => {
   const soon = (ms = REDRAW) => { off?.(); off = ctx.after(ms, () => { off = null; draw(); }); };
   function draw(): void {
     const s = shownTrade(), open = s?.tabs.open;
+    // shortcut: on a phone with the marks switched off nobody has read the list, so there is no button; read Completed here once somebody misses it
     if (!s || (open ? open !== "Completed" : !sameTrades(s.trade, "Completed").some((t) => t.shown))) { host.remove(); return; }
     const was = host.isConnected;
     putUnder(host, s.trade);

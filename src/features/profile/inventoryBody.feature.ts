@@ -69,7 +69,7 @@ export const start: Start = (ctx) => {
   const show = async (): Promise<void> => {
     const my = ++turn, at = cursors[page] ?? "";
     foot.hidden = closed;
-    if (closed) return say("This inventory is private.");
+    if (closed) { grid.removeAttribute("aria-busy"); return say("Their inventory is private."); } // the list this turn replaces no longer does it
     prev.disabled = next.disabled = true;
     grid.setAttribute("aria-busy", "true"); // the old page stays, dimmed, until the new one is here: nothing jumps
     if (!grid.childNodes.length) grid.append(grey());
@@ -85,7 +85,7 @@ export const start: Start = (ctx) => {
       }
     } catch (e) {
       if (my !== turn || ctx.signal.aborted) return;
-      if (denied(e)) { closed = true; grid.removeAttribute("aria-busy"); return void show(); }
+      if (denied(e)) { closed = true; return void show(); }
       prev.disabled = !page; next.disabled = !cursors[page + 1];
       grid.replaceChildren(lost(e, () => void show()));
     }

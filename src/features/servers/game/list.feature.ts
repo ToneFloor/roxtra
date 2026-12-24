@@ -28,8 +28,9 @@ const tall = (region: unknown) => region === null ? 220 : 264;
 const LOST = "Couldn't load the servers";
 /** A list this old is asked for again when the user comes back. */
 const OLD = 300_000;
+// .all: Roblox keeps 16 px free on both sides of its own server lists, at every width
 const CSS = `${CARD_CSS}${LINE_CSS}
-.all{display:grid;gap:16px;margin:0 0 16px}
+.all{display:grid;gap:16px;margin:0 0 16px;padding:0 16px}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.tools>h2{flex:1}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;position:relative}
 .grid>.sv{content-visibility:auto}
@@ -248,13 +249,15 @@ export const start: Start = async (ctx) => {
   void ctx.find("#rbx-public-running-games", 3000).then(() => { drawn = true; if (!ctx.signal.aborted) draw(); });
   store.watch(ctx, () => { if ((due || owed) && !store.busy && !store.wait) { const auto = owed; due = owed = false; if (auto || stale()) void load(true, auto); } lock(); if (!store.busy || store.lists[kindOf()]) draw(); }, lock);
   let off = () => {}; // near: behind another tab of the page, the list waits until it is opened
-  ctx.back(0, () => { off(); off = ctx.near(root, () => void ctx.again(async () => {
+  const look = () => { off(); off = ctx.near(root, () => void ctx.again(async () => {
     if (age() < OLD) return;
     if (store.wait) throw new Error(store.waitText);
     await reload(true);
     if (failed) throw failed;
-  })); });
+  })); };
+  ctx.back(0, look);
   await options().catch(() => { void ctx.again(options); }); // the servers don't wait for the regions
   await load(true);
+  ctx.url(look); // back from another tab of the page
   void askFriends(false); // another lookup was running: the list came from there, the friends did not
 };

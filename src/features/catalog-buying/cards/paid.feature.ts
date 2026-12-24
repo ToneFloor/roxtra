@@ -35,9 +35,10 @@ export const start: Start = (ctx) => {
   const cards = new Map<HTMLElement, number>() /* those near the screen */, queue = new Set<number>(), asking = new Set<number>(), tries = new Map<number, number>(), maybe = new Map<number, number>() /* prices of games that may be yours: shown, never saved */;
 
   const tag = (link: HTMLElement, price: number) => {
-    const box = link.querySelector<HTMLElement>(THUMB);
-    if (!box || link.querySelector(".rx-paid") || saysPrice(link)) return; // no picture we know: no tag, it would lie over the text
-    const el = h("span", { class: "rx-paid", title: `This game costs ${number(price)} Robux, paid once` }, robux(price));
+    const box = link.querySelector<HTMLElement>(THUMB), title = `This game costs ${number(price)} Robux, paid once`, had = link.querySelector<HTMLElement>(".rx-paid");
+    if (had) { if (had.title !== title) { had.title = title; had.textContent = robux(price); } return; }
+    if (!box || saysPrice(link)) return; // no picture we know: no tag, it would lie over the text
+    const el = h("span", { class: "rx-paid", title }, robux(price));
     box.setAttribute("data-rx-paid", ""); box.append(el);
     void enter(el, { from: "fade" });
   };

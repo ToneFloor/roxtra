@@ -352,7 +352,7 @@ All motion comes from the kit. All colours are kit tokens.
 - Notification text is plain text. Click targets are built from checked numbers.
 - `rx-devforum-search` accepts this extension only, one host, checked query. New: a rate limit.
 - Every write ends as done, refused or unknown (decision 24).
-- Source lines for logic from RoGold and others stay in the new files and in CREDITS.md (decision 23).
+- Nothing in this area comes from another extension's code (decision 23).
 - No new manifest permission.
 
 ### Where every old file goes

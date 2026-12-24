@@ -1,180 +1,238 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:186123-186240
-// (visual editor: point at a part to see its name, click to edit it, "Properties" beside it, a classic list, unsaved-changes guard), 186090-186110.
-// The theme creator. Visual: click a part of the preview, change its colours. Classic: every colour in one list. Roblox changes only on Apply.
+// The theme creator: a small drawn Roblox page and the colors and sizes beside it. Roblox itself changes only on Apply.
+// Only panel.ts opens it, by a dynamic import on the press.
 import { h } from "../../../core";
-import { button, enter, exit, glide, use } from "../../../ui";
-import { segments, swap } from "../../../ui/flow.shared";
+import { button, enter, glide, real, use } from "../../../ui";
 import { select } from "../../../ui/float.shared";
+import { segments, swap } from "../../../ui/flow.shared";
 import { colorField, slider, textField } from "../../../ui/forms.shared";
-import { alphaOf, blankPack, changes, clonePack, colorOf, isSet, newHistory, PARTS, partOf, previewModeFor, record, setColor, setMode, setSize, stepLabel, TEXT_ON, toHex, undo, withAlpha, withAlphaOf, words, type Shade } from "./model";
-import { COLOR_TOKENS, contrast, isLow, packFile, SIZE_TOKENS, validatePack, wornPalette, type ThemePack } from "./pack.shared";
+import { blankPack, changes, clonePack, colorOf, fieldName, groupOf, isSet, newHistory, opacityOf, PARTS, partOf, previewModeFor, record, setColor, setMode, setSize, solid, stepLabel, TEXT_ON, undo, unseen, withAlphaOf, withOpacity, type Shade } from "./model";
+import { COLOR_TOKENS, contrastOn, isLow, LIMITS, packFile, SIZE_TOKENS, validatePack, wornPalette, type ThemePack } from "./pack.shared";
 import { partName, picture } from "./picture";
 
 export interface CreatorOptions {
-  start: ThemePack | null; mode: "visual" | "classic";
-  /** false: not saved, and the user was told why. */
-  apply(pack: ThemePack): Promise<boolean>;
-  save(file: Record<string, unknown>): void;
-  close(): void;
+  /** null: a blank pack. */ start: ThemePack | null; mode: "visual" | "classic";
+  /** false: not saved, and the user knows why. */ apply(pack: ThemePack): Promise<boolean>;
+  save(file: Record<string, unknown>): void; close(): void;
 }
 
+const GREY = "#969696"; // the well of a color only the browser knows
+// Side by side only when the creator itself has room: it also stands in Roblox's narrower settings
 const CSS = `
-.pc{display:grid;gap:16px;container-type:inline-size}
-.pc-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.pc-bar>:first-child{flex:1 1 200px;max-width:320px}
-.pc-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,320px);gap:24px;align-items:start}
-@container (max-width:740px){.pc-work{grid-template-columns:minmax(0,1fr)}}
-.pc-view{position:relative;container-type:inline-size}
-.pc-view[data-visual] [data-part]{cursor:pointer}
-.pc-mark{position:absolute;pointer-events:none;border-radius:6px;box-shadow:0 0 0 2px var(--rx-surface-0),0 0 0 4px var(--rx-text-strong)}
-.pc-hot{position:absolute;pointer-events:none;border-radius:6px;outline:2px dashed var(--rx-text-strong);outline-offset:1px}
-.pc-tag{position:absolute;top:-22px;left:0;padding:0 8px;border-radius:var(--rx-r1);background:var(--rx-text-strong);color:var(--rx-surface-0);font-size:12px;font-weight:600;line-height:20px;white-space:nowrap}
-.pc-side{display:grid;gap:20px;align-content:start}.pc-side.pc-long{max-height:560px;overflow:auto;padding:4px;margin:-4px;scrollbar-width:thin}
-.pc-side .k-pane{display:grid;gap:20px}
-.pc-f{display:grid;gap:6px}.pc-f>header{display:flex;align-items:center;gap:8px;min-height:32px}.pc-f>header>b{flex:1}
-.pc-end{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pc-end>p{flex:1;min-width:120px}
-.pc-warn{color:var(--rx-warn)}.pc ul{display:grid;gap:4px}`;
+.pc{display:grid;gap:12px;container-type:inline-size}
+.pc-bar,.pc-do{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.pc-bar>.k-fd{flex:1;min-width:160px;max-width:320px}
+.pc-say{min-height:20px}.pc-say>ul{display:grid;gap:4px;max-height:160px;margin-top:4px;overflow-y:auto}.pc-warn{color:var(--rx-warn)}
+.pc-work{display:grid;gap:20px;align-items:start}
+.pc-view{position:relative;min-width:0;container-type:inline-size}.pc-view[data-visual]>.pk-pic{cursor:pointer}
+.pc-mark,.pc-hot,.pc-tag{position:absolute;pointer-events:none}
+.pc-mark,.pc-hot{border-radius:6px;outline:3px solid var(--rx-text);outline-offset:-1px;box-shadow:0 0 0 4px var(--rx-surface-0),inset 0 0 0 2px var(--rx-surface-0)}.pc-hot{outline-style:dashed}
+.pc-tag{max-width:100%;padding:2px 8px;border-radius:var(--rx-r1);background:var(--rx-text-strong);color:var(--rx-surface-0);font-size:12px;line-height:16px;font-weight:600;white-space:nowrap}
+.pc-side{display:grid;gap:16px;min-width:0}.pc-side>.k-se{justify-self:start}
+.pc-list,.pc-list>.k-pane{display:grid;gap:20px}
+.pc-long{position:relative;max-height:min(60vh,560px);padding:2px 12px 2px 2px;overflow-y:auto}
+.pc-f{display:grid;gap:6px}.pc-f,.pc-bar>*{scroll-margin:calc(var(--rx-top,0px) + 8px) 0 8px}
+.pc-f>header{display:flex;flex-wrap:wrap;gap:0 8px;align-items:center;min-height:32px}.pc-f>header>span{flex:1}
+@media (min-width:761px){@container (min-width:700px){.pc-work{grid-template-columns:minmax(0,1fr) 300px}.pc-view{position:sticky;top:calc(var(--rx-top,0px) + 8px)}}}`;
 
-interface Field { readonly el: HTMLElement; show(): void }
-const START_SIZE: Readonly<Record<string, number>> = { radius: 8, radiusSmall: 4, pageWidth: 1040 };
+type Row = { key: string; el: HTMLElement; draw(): void };
+const choices = <V extends string>(words: Readonly<Record<V, string>>): { value: V; label: string }[] => (Object.keys(words) as V[]).map((value) => ({ value, label: words[value] }));
+/** A slider and its input, which is called `name`: the visible label is the same in every field. */
+function dial(name: string, o: Parameters<typeof slider>[0]) {
+  const bar = slider(o), input = bar.el.querySelector("input")!;
+  input.setAttribute("aria-label", name);
+  return { bar, input };
+}
 
 export function openCreator(o: CreatorOptions): HTMLElement {
   use(CSS);
   const visual = o.mode === "visual";
-  let first = o.start ? clonePack(o.start) : blankPack(), pack = clonePack(first), shade: Shade = first.mode === "dark" ? "dark" : "light", part: string | null = "page", steps = newHistory(), sure = false;
-  const now = () => previewModeFor(pack, shade), pic = picture(pack, now());
+  let saved = clonePack(o.start ?? blankPack()), draft = saved, past = newHistory(); // a change makes a new pack, so both can start as one
+  let shade: Shade = previewModeFor(draft, "light"), part = "page", rows: Row[] = [], asked = false;
+  let run = 0; // part of every step's name: a new number starts a new step, also for the same field
+  const dirty = () => changes(saved, draft).length > 0;
 
-  // ── one colour or size ──
-  const head = (key: string, back: () => void) => {
-    const reset = button({ label: "Reset", kind: "quiet", size: "s", onPress: back }), from = h("span", { class: "small muted" }, "Roblox's own");
-    return { el: h("header", null, h("b", null, words(key)), from, reset.el), show: (set: boolean) => { reset.el.hidden = !set; from.hidden = set; } };
-  };
-  function colourField(key: string, owner: string | null): Field {
-    const tok = COLOR_TOKENS[key]!, cur = () => colorOf(pack, now(), key), top = head(key, () => edit((p) => setColor(p, now(), key, null), key, owner));
-    let using: unknown = null; // the control in use keeps what the user does in it
-    const put = (from: string, v: string) => { using = from; edit((p) => setColor(p, now(), key, v), key, owner); using = null; };
-    const pick = colorField({ label: words(key), value: toHex(cur()) || "#808080", onChange: (hex) => put("pick", withAlphaOf(hex, cur())) });
-    const see = slider({ label: "Opacity", min: 0, max: 100, step: 1, value: 100, format: (v) => `${v}%`, onInput: (v) => put("see", withAlpha(cur(), v / 100)) });
-    const note = h("p", { class: "small" });
-    const show = () => {
-      const v = cur(), on = TEXT_ON[key];
-      top.show(isSet(pack, now(), key));
-      if (using !== "pick") pick.set({ value: toHex(v) || "#808080" });
-      if (using !== "see") see.set({ value: Math.round(alphaOf(v) * 100) });
-      see.el.hidden = !v || (using !== "see" && !!on && alphaOf(v) === 1); // see-through text only when the pack has it already
-      const r = on ? contrast(v, colorOf(pack, now(), on), colorOf(pack, now(), "background")) : null, low = r !== null && r < 4.5, fixed = low && key === "accentText" ? wornPalette(pack.mode === "both" && now() === "dark" ? pack.darkColors ?? {} : pack.colors, now()).accentText : null;
-      note.hidden = r === null;
-      note.className = `small ${low ? "pc-warn" : "muted"}`;
-      note.textContent = r === null ? "" : `Contrast ${r.toFixed(1)}:1 on ${words(on!).toLowerCase()}.${low ? fixed ? ` Too low to read, so ${fixed === "#ffffff" ? "white" : "black"} is used.` : " Hard to read: 4.5 or more is better." : ""}`;
+  // ── one change, one step ──
+  function change(next: ThemePack | null, field: string): void {
+    if (!next || unseen(draft, next, shade, field)) return;
+    past = record(past, draft, `${stepLabel(field, partOf(field), shade)}/${run}`);
+    draft = next;
+    const back = undo(past); // dragged back to where it began: no step, or Undo would seem to do nothing
+    if (back && unseen(back.pack, draft, shade, field)) { past = back.history; draft = back.pack; }
+    say(""); draw();
+  }
+  /** A step of its own, whatever stands before and after it. */
+  const alone = (next: ThemePack | null, field: string) => { run++; change(next, field); run++; };
+
+  // ── the fields ──
+  function row(key: string, reset: () => void, desc: string, ...body: HTMLElement[]) {
+    const label = fieldName(key), state = h("span", { class: "small muted" });
+    // the button goes with the press: the focus stays in this field
+    const back = button({ label: "Reset", size: "s", kind: "quiet", onPress: () => { reset(); el.focus({ preventScroll: true }); } });
+    back.el.setAttribute("aria-label", `Reset ${label}`);
+    const el = h("div", { class: "pc-f", "data-field": key, role: "group", "aria-label": label, tabindex: -1 }, h("header", null, h("b", null, label), state, back.el), ...body, h("p", { class: "small muted" }, desc));
+    return { el, own: (mine: boolean) => { state.textContent = mine ? "This theme's" : "Roblox's own"; back.el.hidden = !mine; } };
+  }
+  function colorRow(key: string): Row {
+    const label = fieldName(key), ground = TEXT_ON[key], color = () => colorOf(draft, shade, key);
+    const put = (to: string) => change(setColor(draft, shade, key, to), key);
+    const well = colorField({ label, value: solid(color()) || GREY, onChange: (hex) => put(withAlphaOf(hex, color())) });
+    const { bar: sheer, input: percent } = dial(`${label}, opacity`, { label: "Opacity", value: opacityOf(color()) ?? 100, min: 0, max: 100, onInput: (to) => put(withOpacity(color(), to)), format: (n) => n + "%" });
+    const read = h("p", { class: "small", hidden: true });
+    const r = row(key, () => alone(setColor(draft, shade, key, null), key), COLOR_TOKENS[key]!.desc, well.el, sheer.el, read);
+    const showSheer = (inUse: boolean) => { const a = opacityOf(color()); sheer.el.hidden = a === null || (!!ground && !inUse && !(isSet(draft, shade, key) && a < 100)); };
+    sheer.el.addEventListener("focusout", () => showSheer(false));
+    const drawRead = () => {
+      const pal = draft[groupOf(draft, shade)] ?? {}, n = ground ? contrastOn(pal, shade, key, ground) : null;
+      read.hidden = n === null;
+      if (n === null) return;
+      const used = key === "accentText" ? wornPalette(pal, shade).accentText : undefined, swapped = !!used && used !== color();
+      read.classList.toggle("pc-warn", n < 4.5);
+      // cut, not rounded: 4.46 must not read as a good 4.5
+      read.textContent = `${(Math.floor(n * 10) / 10).toFixed(1)}:1 on ${fieldName(ground!).toLowerCase()}${n >= 4.5 ? "" : swapped ? `. Hard to read, so Roblox gets ${solid(used) === "#000000" ? "black" : "white"} text here` : ". Hard to read"}`;
     };
-    const el = h("section", { class: "pc-f", "data-field": key }, top.el, pick.el, see.el, h("p", { class: "small muted" }, tok.desc), note);
-    show();
-    return { el, show };
+    const draw = () => {
+      const c = color(), a = opacityOf(c);
+      r.own(isSet(draft, shade, key));
+      well.set({ value: solid(c) || GREY });
+      if (a !== null && Number(percent.value) !== a) sheer.set({ value: a });
+      showSheer(!sheer.el.hidden && sheer.el.matches(":focus-within")); // also at 100, while it is in use
+      drawRead();
+    };
+    draw();
+    return { key, el: r.el, draw };
   }
-  function sizeField(key: string, owner: string | null): Field {
-    const t = SIZE_TOKENS[key]!, top = head(key, () => edit((p) => setSize(p, key, null), key, owner)), value = () => pack.sizes[key] ?? START_SIZE[key] ?? t.min;
-    const bar = slider({ label: words(key), hideLabel: true, min: t.min, max: t.max, step: key === "pageWidth" ? 10 : 1, value: value(), format: (v) => `${v} px`, onInput: (v) => edit((p) => setSize(p, key, v), key, owner) });
-    const out = h("span", { class: "small num" }), show = () => { top.show(key in pack.sizes); bar.set({ value: value() }); out.textContent = `${value()} px`; };
-    show();
-    return { el: h("section", { class: "pc-f", "data-field": key }, top.el, bar.el, out, h("p", { class: "small muted" }, t.desc)), show };
-  }
-
-  // ── the properties beside the preview ──
-  let fields: Field[] = [];
-  const side = h("div", { class: `pc-side${visual ? "" : " pc-long"}`, role: "group", "aria-label": "Properties" });
-  const drawSide = (from: "right" | "fade" = "fade") => {
-    const p = visual ? PARTS[part ?? "page"]! : { colors: Object.keys(COLOR_TOKENS), sizes: Object.keys(SIZE_TOKENS) }, who = (k: string) => visual ? part : partOf(k);
-    fields = [...p.colors.map((k) => colourField(k, who(k))), ...(p.sizes ?? []).map((k) => sizeField(k, who(k)))];
-    void swap(side, fields.map((f) => f.el), { from });
-  };
-
-  // ── picking a part ──
-  const mark = h("div", { class: "pc-mark" }), tag = h("span", { class: "pc-tag" }), hot = h("div", { class: "pc-hot", hidden: true }, tag), view = h("div", { class: "pc-view", "data-visual": visual || null }, pic.el);
-  const partAt = (e: Event) => (e.target as Element | null)?.closest<HTMLElement>("[data-part]") ?? null;
-  const choose = (id: string, el = pic.el.dataset.part === id ? pic.el : pic.el.querySelector<HTMLElement>(`[data-part="${id}"]`)) => {
-    if (el) glide(mark, el);
-    if (id === part) return;
-    part = id; which.set({ value: id }); drawSide("right");
-  };
-  const which = select({ label: "Part", value: part, choices: Object.entries(PARTS).map(([value, p]) => ({ value, label: p.label })), onChange: (v) => choose(v) });
-  if (visual) {
-    let over: HTMLElement | null = null;
-    view.append(hot, mark);
-    view.addEventListener("pointermove", (e) => {
-      const el = partAt(e);
-      if (el === over) return;
-      over = el;
-      if (!el) { void exit(hot, { to: "fade", remove: false }); return; }
-      tag.textContent = partName(el.dataset.part);
-      tag.style.top = el.offsetTop < 24 ? "4px" : ""; tag.style.left = el.offsetTop < 24 ? "4px" : "";
-      hot.style.width = ""; // it appears on the next part: a sliding box would stretch the name in it
-      if (hot.hidden) { hot.hidden = false; void enter(hot, { from: "fade" }); }
-      glide(hot, el);
+  function sizeRow(key: string): Row {
+    const t = SIZE_TOKENS[key]!, value = () => draft.sizes[key] ?? parseInt(t.def); // "8 to 12" starts at 8, as the drawing does
+    // the words come from the pack: a slider in steps can't stand on every width a file may hold
+    const { bar, input } = dial(fieldName(key), {
+      label: "Size", value: value(), format: () => `${value()} px`, onInput: (px) => change(setSize(draft, key, px), key),
+      min: t.min, max: t.max, step: t.max > 1000 ? 20 : 1, // a page is too wide to go by single pixels
     });
-    view.addEventListener("pointerleave", () => { over = null; if (!hot.hidden) void exit(hot, { to: "fade", remove: false }); });
-    view.addEventListener("click", (e) => { const el = partAt(e); if (el && e.isTrusted) choose(el.dataset.part!, el); });
-    new ResizeObserver(() => { const el = pic.el.dataset.part === part ? pic.el : pic.el.querySelector<HTMLElement>(`[data-part="${part}"]`); if (el) { mark.style.width = ""; glide(mark, el); } }).observe(view); // both go away together
+    const r = row(key, () => alone(setSize(draft, key, null), key), t.desc, bar.el);
+    const draw = () => { r.own(key in draft.sizes); bar.set(Number(input.value) === draft.sizes[key] ? {} : { value: value() }); };
+    draw();
+    return { key, el: r.el, draw };
   }
+  const build = (colors: readonly string[], sizes: readonly string[] = []) => (rows = [...colors.map(colorRow), ...sizes.map(sizeRow)]).map((r) => r.el);
 
-  // ── edits ──
-  const said = h("p", { class: "small muted", role: "status" }), notes = h("ul", { class: "small pc-warn", hidden: true });
-  const back = button({ label: "Undo", disabled: true, onPress: () => {
-    const u = undo(steps), was = pack;
-    if (!u) return;
-    pack = u.pack; steps = u.history;
-    if (pack.mode !== "both") shade = pack.mode;
-    const key = changes(was, pack)[0]?.split(".").at(-1), owner = key ? partOf(key) : null;
-    if (visual && owner && !(PARTS[part ?? ""]?.colors.includes(key!) || PARTS[part ?? ""]?.sizes?.includes(key!))) choose(owner);
-    name.set({ value: pack.name });
-    bars(); show(key ? `${words(key)} is as it was.` : "");
-    const el = key ? side.querySelector<HTMLElement>(`[data-field="${key}"]`) : null;
-    if (el) void enter(el, { from: "fade" });
-  } });
-  const leave = button({ label: "Close", kind: "quiet", onPress: () => {
-    if (!changes(first, pack).length || sure) { o.close(); return; }
-    sure = true; leave.set({ label: "Discard changes" }); said.textContent = "Your changes are not applied. Press again to discard them.";
-  } });
-  const show = (what = "") => {
-    pic.set(pack, now());
-    for (const f of fields) f.show();
-    back.set({ disabled: !steps.past.length });
-    sure = false; leave.set({ label: "Close" });
-    said.textContent = what;
-  };
-  function edit(change: (p: ThemePack) => ThemePack | null, key: string, owner: string | null): void {
-    const next = change(pack);
-    if (!next) return;
-    steps = record(steps, pack, stepLabel(key, owner, pack.mode === "both" && COLOR_TOKENS[key] ? now() : undefined));
-    pack = next;
-    show();
+  // ── the preview ──
+  const over = (cls: string) => h("div", { class: cls, hidden: true });
+  const pic = picture(draft, shade), mark = over("pc-mark"), hot = over("pc-hot"), tag = over("pc-tag");
+  const view = h("div", { class: "pc-view", "data-visual": visual ? "" : null, "aria-hidden": "true" }, pic.el, visual ? [mark, hot, tag] : null); // the drop-down is the way without a mouse
+  let spot: HTMLElement | null = null, aimed: HTMLElement | null = null;
+  const under = (e: Event) => (e.target as Element).closest<HTMLElement>("[data-part]");
+  /** Some parts are drawn more than once, and a narrow preview leaves some out. */
+  const find = (id: string) => [pic.el, ...pic.el.querySelectorAll<HTMLElement>("[data-part]")].find((x) => x.dataset.part === id && x.offsetWidth) ?? null;
+  const outline = (line: HTMLElement, on: HTMLElement | null) => { line.hidden = !on?.offsetWidth; if (on && !line.hidden) glide(line, on); else line.style.width = ""; };
+  function point(to: HTMLElement | null): void {
+    aimed = to;
+    outline(hot, to);
+    tag.hidden = hot.hidden;
+    if (!to || tag.hidden) return;
+    tag.textContent = partName(to.dataset.part);
+    const { offsetLeft: x, offsetTop: y, offsetHeight: tall } = to, high = tag.offsetHeight, below = y + tall + 6;
+    // above the part, else under it, else in its upper corner
+    const top = y >= high + 6 ? y - high - 6 : below + high <= view.offsetHeight ? below : y + 6;
+    Object.assign(tag.style, { left: `${Math.max(0, Math.min(x, view.offsetWidth - tag.offsetWidth))}px`, top: `${top}px` });
   }
+  const list = h("div", { class: visual ? "pc-list" : "pc-list pc-long" });
+  function choose(id: string, at: HTMLElement | null = find(id)): void {
+    spot = at;
+    outline(mark, spot);
+    if (id === part) return;
+    part = id;
+    picker.set({ value: id });
+    void swap(list, build(PARTS[id]!.colors, PARTS[id]!.sizes));
+  }
+  const names = Object.fromEntries(Object.keys(PARTS).map((id) => [id, partName(id)]));
+  const picker = select({ label: "Part of the page", hideLabel: true, size: "s", choices: choices(names), value: part, onChange: (id) => choose(id) });
+  if (visual) {
+    pic.el.addEventListener("pointerover", (e) => { if (e.isTrusted) point(under(e)); });
+    pic.el.addEventListener("pointerleave", () => point(null));
+    pic.el.addEventListener("click", (e) => { const at = under(e); if (at && real(e)) choose(at.dataset.part!, at); });
+    // the first size, another width, put back into the page: the outlines jump, they don't glide
+    new ResizeObserver(() => {
+      mark.style.width = hot.style.width = "";
+      if (!spot?.offsetWidth) spot = find(part);
+      outline(mark, spot); point(aimed);
+    }).observe(pic.el);
+  }
+  list.append(...(visual ? build(PARTS[part]!.colors, PARTS[part]!.sizes) : build(Object.keys(COLOR_TOKENS), Object.keys(SIZE_TOKENS))));
 
-  const name = textField({ label: "Name", value: pack.name, maxLength: 60, onInput: (v) => { steps = record(steps, pack, "Changed name"); pack = { ...pack, name: v }; show(); } });
-  const modes = segments({ label: "Made for", value: pack.mode, choices: [{ value: "both", label: "Light and dark" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }], onChange: (m) => {
-    steps = record(steps, pack, "Changed mode"); pack = setMode(pack, m); if (m !== "both") shade = m; bars(); show();
+  // ── name and modes ──
+  const name = textField({ label: "Name", hideLabel: true, size: "s", placeholder: "Name of the theme", maxLength: LIMITS.name, value: draft.name, onInput: (v) => change({ ...draft, name: v }, "name") });
+  const modes = segments({ label: "Roblox modes", size: "s", choices: choices<ThemePack["mode"]>({ light: "Light only", dark: "Dark only", both: "Both modes" }), value: draft.mode, onChange: (to) => alone(setMode(draft, to), "mode") });
+  const shades = segments({ label: "Colors to edit", size: "s", choices: choices<Shade>({ light: "Edit light", dark: "Edit dark" }), value: shade, onChange: (to) => { shade = to; draw(); } });
+
+  // ── messages and buttons ──
+  const status = h("div", { class: "pc-say small", role: "status" });
+  /** The question of Close stands here too: another line takes it away, so the button is an ordinary Close again. */
+  function say(text: string, notes: string[] = []): void {
+    asked = false;
+    closer.set({ label: "Close" });
+    status.replaceChildren(...(text ? [h("p", null, text)] : []), ...(notes.length ? [h("ul", null, ...notes.map((n) => h("li", { class: "pc-warn" }, n)))] : []));
+  }
+  const letters = (text: string) => text.split(/\s/).join(""); // spaces are only tidied, that is no loss
+  /** The draft through the same check as a stranger's file. Everything that would be lost or is hard to read is in `notes`. */
+  function checked(): { pack: ThemePack; notes: string[] } | null {
+    if (!draft.name.trim()) change({ ...draft, name: blankPack().name }, "name");
+    const { pack, errors, warnings } = validatePack(draft);
+    if (!pack) { say("This theme can't be used yet:", errors); return null; }
+    const notes = [...warnings.filter((w) => !isLow(w)), ...warnings.filter(isLow)];
+    if (letters(pack.name) !== letters(draft.name)) notes.unshift(`The name is saved as "${pack.name}": some characters can't be used in it.`);
+    return { pack, notes };
+  }
+  const undoer = button({ label: "Undo", size: "s", kind: "quiet", disabled: true, onPress: () => {
+    const back = undo(past);
+    if (!back) return;
+    const all = changes(draft, back.pack), what = all.includes("mode") ? "mode" : all[0] ?? "", [set, key] = what.split(".");
+    past = back.history; draft = back.pack; run++;
+    if (key && set !== "sizes" && draft.mode === "both") shade = set === "darkColors" ? "dark" : "light"; // never undo out of sight
+    const shown = PARTS[part]!;
+    if (visual && key && !shown.colors.includes(key) && !shown.sizes?.includes(key)) choose(partOf(key) ?? part);
+    draw();
+    const el = key ? rows.find((r) => r.key === key)?.el : what === "name" ? name.el : modes.el;
+    if (el) { el.scrollIntoView({ block: "nearest" }); void enter(el, { from: "fade" }); }
+    say(key ? `${fieldName(key)}${set !== "sizes" && draft.mode === "both" ? ` (${shade})` : ""} is back to what it was.` : what === "name" ? "The name is back to what it was." : "The modes are back to what they were.");
   } });
-  const shades = segments({ label: "Preview", value: shade, choices: [{ value: "light", label: "Edit light" }, { value: "dark", label: "Edit dark" }], onChange: (s) => { shade = s; show(); } });
-  const bars = () => { modes.set({ value: pack.mode }); shades.el.hidden = pack.mode !== "both"; shades.set({ value: now() }); };
-
-  /** Through the same check as a file from a stranger. */
-  const checked = (): ThemePack | null => {
-    const r = validatePack({ ...packFile(pack), name: pack.name.trim() || "My theme" }), low = r.pack ? r.warnings.filter(isLow) : r.errors;
-    notes.hidden = !low.length; notes.replaceChildren(...low.map((w) => h("li", null, w)));
-    return r.pack;
-  };
-  const go = button({ label: "Apply to Roblox", kind: "primary", onPress: () => {
-    const p = checked(), sent = pack;
-    if (!p) return;
-    go.set({ busy: true });
-    void o.apply(p).then((ok) => { if (ok) { first = clonePack(sent); if (pack === sent) show("Applied to Roblox."); } }).finally(() => go.set({ busy: false }));
+  const apply = button({ label: "Apply to Roblox", size: "s", kind: "primary", onPress: async () => {
+    const good = checked(), sent = draft; // no change ever writes into a pack, so this one stays as it was sent
+    if (!good) return;
+    run++; // what comes now is a step of its own
+    say("");
+    apply.set({ busy: true });
+    let ok = false;
+    try { ok = await o.apply(good.pack); } catch { say("Couldn't apply the theme. Try again."); } finally { apply.set({ busy: false }); }
+    if (!ok) return;
+    saved = sent;
+    draw();
+    say(dirty() ? "The theme is on as it was when you pressed Apply. What you changed since then is not on yet." : `${good.pack.name} is on.`, good.notes);
   } });
-  const file = button({ label: "Export file", kind: "quiet", onPress: () => { const p = checked(); if (p) o.save(packFile(p)); } });
+  const saver = button({ label: "Save as a file", size: "s", onPress: () => { const good = checked(); if (good) { say(good.notes.length ? "Saved, with notes:" : "", good.notes); o.save(packFile(good.pack)); } } });
+  const closer = button({ label: "Close", size: "s", onPress: (e) => {
+    if (dirty() && !asked) { say("Your changes are not on Roblox yet. Press again to throw them away."); asked = true; closer.set({ label: "Discard changes" }); return; }
+    if (asked && e.detail > 1) return; // the second half of a double click has read nothing
+    removeEventListener("beforeunload", leaving);
+    o.close();
+  } });
+  // Roblox may take the element out and put it back, so the listener stays; out of the page for good it asks nothing
+  const leaving = (e: BeforeUnloadEvent) => { if (dirty() && el.isConnected) e.returnValue = "unsaved"; /* any text makes the browser ask, old ones too */ };
 
-  bars(); drawSide(); show();
-  const all = h("section", { class: "pc", id: "rx-theme-creator", "aria-label": "Theme creator" },
+  /** Everything follows the draft. The kit leaves a control alone that says it already. */
+  function draw(): void {
+    shade = previewModeFor(draft, shade);
+    pic.set(draft, shade);
+    for (const r of rows) r.draw();
+    name.set({ value: draft.name });
+    modes.set({ value: draft.mode });
+    shades.set({ value: shade });
+    shades.el.hidden = draft.mode !== "both";
+    undoer.set({ disabled: !past.past.length });
+    if (dirty()) addEventListener("beforeunload", leaving); else removeEventListener("beforeunload", leaving);
+  }
+  const el = h("section", { class: "pc", id: "rx-theme-creator", "aria-label": "Theme creator" },
+    h("div", { class: "pc-do" }, undoer.el, saver.el, closer.el, apply.el), status,
     h("div", { class: "pc-bar" }, name.el, modes.el, shades.el),
-    h("div", { class: "pc-work" }, view, h("div", { class: "pc-side" }, visual ? which.el : null, side)),
-    notes, h("div", { class: "pc-end" }, said, leave.el, file.el, back.el, go.el));
-  const stay = (e: Event) => { if (!all.isConnected) removeEventListener("beforeunload", stay); else if (changes(first, pack).length) e.preventDefault(); }; // the browser asks before a theme is lost
-  addEventListener("beforeunload", stay);
-  return all;
+    h("div", { class: "pc-work" }, view, h("div", { class: "pc-side" }, visual ? picker.el : null, list)));
+  draw();
+  return el;
 }

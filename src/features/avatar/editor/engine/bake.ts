@@ -6,8 +6,8 @@ import type { CF } from "./rbxm";
 
 /** `bone`: what holds the points the mesh itself ties to nothing. `uv`: left, top, width, height in the shared picture. */
 export type Baked = { mesh: Mesh; to: CF; bone: number; uv: [number, number, number, number]; area: number };
-/** A short name for a long key: two different ones meet once in thousands of millions. cyrb53 by bryc, public domain. */
-export const brief = (s: string): string => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return `${(a ^ a >>> 16) >>> 0}-${(b ^ b >>> 13) >>> 0}`; };
+/** A short name for a long key. The text is read as one long number in two bases, each time only the last 32 bits are kept: two texts would have to agree in both. */
+export const brief = (s: string): string => { let a = 1, b = 1; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a, 1540483) + c | 0; b = Math.imul(b, 92821) + c | 0; } return `${a >>> 0}-${b >>> 0}`; };
 export const NOBOX: Box = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
 export function box(pos: Float32Array, to?: CF): Box {
   const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];

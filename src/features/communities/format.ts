@@ -1,5 +1,5 @@
 // Numbers, dates and files, the same everywhere in this area.
-import { date, short } from "../../core/format";
+import { csvCell, date, short } from "../../core/format";
 
 /** "1 visit", "1.2K visits", "? visits" where Roblox did not say: the core's many(), but short. */
 export const counted = (n: number | null | undefined, one: string, format: (n: number | null | undefined) => string = short): string => `${format(n)} ${n === 1 ? one : `${one}s`}`;
@@ -14,13 +14,7 @@ export function utcDate(iso: string | null | undefined): string {
 }
 
 export type Cell = string | number | boolean | null | undefined;
-/** One CSV cell. Text a spreadsheet would run as a formula gets a quote in front. */
-export function csvCell(v: Cell): string {
-  if (v == null || (typeof v === "number" && !Number.isFinite(v))) return "";
-  if (typeof v !== "string") return String(v);
-  const s = /^[=+\-@\t\r]/.test(v) ? "'" + v : v;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+export { csvCell };
 export const csv = (head: readonly string[], rows: readonly (readonly Cell[])[]): string => [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 
 /** Save a file. The mark in front of a CSV makes Excel read it as UTF-8. */

@@ -67,7 +67,7 @@ test("examples: an off setting is drawn as if it were on, and says what streamer
   assert.equal(X.exampleValues("streamer.preset", { ...DEFAULTS, "streamer.preset": "off", "streamer.last": "recording" }, map).values["streamer.preset"], "recording");
   assert.equal(X.maskText("home.status", "friends", []), null);
   assert.match(X.maskText("home.status", "friends", ["friends"]), /this on Roblox/);
-  assert.match(X.maskText("playtime.chip", "roxtra", ["roxtra"]), /playtime on game pages/);
+  assert.match(X.maskText("playtime.chip", "roxtra", ["roxtra"]), /playtime beside a game's title/);
   assert.match(X.maskText("trades.insights", "trades", ["roxtra"]), /Trade insights panel/);
 });
 test("examples: Roblox's answers are read strictly; unknown is not zero", async () => {

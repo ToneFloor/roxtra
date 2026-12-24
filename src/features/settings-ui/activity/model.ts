@@ -1,9 +1,7 @@
-// The lists on the Activity page: what a stored entry may look like, and the limits. Pure. discover-chat's worker writes the log and the
-// alerts and keeps the same rules; when its public.ts offers them, these copies go (docs/rewrite/areas/settings-ui.md, "Needs").
+// The lists on the Activity page: what a stored entry may look like, and the limits. Pure.
 export const K = { log: "rx.nt.log", alerts: "rx.nt.alerts", friends: "rx.nt.friends", items: "rx.nt.items", creators: "rx.nt.creators", pins: "roxtra.friends.pins" } as const;
 export const NAMES = "rx.nt.names";
 export const MAX_FRIENDS = 50, MAX_CREATORS = 10, MAX_ITEMS = 20, MAX_NAMES = 300;
-const DAY = 86_400_000;
 
 export type Row = { t: number; id: number; n: string; u: string; k: "online" | "game"; g: string; rp: number };
 export type ItemType = "Asset" | "Bundle";
@@ -15,52 +13,75 @@ export type Name = { n: string; u: string };
 /** The reason is for the user. Nothing was changed. */
 export class Refused extends Error {}
 
-const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v : []).filter((r) => !!r && typeof r === "object" && !Array.isArray(r));
-const id = (v: unknown): number => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0;
-const plain = (v: unknown, max: number): string => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "";
-const time = (v: unknown): number => typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 export const keyOf = (x: { id: number; type: string }): string => `${x.type}:${x.id}`;
-/** Good entries, each once, at most `max`. */
-function clean<T extends { id: number }>(v: unknown, max: number, make: (r: Record<string, unknown>, id: number) => T | null, key: (x: T) => string): T[] {
-  const out = new Map<string, T>();
-  for (const r of rows(v)) { const n = id(r["id"]), x = n ? make(r, n) : null; if (x && out.size < max && !out.has(key(x))) out.set(key(x), x); }
-  return [...out.values()];
+// ── reading what is stored: broken entries are skipped, nothing throws ──
+const DAY = 86_400_000, ALERT_DAYS = 30, MAX_ALERTS = 100, AHEAD = 2 * 60_000; // AHEAD: a clock that was set back a little
+const LAST_DATE = 8.64e15; // a later time makes `new Date(t).toISOString()` throw
+type Raw = Record<string, unknown>;
+const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
+const rows = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isObj) : []);
+const idOf = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) > 0 ? v as number : 0);
+const timeOf = (v: unknown): number => (typeof v === "number" && v > 0 && v <= LAST_DATE ? v : 0);
+const line = (v: unknown, max = 100): string => (typeof v === "string" ? v.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim().slice(0, max) : "");
+/** Each type and id once, the first counts. */
+function once<T extends { id: number; type: string }>(list: readonly T[], max: number): T[] {
+  const had = new Set<string>();
+  return list.filter((x) => x.id > 0 && !had.has(keyOf(x)) && had.add(keyOf(x))).slice(0, max);
 }
 
-/** Newest first. */
-export const logOf = (v: unknown): Row[] => rows(v).flatMap((r): Row[] => id(r["id"]) && time(r["t"]) ? [{ t: time(r["t"]), id: id(r["id"]), n: plain(r["n"], 80), u: plain(r["u"], 80), k: r["k"] === "game" ? "game" : "online", g: plain(r["g"], 120), rp: id(r["rp"]) }] : []).sort((a, b) => b.t - a.t);
+/** Newest first; stored is oldest first. */
+export const logOf = (v: unknown): Row[] => rows(v)
+  .map((r): Row => ({ t: timeOf(r["t"]), id: idOf(r["id"]), n: line(r["n"]), u: line(r["u"]), k: r["k"] === "game" ? "game" : "online", g: line(r["g"]), rp: idOf(r["rp"]) }))
+  .filter((r) => r.id && r.t).reverse().sort((a, b) => b.t - a.t);
+export const alertsOf = (v: unknown, now: number): Alert[] => rows(v).flatMap((r): Alert[] => {
+  const t = timeOf(r["t"]), id = idOf(r["id"]), { type, name, message } = r;
+  if (!id || (type !== "Asset" && type !== "Bundle") || typeof name !== "string" || typeof message !== "string" || !t || t < now - ALERT_DAYS * DAY || t > now + AHEAD) return [];
+  return [{ t, id, type, name: line(name), message: line(message, 300) }];
+}).slice(0, MAX_ALERTS);
+export const itemsOf = (v: unknown): Watch[] => once(rows(v).map((r): Watch => {
+  const id = idOf(r["id"]), target = r["target"];
+  return { id, type: r["type"] === "Bundle" ? "Bundle" : "Asset", name: line(r["name"]) || `Item ${id}`, target: typeof target === "number" && Number.isFinite(target) && target >= 0 ? target : null, added: timeOf(r["added"]) };
+}), MAX_ITEMS);
+export const creatorsOf = (v: unknown): Creator[] => once(rows(v).map((r): Creator => ({ id: idOf(r["id"]), type: r["type"] === "Group" ? "Group" : "User", name: line(r["name"]), added: timeOf(r["added"]) })), MAX_CREATORS);
+export const idsOf = (v: unknown): number[] => (Array.isArray(v) ? [...new Set(v.map(idOf).filter(Boolean))] : []);
+export const namesOf = (v: unknown): Record<string, Name> => Object.fromEntries(Object.entries(isObj(v) ? v : {})
+  .flatMap(([id, x]) => (String(idOf(Number(id))) === id && isObj(x) ? [[id, { n: line(x["n"]), u: line(x["u"]) }]] : [])));
+
+/** Nothing typed is in every text, so it gives the whole list. */
 export function searchLog(list: readonly Row[], query: string): readonly Row[] {
-  const q = query.trim().toLowerCase();
-  return q ? list.filter((r) => [r.n, r.u, r.g].some((s) => s.toLowerCase().includes(q))) : list;
+  const typed = query.trim().toLowerCase();
+  return list.filter(({ n, u, g }) => `${n}\n${u}\n${g}`.toLowerCase().includes(typed));
 }
-/** The last 100 of the last 30 days. */
-export const alertsOf = (v: unknown, now: number): Alert[] => rows(v).filter((r): r is Alert => time(r["t"]) >= now - 30 * DAY && time(r["t"]) <= now + 60_000 && !!id(r["id"]) && (r["type"] === "Asset" || r["type"] === "Bundle") && typeof r["name"] === "string" && typeof r["message"] === "string").slice(0, 100);
-export const itemsOf = (v: unknown): Watch[] => clean<Watch>(v, MAX_ITEMS, (r, n) => ({ id: n, type: r["type"] === "Bundle" ? "Bundle" : "Asset", name: plain(r["name"], 120) || `Item ${n}`, target: typeof r["target"] === "number" && r["target"] >= 0 && Number.isFinite(r["target"]) ? r["target"] : null, added: time(r["added"]) }), keyOf);
-export const creatorsOf = (v: unknown): Creator[] => clean<Creator>(v, MAX_CREATORS, (r, n) => ({ id: n, type: r["type"] === "Group" ? "Group" : "User", name: plain(r["name"], 80), added: time(r["added"]) }), keyOf);
-export const idsOf = (v: unknown): number[] => [...new Set((Array.isArray(v) ? v : []).map(id).filter(Boolean))];
-/** Who is watched: the chosen ones first, then the pinned ones when they count too. */
-export const watched = (chosen: readonly number[], pins: readonly number[], usePins: boolean): number[] => [...new Set([...chosen, ...(usePins ? pins : [])])].slice(0, MAX_FRIENDS);
+/** Chosen first, so pins never push one out. */
+export const watched = (chosen: readonly number[], pins: readonly number[], usePins: boolean): number[] => [...new Set(usePins ? [...chosen, ...pins] : chosen)].slice(0, MAX_FRIENDS);
 
-export const namesOf = (v: unknown): Record<string, Name> => v && typeof v === "object" ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => x && typeof x === "object" ? [[k, { n: plain((x as Name).n, 80), u: plain((x as Name).u, 80) }]] : [])) : {};
-/** Friends lists answer with empty names since 2026-12: an empty one never replaces a name we know. The oldest go first when there are too many. */
-export function addNames(have: Record<string, Name>, more: readonly { id: number; n: string; u: string }[]): Record<string, Name> {
-  const out = { ...have };
-  for (const { id: k, n, u } of more) if (n || u) out[k] = { n: n || u, u: u || out[k]?.u || "" };
-  return Object.fromEntries(Object.entries(out).slice(-MAX_NAMES));
+/** Without both names an entry changes nothing: Roblox's friends list answers with empty names since December 2026. */
+export function addNames(have: Readonly<Record<string, Name>>, more: readonly { id: number; n: string; u: string }[]): Record<string, Name> {
+  const all: Record<string, Name> = { ...have }, added = new Set<string>();
+  for (const { id, n, u } of more) if (n || u) { all[id] = { n: n || u, u: u || all[id]?.u || "" }; added.add(String(id)); }
+  // the added ones first: an object keeps ids sorted by number, so cutting it could drop one of them
+  return Object.fromEntries([...new Set([...added, ...Object.keys(all)])].slice(0, MAX_NAMES).map((id) => [id, all[id]!]));
 }
 
-/** What someone typed as a target price. "": any drop. A text that is no price is refused, never read as "any drop". */
+// ── what the user types ──
+/** null: any drop. Commas and spaces only between thousands: "12,5" is how many countries write 12.5, and "0,500" is a half. */
 export function targetOf(text: string): number | null {
-  const t = text.trim().replace(/[\s,]/g, "");
-  if (!t) return null;
-  if (!/^\d{1,12}$/.test(t)) throw new Refused("Type a whole number of Robux, or leave it empty for any drop");
-  return Number(t);
+  const s = text.trim();
+  if (!s) return null;
+  if (!/^(?:\d{1,12}|[1-9]\d{0,2}([,\s])\d{3}(?:\1\d{3}){0,2})$/.test(s)) throw new Refused("The price has to be a whole number of Robux. An empty field means any drop.");
+  return Number(s.replace(/[,\s]/g, ""));
 }
-/** A bare id counts as `type`; a roblox.com profile or community link says itself what it is. */
+const KINDS = new Map<string, CreatorType>([["users", "User"], ["communities", "Group"], ["groups", "Group"]]);
+/** A bare id is of the `type` given. A link says itself what it is. */
 export function parseCreator(text: string, type: CreatorType): { id: number; type: CreatorType } | null {
-  const t = text.trim(), m = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)?roblox\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(users|communities|groups)\/(\d{1,15})(?:[/?#]|$)/i.exec(t);
-  const n = Number(m ? m[2] : /^\d{1,15}$/.test(t) ? t : 0);
-  return n > 0 ? { id: n, type: m ? (m[1]!.toLowerCase() === "users" ? "User" : "Group") : type } : null;
+  const typed = text.trim().toLowerCase(), read = (id = ""): number => (/^\d{1,15}$/.test(id) ? Number(id) : 0);
+  if (read(typed)) return { id: read(typed), type };
+  // by hand: `URL` would also take "x@roblox.com" and "/a/../users/5"
+  const [host = "", ...path] = typed.replace(/^https?:\/\//, "").replace(/[?#].*$/s, "").split("/");
+  if (!/^[a-z\d.-]+$/.test(host) || !`.${host}`.endsWith(".roblox.com") || `.${host}`.includes("..")) return null;
+  if (/^[a-z]{2,3}(-[a-z\d]{2,4})?$/.test(path[0] ?? "")) path.shift(); // the language
+  const kind = KINDS.get(path[0] ?? ""), id = read(path[1]);
+  return kind && id ? { id, type: kind } : null;
 }
 
 // ── one change each, to the list that is stored at that moment ──
@@ -74,9 +95,11 @@ export function addCreator(list: readonly Creator[], c: Creator): Creator[] {
   if (list.length >= MAX_CREATORS) throw new Refused(`At most ${MAX_CREATORS} creators.`);
   return [...list, c];
 }
-/** Put a removed entry back where it was, unless it is there again or the list has filled up. */
-export function putBack<T>(list: readonly T[], x: T, at: number, max: number, same: (a: T) => boolean): T[] {
-  if (list.some(same)) return [...list];
-  if (list.length >= max) throw new Refused("There is no room for it any more");
-  return [...list.slice(0, at), x, ...list.slice(at)];
+/** Undo: `x` goes back to its old place `at`, or to the end of a list that got shorter. */
+export function putBack<T>(list: readonly T[], x: T, at: number, max: number, same: (x: T) => boolean): T[] {
+  const next = [...list];
+  if (next.some(same)) return next; // Undo pressed twice
+  if (next.length >= max) throw new Refused(`No room to put it back: the list holds at most ${max}. Remove one first.`);
+  next.splice(at, 0, x); // past the end: at the end
+  return next;
 }

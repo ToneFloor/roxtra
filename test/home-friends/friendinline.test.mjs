@@ -87,7 +87,7 @@ const T = await load("", { code: "export * from \"./features/home-friends/data/c
   assert.deepEqual(await run(st("NotFriends")), { r: "answered", sends: 0 });
   assert.deepEqual(await run(st("RequestReceived")), { r: "answered", sends: 0 });
   let sends = 0; await assert.rejects(A.cancelIfPending(7, async () => { throw new Error("500"); }, async () => { sends++; }), /500/, "no answer is not \"They already answered\""); assert.equal(sends, 0, "status check failed: nothing is sent");
-  assert.deepEqual(await run({}), { r: "answered", sends: 0 }, "odd answer: nothing is sent");
+  for (const odd of [{}, null, { data: [] }, { data: [{ id: 8, status: "Friends" }] }, st(undefined), st(3)]) await assert.rejects(A.cancelIfPending(7, async () => odd, async () => { sends++; }), "no status word: not known, so not \"They already answered\""); assert.equal(sends, 0, "odd answer: nothing is sent");
   assert.deepEqual(await run(st("RequestSent")), { r: "sent", sends: 1 }, "a still-pending request is withdrawn exactly once");
   const src = fs.readFileSync(new URL("../../src/features/home-friends/profile/friend-actions.ts", import.meta.url), "utf8");
   assert.ok(/cancelIfPending\(/.test(src) && !/await cancelFriendRequest\(/.test(src), "the button goes through the guard, never straight to the unfriend call");

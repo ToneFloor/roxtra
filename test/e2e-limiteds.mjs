@@ -100,12 +100,12 @@ try {
   await page.evaluate(() => { document.body.classList.add("dark-theme"); document.body.style.background = "#121215"; });
   await page.locator("#rx-limiteds").screenshot({ path: path.join(OUT, "limiteds-profile-dark.png") });
 
-  // reload: the session cache answers, nothing read again
+  // reload: asked anew, a Limited sold a moment ago must be gone
   const before = calls.coll.length;
   await page.reload({ waitUntil: "domcontentloaded" });
   await reach(page);
   await whole(sums.first()).catch(() => {});
-  check("reload: served from the 10-minute cache (no collectibles request)", calls.coll.length === before && (await sums.count()) === 3, JSON.stringify(calls.coll));
+  check("reload: the copy from before it is not used", calls.coll.length > before && (await sums.count()) === 3, JSON.stringify(calls.coll));
 
   // private inventory: no card, no collectibles read
   await page.goto("https://www.roblox.com/users/43/profile", { waitUntil: "domcontentloaded" });

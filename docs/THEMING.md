@@ -142,7 +142,7 @@ Each slot takes either the address as a string, or an object:
 |---|---|---|
 | `url` | required | a `data:image/...;base64,...` address (PNG, JPEG, WebP or GIF, max 300,000 characters, about 225 KB as a file) or `https://*.rbxcdn.com/...` |
 | `fit` | `cover` (default), `contain`, `tile`, `stretch` | How the picture fills its area. `tile` repeats a small pattern. |
-| `position` | `center` (default), `top`, `bottom`, `left`, `right`, `top left`, `top right`, `bottom left`, `bottom right` | Which part stays visible when cropped. |
+| `position` | `top left`, `top`, `top right`, `left`, `center` (default), `right`, `bottom left`, `bottom`, `bottom right` | Which part stays visible when cropped. |
 | `dim` | 0 to 0.95 | Backgrounds only: lays the `background` colour over the picture at this strength so text stays readable. 0.5 to 0.8 is usual for busy pictures. |
 | `height` | 40 to 400 | Banners only: height in pixels (default 180). |
 

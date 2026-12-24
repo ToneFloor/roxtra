@@ -99,6 +99,10 @@ test("half of it went through, or it can't be seen: said as it is", async () => 
   assert.deepEqual(await run(() => no, both, true), ["refused", 1], "a plain no, and the look can't be read");
   assert.deepEqual(await run(() => lost, both, true), ["unknown", 1], "nothing is known");
   assert.deepEqual(await run(() => said, both, true), ["partly", 1], "a yes with a no in it can have done some of it");
+  for (const [last, unseen] of [[lost, true], [no, undefined]]) {
+    const { net, c } = setup(); net.answer = (n) => { if (n === 1) return undefined; net.raw = null; return last; };
+    const r = await c.change(ctx, ME, both); assert.deepEqual([r.state, r.look, r.unseen], ["partly", null, unseen], "after a plain no it is only part of it, after a lost answer maybe all");
+  }
   // Roblox can round what it keeps: no answer, and 0.123 comes back as 0.12300000339746475
   const { net, c } = setup(), moved = (cur) => ({ ...cur, assets: cur.assets.map((a) => (a.id === 1 ? { ...a, meta: { version: 1, position: { X: 0.123, Y: 0, Z: 0 } } } : a)) });
   net.answer = (_n, _u, o) => { net.raw.assets = o.body.assets.map((a) => (a.meta ? { ...a, meta: { ...a.meta, position: { X: 0.12300000339746475, Y: 0, Z: 0 } } } : a)); return lost; };
@@ -121,9 +125,9 @@ test("another item with the same name: asked again, by id, and nothing is sent",
 });
 test("a 200 with an errors list is a no, for every kind of request", async () => {
   const no = { success: true, errors: [{ code: 5, message: "Not today" }] }, { net, c } = setup(); net.answer = () => no;
-  const r = await c.change(ctx, ME, add(3)); assert.equal(r.state, "refused"); assert.equal(r.why, "Not today (code 5)");
+  const r = await c.change(ctx, ME, add(3)); assert.equal(r.state, "refused"); assert.equal(r.why, m.errorText(no, "")); assert.match(r.why, /^Not today/);
   const create = m.createOutfitStep("Look", await c.wornNow(ctx)), emotes = m.emoteStep(m.setEmoteSlot(m.emptyEmoteSlots(), 1, { assetId: 5, name: "Wave" }));
-  for (const s of [create, m.overwriteOutfitStep(9, "Look", await c.wornNow(ctx)), emotes]) assert.deepEqual(await c.send(ctx, ME, async () => s), { state: "refused", why: "Not today (code 5)" });
+  for (const s of [create, m.overwriteOutfitStep(9, "Look", await c.wornNow(ctx)), emotes]) assert.deepEqual(await c.send(ctx, ME, async () => s), { state: "refused", why: m.errorText(no, "") });
   net.answer = () => ({ errors: [] }); assert.equal((await c.send(ctx, ME, async () => create)).state, "done", "an empty list is no error");
 });
 test("Roblox says yes but the avatar shows no change: said, never done", async () => {
@@ -160,7 +164,7 @@ test("4xx is a no; no answer is unknown and is never sent twice", async () => {
     const { net, c } = setup(); net.answer = () => e;
     const r = await c.change(ctx, ME, add(3));
     assert.equal(r.state, state, String(e.status)); assert.equal(net.sent.length, 1);
-    if (e.status === 400) assert.equal(r.why, "Required meta (code 7)");
+    if (e.status === 400) assert.match(r.why, /^Required meta\b.*\b7\b/);
   }
 });
 test("no answer, but it did work: done", async () => {

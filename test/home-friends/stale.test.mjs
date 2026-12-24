@@ -102,7 +102,8 @@ test("filters: a remembered Online whose first answer is lost shows everybody, a
   globalThis.__hold = Promise.reject(new Error("lost")); globalThis.__hold.catch(() => {});
   try {
     await m.start(w.ctx); await soon(now, ["Couldn't check who is online. Trying again soon.", [false, false]]); assert.deepEqual(waits, [15_000]);
-    delete globalThis.__hold; globalThis.__out = 2; w.later(); await soon(now, ["", [false, true]], "asked again by itself");
+    delete globalThis.__hold; globalThis.__out = 2; w.later(); await soon(now, ["Couldn't check 1 friend, so they are hidden.", [false, true]], "asked again by itself, and the line says who is missing");
+    delete globalThis.__out; w.page.show(false); w.page.show(true); await soon(now, ["", [false, false]], "back on the page: asked about again");
   } finally { delete globalThis.__hold; delete globalThis.__out; }
 });
 
@@ -118,7 +119,7 @@ test("filters: Online pressed and the answer lost: it stays chosen and is asked 
     assert.equal(menu().at(-1).label, "Clear filters"); choose("Clear filters"); await soon(now, ["", "all", [false, false]]);
     choose("Online"); await soon(() => [asked.length, said()], [5, "Couldn't check who is online. Trying again soon."]);
     choose("Clear filters"); w.later(); await soon(() => [asked.length, ...now()], [5, "", "all", [false, false]], "nobody wants to know any more");
-    choose("Online"); await soon(() => asked.length, 6); delete globalThis.__hold; globalThis.__out = 2; w.later(); await soon(now, ["", "online", [false, true]], "asked again by itself");
+    choose("Online"); await soon(() => asked.length, 6); delete globalThis.__hold; globalThis.__out = 2; w.later(); await soon(now, ["Couldn't check 1 friend, so they are hidden.", "online", [false, true]], "asked again by itself");
     let answer; const wait = () => { globalThis.__hold = new Promise((ok) => { answer = ok; }); };
     choose("Clear filters"); wait(); globalThis.__sort.onChange("recent"); await soon(said, "Checking who is online…"); answer(); await soon(said, "");
     wait(); choose("Online"); globalThis.__sort.onChange("name"); answer(); await soon(() => [view.key, view.sort], ["online", "name"], "an order chosen while the filter still waits");
@@ -239,6 +240,36 @@ test("all requests: who was answered leaves the open window, and nobody else", a
   } finally { Date.now = clock; }
 });
 
+test("all requests: the first page that the dates asked for is shared, and an empty list is read again on the way back", async () => {
+  // breaks when opening the window sends the same request twice, or when "No friend requests" stands there after somebody sent one
+  const w = world({ hash: "#!/friend-requests", ids: [] }), waiting = [], clock = Date.now; let asked = 0, go, skip = 0; const hold = new Promise((ok) => { go = ok; });
+  fakeChrome(); globalThis.__chips = {}; Date.now = () => clock() + skip;
+  globalThis.__answer = async (url) => { asked++; await hold; return pages(waiting)(url); };
+  const now = () => [asked, document.querySelector(".none")?.textContent, document.querySelectorAll(".who a").map((a) => a.textContent)];
+  try {
+    (await load("features/home-friends/friends/requests-tab.ts", { stub: PANEL })).showRequests(w.ctx, 9, new Set()); w.go("#!/friend-requests"); await soon(() => asked, 1);
+    await globalThis.__parts["All requests"].onPress(); await later(30); go(); await soon(now, [1, "No friend requests", []]);
+    waiting.push(8); skip = 5000; w.page.show(false); w.page.show(true); await soon(now, [2, undefined, ["N8"]]);
+    await globalThis.__parts["All requests"].onPress();
+  } finally { Date.now = clock; }
+});
+
+test("all requests: a first page lost for the dates and the window: the way back loads the rest, also when the dates have filled the list meanwhile", async () => {
+  // breaks when the window keeps "Roblox stopped answering" over a list that is there, or never reads its further pages
+  const w = world({ hash: "#!/friend-requests", ids: [8] }), list = pages(Array.from({ length: 150 }, (_, i) => i + 1)), timers = [], asked = [], clock = Date.now; let skip = 0, lose; const first = new Promise((_, no) => { lose = no; });
+  fakeChrome(); globalThis.__chips = {}; Date.now = () => clock() + skip; w.ctx.after = (ms, run) => { timers.push(run); };
+  globalThis.__answer = async (url) => { asked.push(Number(new URL(url).searchParams.get("cursor"))); if (asked.length === 1) await first; return list(url); };
+  const now = () => [asked, document.querySelector(".small").textContent, timers.length];
+  try {
+    (await load("features/home-friends/friends/requests-tab.ts", { stub: PANEL })).showRequests(w.ctx, 9, new Set()); await soon(() => asked, [0]);
+    await globalThis.__parts["All requests"].onPress(); await later(30); lose(new Error("lost"));
+    await soon(() => [asked, dated(), document.querySelectorAll(".who").length], [[0, 0], 1, 0], "the dates asked again by themselves");
+    skip = 5000; w.page.show(false); w.page.show(true); await soon(now, [[0, 0, 100], "150 of 150", 1]);
+    skip += 1500; timers.shift()(); await soon(now, [[0, 0, 100, 0], "150 of 150", 0], "and then who was answered meanwhile");
+    await globalThis.__parts["All requests"].onPress();
+  } finally { Date.now = clock; }
+});
+
 test("all requests: whom Roblox gives no date for is not checked, and only the button asks about them again", async () => {
   // breaks when a hole in Roblox's answer counts as checked, so New account and Veteran miss that person without a word, or when they are asked about without end
   const w = world({ hash: "#!/friend-requests", ids: [] }), all = Array.from({ length: 26 }, (_, i) => i + 1), chips = globalThis.__chips = {}; let dated = 24, asked = 0;
@@ -269,4 +300,59 @@ test("the trusted friend button comes after a lost answer", async () => {
     "features/home-friends/profile/friend-actions": "export const cancelRequest = 0, sendTrust = 0, trustStatus = async () => { if (globalThis.__asked.push(1) === 1) throw new Error('lost'); return 'Friends'; };",
   } });
   await m.start(w.ctx); await soon(() => [asked.length, document.querySelector("[data-rx=trusted]")?.hidden], [2, false]);
+});
+
+test("cancel request: a redraw of Pending keeps the button and its open question, and never shows two", async () => {
+  // breaks when the control leaves as soon as Pending is out, or a new one comes while the old one is still on its way out
+  const w = world(), g = globalThis.__c = {}, timers = new Set(), exits = []; let look;
+  w.ctx.get = (id) => id === "friends.cancelRequest"; w.ctx.watch = (_, run) => { look = run; };
+  w.ctx.after = (_, run) => { timers.add(run); return () => timers.delete(run); }; w.ctx.place = (el) => () => new Promise((r) => exits.push(() => { el.remove(); r(); }));
+  const pending = w.page.el("button", {}, "pending"), head = w.page.el("div", { class: "head" }, w.page.el("button", {}, "message"), pending); w.page.body.append(head); globalThis.__parts = {};
+  const m = await load("features/home-friends/profile/actions.feature.ts", { stub: {
+    "ui": UI.replace("mount = () => ({", "mount = () => ({ destroy() {},"), "ui/flow.shared": "export const badge = 0, swap = 0;", "ui/toast.shared": "export const toast = 0;", "ui/window.shared": "export const confirm = (o) => { globalThis.__c.signal = o.signal; return new Promise(() => {}); };", "core/net": "export const whoIs = async () => 9;",
+    "features/home-friends/profile/header": `export const HEADER = ".head", target = () => 42, labelOf = (n) => n.textContent, nameOf = async () => "Amy";`,
+    "features/home-friends/profile/friend-actions": "export const cancelRequest = 0, sendTrust = 0, trustStatus = 0;",
+  } });
+  const ours = () => document.querySelectorAll("[data-rx=cancel-request]"), end = () => { for (const run of [...timers]) { timers.delete(run); run(); } };
+  await m.start(w.ctx); const [first] = ours(); assert.ok(first);
+  void globalThis.__parts["Cancel request"].onPress(); await later(5);
+  pending.remove(); look(); head.append(pending); look(); end();
+  assert.deepEqual([ours().length, ours()[0] === first, pending.nextElementSibling === first, g.signal.aborted], [1, true, true, false]);
+  pending.remove(); look(); end(); assert.equal(g.signal.aborted, true, "really gone");
+  head.append(pending); look(); assert.equal(ours().length, 1, "the old one is still leaving");
+  exits[0](); await later(5); assert.equal(ours().length, 1); assert.notEqual(ours()[0], first);
+});
+
+/** The trusted friend button on 42's profile, by hand: `answers` are the status reads still open, `yes` closes the question, `sent` ends the sending. */
+async function trusted() { // both settings on: with the last one off core would end the run
+  const w = world(), on = new Set(["friends.cancelRequest", "friends.trusted"]), g = globalThis.__t = { answers: [], sends: [], said: [], user: 42 }; let flip;
+  w.ctx.get = (id) => on.has(id); w.ctx.watch = (_, run) => { flip = run; };
+  globalThis.__parts = {};
+  w.page.body.append(w.page.el("div", { class: "head" }, w.page.el("button", {}, "message")));
+  const m = await load("features/home-friends/profile/actions.feature.ts", { stub: {
+    "ui": UI.replace("mount = () => ({", "mount = () => ({ destroy() {},"), "ui/flow.shared": "export const badge = (t) => { const e = document.createElement('b'); e.textContent = t; return e; }, swap = (box, next) => box.replaceChildren(next);", "ui/icons": "export const iCheck = '';", "core/privacy": "export const hides = () => false;",
+    "ui/toast.shared": "export const toast = (o) => { globalThis.__t.said.push(o.text); };", "ui/window.shared": "export const confirm = () => new Promise((r) => { globalThis.__t.yes = () => r(true); });", "core/net": "export const whoIs = async () => 9;",
+    "features/home-friends/profile/header": `export const HEADER = ".head", target = () => globalThis.__t.user, labelOf = (n) => n.textContent, nameOf = async () => "Amy";`,
+    "features/home-friends/data/outcome": "export class NotDone extends Error { unclear = true; }",
+    "features/home-friends/profile/friend-actions": "import { NotDone } from './features/home-friends/data/outcome'; const wait = (list) => new Promise((ok, no) => list.push({ ok, lost: () => no(new NotDone('?')) })); export const cancelRequest = 0, sendTrust = () => wait(globalThis.__t.sends), trustStatus = () => wait(globalThis.__t.answers);",
+  } });
+  await m.start(w.ctx); await later(5);
+  return { g, set(yes) { on[yes ? "add" : "delete"]("friends.trusted"); flip(); }, text: () => globalThis.__box.textContent, async press(name) { void globalThis.__parts[name].onPress(); await later(5); } };
+}
+test("trusted friend: a Yes after the setting went off or the person changed sends nothing, and says so", async () => {
+  for (const change of [(t) => t.set(false), (t) => { t.g.user = 43; }]) {
+    const t = await trusted(); t.g.answers[0].ok("Friends"); await later(5);
+    await t.press("Add trusted friend"); change(t); t.g.yes(); await later(5);
+    assert.equal(t.g.sends.length, 0); assert.match(t.g.said.join(), /Nothing was changed/);
+  }
+});
+test("trusted friend: an older status never replaces the result of an action, and nothing is sent after an unclear one", async () => {
+  const t = await trusted(); t.g.answers[0].ok("Friends"); await later(5);
+  await t.press("Add trusted friend"); t.g.yes(); await later(5); assert.equal(t.g.sends.length, 1);
+  t.set(false); t.set(true); await later(5); assert.equal(t.g.answers.length, 2, "read again when it is back");
+  t.g.sends[0].ok("sent"); await later(5); assert.match(t.text(), /request sent/);
+  t.g.answers[1].ok("Friends"); await later(5); assert.match(t.text(), /request sent/, "the late answer");
+  const u = await trusted(); u.g.answers[0].ok("TrustedFriends"); await later(5);
+  await u.press("Remove"); u.g.yes(); await later(5); u.g.sends[0].lost(); await later(5);
+  await u.press("Remove"); u.g.yes(); await later(5); assert.equal(u.g.sends.length, 1, "locked"); assert.match(u.g.said.join(), /may have worked/);
 });

@@ -4,6 +4,7 @@ import { emptyState } from "../../../../../ui/flow.shared";
 import { icon, iconButton } from "../../../../../ui";
 import { iDown, iGrip, iUp } from "../../../../../ui/icons";
 import { sortable } from "../../../../../ui/list.shared";
+import { LAYER_HINT } from "../../../look/groups";
 import { layerSequence, moveLayer, placeLayer } from "../../../look/plan";
 import { picture } from "../../../view.shared";
 import type { Screen } from "../app";
@@ -21,7 +22,7 @@ export const screen: Screen = (e, ctx) => {
     if (!all.length) { el.replaceChildren(emptyState({ title: "No layered clothing", text: "Put on a jacket, sweater, dress or another layered piece first." })); return; }
     list.replaceChildren(...all.map((a, i) => h("div", { role: "listitem", "data-name": a.name }, h("button", { type: "button", class: "grip", "aria-label": `Move ${a.name}` }, icon(iGrip)), h("span", { class: "mini" }, picture(ctx, "assets", a.id)), h("span", { class: "what" }, a.name),
       iconButton({ icon: iUp, label: "Further out", kind: "quiet", size: "s", disabled: i === 0, onPress: () => put(moveLayer(store.look.assets, a.id, "out")) }).el, iconButton({ icon: iDown, label: "Further in", kind: "quiet", size: "s", disabled: i === all.length - 1, onPress: () => put(moveLayer(store.look.assets, a.id, "in")) }).el)));
-    if (!list.isConnected) el.replaceChildren(h("p", { class: "muted small" }, "The top one is worn over all the others."), list);
+    if (!list.isConnected) el.replaceChildren(h("p", { class: "muted small" }, LAYER_HINT), list);
   };
   store.on(draw, ctx.signal);
   draw();

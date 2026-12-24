@@ -14,7 +14,7 @@ await run("staged editor", { "avatar.aved": true }, async (b, check) => {
   await page.locator('[data-thumbnail-target-id="15"]').click(); await until(page, "staged", () => save.isEnabled());
   check("a card press is staged: Roblox does not hear it, nothing is sent", await page.evaluate(() => !window.worn) && w.sent.length === 0);
   await quick.getByRole("button", { name: "Update outfit" }).click();
-  check("updating an outfit waits until the shown look is saved", await quick.getByText("Save your changes first.").isVisible() && await quick.getByLabel("Outfit").count() === 0);
+  check("updating an outfit waits until the shown look is saved", /save/i.test((await quick.getByRole("status").allInnerTexts()).join(" ")) && await quick.getByLabel("Outfit").count() === 0);
   await left.getByRole("button", { name: "Undo" }).click(); check("undo", await save.isDisabled());
   await left.getByRole("button", { name: "Redo" }).click(); check("redo", await save.isEnabled());
   await save.evaluate((e) => e.click()); await page.waitForTimeout(300);

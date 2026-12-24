@@ -31,7 +31,7 @@ export function makeEffects(all: Spark[], bones: Object3D[], o: EffectOptions) {
   const root = new Group(), batches = new Map<string, Batch>(), list = thin(all).filter((s) => bones[s.bone]), sounds = makeSounds(list, o.sound, o.muted);
   let dead = false, fresh = true, bursts = true, seed = 1, live = 0, time = 0, over = false;
   /** Mulberry32 by Tommy Ettinger, CC0. */
-  const random = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1) + 0x6d2b79f5 | 0; const t = Math.imul(seed ^ seed >>> 7, seed | 61) ^ seed; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; }, pick = (r: Range) => r[0] + (r[1] - r[0]) * random(), either = () => random() * 2 - 1;
+  const random = () => dot(seed++, 5), pick = (r: Range) => r[0] + (r[1] - r[0]) * random(), either = () => random() * 2 - 1;
   const eye = new Vector3(), right = new Vector3(), up = new Vector3(), look = new Vector3(), v = new Vector3(), w = new Vector3(), x = new Vector3(), y = new Vector3(), p0 = new Vector3(), p1 = new Vector3(), p2 = new Vector3(), p3 = new Vector3(), z0 = new Vector3(), z1 = new Vector3();
   const keys = new Uint32Array(SLOTS), place = new Float32Array(SLOTS * 3), whose = new Uint32Array(SLOTS), which = new Uint32Array(SLOTS);
   let out = new Float32Array(0), at = 0, r = 0, g = 0, b = 0, a = 0; // where the next corner goes, and its colour

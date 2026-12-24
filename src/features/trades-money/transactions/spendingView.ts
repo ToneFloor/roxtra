@@ -3,7 +3,7 @@
 import { h, type Ctx } from "../../../core";
 import { byName, date, many, number, robux } from "../../../core/format";
 import { button, mask, type Dialog } from "../../../ui";
-import { emptyState, failed, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
+import { emptyState, failed, noMatch, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { searchField, textField } from "../../../ui/forms.shared";
 import { table } from "../../../ui/list.shared";
@@ -69,9 +69,9 @@ export function openSpending(ctx: Ctx): Dialog {
       const v = visible(), g = grandTotals(v), rob = v.filter(isRobux), by = grain === "day" ? totalsByDay(rob) : totalsByMonth(rob), s = by.slice(-BARS), oldest = all.at(-1), full = pages >= MOST_PAGES;
       spent.set({ value: g.spent }); earned.set({ value: g.earned });
       spent.el.hidden = earned.el.hidden = !pages; for (const x of dashes) { x.hidden = !!pages; x.textContent = error ? "?" : "…"; } // no "R$ 0" before Roblox said so
-      const none = !!error && !pages, state = none ? "none" : pages ? "" : "first";
-      if (state !== stands) { stands = state; lost.replaceChildren(...none ? [failed(error, bad, () => void next())] : pages ? [] : [skeleton("text", { count: 5 })]); }
-      lists.hidden = !pages;
+      const none = !!error && !pages, state = none ? "none" : !pages ? "first" : v.length ? (shown === "items" && !rob.length ? "other" : "") : filterTx(all, { type, text: filter.text }).length ? "dates" : all.length ? "words" : cursor || error || looped ? "" : "empty";
+      if (state !== stands) { stands = state; lost.replaceChildren(...none ? [failed(error, bad, () => void next())] : state === "first" ? [skeleton("text", { count: 5 })] : state === "dates" ? [noMatch(anyDay)] : state === "words" ? [noMatch()] : state === "other" ? [emptyState({ title: "Only in another currency", text: "Top items counts Robux. These are under Transactions." })] : state === "empty" ? [emptyState({ title: "No transactions of this kind" })] : []); }
+      lists.hidden = !!state;
       net.textContent = !pages ? "" : `Net ${signed(g.net, null)} over ${many(g.count, "transaction")}${g.other ? `. ${number(g.other)} in another currency ${g.other === 1 ? "is" : "are"} not counted` : ""}.`;
       plot.el.hidden = !s.length;
       if (s.length) plot.set({ keys: s.map((b) => b.key), title: (i) => (grain === "day" ? date(`${s[i]!.key}T00:00`) : s[i]!.key), format: robux, note: (i) => many(s[i]!.count, "transaction"),
@@ -95,13 +95,15 @@ export function openSpending(ctx: Ctx): Dialog {
     }
     const again = () => { run++; raw = []; all = []; cursor = null; pages = 0; looped = busy = false; error = ""; seen = new Set(); void next(); };
     const set = (p: Partial<typeof filter>) => { filter = { ...filter, ...p }; draw(); };
+    const from = textField({ label: "From", type: "date", value: filter.from, onInput: (v) => set({ from: v }) }), to = textField({ label: "To", type: "date", value: filter.to, onInput: (v) => set({ to: v }) });
+    const anyDay = () => { from.set({ value: "" }); to.set({ value: "" }); set({ from: "", to: "" }); };
     if (!pages) again(); else draw();
     return h("div", null,
-      h("div", { class: "bar" }, select({ label: "Kind", value: type, choices: TYPES.map(([value, label]) => ({ value, label })), onChange: (v) => { type = v; again(); } }).el, textField({ label: "From", type: "date", value: filter.from, onInput: (from) => set({ from }) }).el, textField({ label: "To", type: "date", value: filter.to, onInput: (to) => set({ to }) }).el,
+      h("div", { class: "bar" }, select({ label: "Kind", value: type, choices: TYPES.map(([value, label]) => ({ value, label })), onChange: (v) => { type = v; again(); } }).el, from.el, to.el,
         searchField({ label: "Search transactions", placeholder: "Item or person", value: filter.text, onSearch: (text) => set({ text }) }).el),
       mask(h("div", { class: "two" }, h("div", { class: "gone" }, h("span", { class: "muted" }, "Spent"), h("b", { class: "num" }, spent.el, dashes[0])), h("div", { class: "came" }, h("span", { class: "muted" }, "Earned"), h("b", { class: "num" }, earned.el, dashes[1]))), "amounts"), mask(net, "amounts"),
       h("div", { style: "display:flex;justify-content:flex-end;margin-bottom:8px" }, segments({ label: "Bars", value: grain, choices: [{ value: "day", label: "Per day" }, { value: "month", label: "Per month" }], onChange: (v) => { grain = v; draw(); } }).el), mask(plot.el, "amounts"),
-      h("div", { class: "acts" }, segments({ label: "Show", value: shown, choices: [{ value: "list", label: "Transactions" }, { value: "items", label: "Top items" }], onChange: (v) => { shown = v; void swap(lists, v === "list" ? list.el : items.el); } }).el, h("span", { style: "display:flex;gap:8px" }, more.el, save.el)), says, lost, lists);
+      h("div", { class: "acts" }, segments({ label: "Show", value: shown, choices: [{ value: "list", label: "Transactions" }, { value: "items", label: "Top items" }], onChange: (v) => { shown = v; draw(); void swap(lists, v === "list" ? list.el : items.el); } }).el, h("span", { style: "display:flex;gap:8px" }, more.el, save.el)), says, lost, lists);
   }
 
   // ── the other tabs ──

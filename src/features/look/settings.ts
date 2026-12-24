@@ -127,7 +127,7 @@ export default [
     desc: "Keeps the left menu closed until you press the menu button (the button flips this switch).",
     keywords: "hide sidebar closed left menu" },
   { id: "bar.sidebarPinned", group: "Layout", type: "toggle", default: false,
-    label: "Pinned sidebar",
+    label: "Keep the left menu open",
     desc: "Keeps the left menu open beside the page on narrow windows too, where Roblox turns it into a pop-out drawer (below 1141 px). Pairs well with the tiny sidebar.",
     keywords: "pinned sidebar always open narrow window drawer left menu" },
   { id: "bar.ageGroup", group: "Layout", type: "toggle", default: false, needs: "login",

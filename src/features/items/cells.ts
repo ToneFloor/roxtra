@@ -78,7 +78,7 @@ export function cells({ ctx, ask, item, d, me, signal }: Need, onEmpty: () => vo
   const query = me && ctx.get("items.priceFloor") ? priceFloorQuery(d, bundle) : null;
   if (query) lateFact("Price floor", () => ask(`https://itemconfiguration.roblox.com/v1/items/price-floor?${query}`, { parse: parseFloor, private: true, maxAge: KEPT }), (floor) => {
     const price = currentPrice(d), s = price === null ? null : floorStatus(price, floor);
-    return fact("Price floor", robux(floor), !s ? "the lowest price Roblox lets creators set" : s.status === "at" ? h("span", { class: "pos" }, "Sells at the floor") : `${robux(s.diff)} ${s.status} the floor`, "Roblox's lowest price for this kind of item");
+    return fact("Price floor", robux(floor), !s ? "the lowest price Roblox lets creators set" : s.status === "at" ? h("span", { class: "pos" }, "This costs exactly that") : `${robux(s.diff)} ${s.status} the floor`, "Roblox's lowest price for this kind of item");
   });
   const timer = ctx.get("items.saleTimer") ? saleTimer(d) : null;
   if (timer) {

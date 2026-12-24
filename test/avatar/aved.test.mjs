@@ -4,6 +4,7 @@ import test from "node:test";
 import { load } from "../kit.mjs";
 const at = (names) => load(null, { code: names.map((n) => `export * from "./features/avatar/${n}";`).join("\n") });
 const E = await at(["look/draft", "look/gizmo", "look/recent"]), AE = await at(["look/steps"]), G = await at(["look/refine"]);
+const { TAB_CSS } = await at(["staged/tabicons"]);
 const A3 = { ...await at(["viewer/model.shared"]), ...await at(["viewer/obj"]) };
 
 const bound = (p, r, s) => ({ position: { xPosition: p, yPosition: p, zPosition: p }, rotation: { xRotation: r, yRotation: r, zRotation: r }, scale: { xScale: s, yScale: s, zScale: s } });
@@ -24,7 +25,8 @@ t("history: record / undo / redo / cap / clear", () => {
   assert.equal(h.undo("c"), "b"); assert.equal(h.canRedo, true);
   assert.equal(h.redo("b"), "c"); assert.equal(h.canRedo, false);
   h.record("x"); h.record("y"); h.record("z");
-  assert.deepEqual(h.past, ["x", "y", "z"], "capped at 3 (oldest dropped)");
+  const full = new E.History(3); for (const x of ["a", "b", "c", "d"]) full.record(x);
+  assert.deepEqual([full.undo("e"), full.undo("d"), full.undo("c"), full.undo("b")], ["d", "c", "b", undefined], "room for 3: the oldest is dropped");
   h.undo("w"); h.record("v");
   assert.equal(h.canRedo, false, "a new edit clears redo");
   assert.equal(h.undo("q"), "v");
@@ -89,17 +91,21 @@ t("applyGizmo: move / rotate / scale from the drag-start value, snapped and clam
   const b = G.refineBounds(RULES, "Hat");
   const s0 = REF([0.1, 0, 0], [0, 10, 0], 1);
   assert.equal(E.applyGizmo(s0, "move", "X", 0.031, false, b).position.X, 0.131);
-  assert.equal(E.applyGizmo(s0, "move", "X", 0.031, true, b).position.X, 0.15, "snap 0.05");
+  assert.equal(E.applyGizmo(s0, "move", "X", 0.031, true, b).position.X, E.snapTo(0.131, E.SNAP.position), "snapped");
   assert.equal(E.applyGizmo(s0, "move", "Y", 5, false, b).position.Y, 0.25, "clamped to the bound");
-  assert.equal(E.applyGizmo(s0, "rotate", "Y", 7, true, b).rotation.Y, 15, "snap 5°");
+  assert.equal(E.applyGizmo(s0, "rotate", "Y", 7, true, b).rotation.Y, E.snapTo(17, E.SNAP.rotation), "snapped");
   assert.equal(E.applyGizmo(s0, "rotate", "Y", -100, false, b).rotation.Y, -30);
   const sc = E.applyGizmo(s0, "scale", "X", 1.13, false, b).scale;
   assert.deepEqual(sc, { X: 1.13, Y: 1.13, Z: 1.13 }, "uniform");
-  assert.deepEqual(E.applyGizmo(s0, "scale", "Z", 1.13, true, b).scale, { X: 1.15, Y: 1.15, Z: 1.15 });
+  assert.deepEqual(E.applyGizmo(s0, "scale", "Z", 1.13, true, b).scale, REF([], [], E.snapTo(1.13, E.SNAP.scale)).scale);
   assert.deepEqual(E.applyGizmo(s0, "scale", "X", 9, false, b).scale.X, 1.2);
   assert.equal(E.snapTo(0.1234, 0.05), 0.1); assert.equal(E.snapTo(-7.4, 5), -5);
   assert.deepEqual(E.withScale(REF(), 0.1, b).scale, { X: 0.8, Y: 0.8, Z: 0.8 });
-  assert.ok(E.isDefault(REF(), "scale") && !E.isDefault(REF([0, 0.001, 0]), "position"));
+  assert.ok(E.isDefault(REF(), "scale") && !E.isDefault(REF([0, 0.001, 0]), "position")); assert.ok(E.isDefault(REF([0.0004, 0, -0.0004]), "position"), "Roblox gets the default");
+  const odd = { ...REF([0.0137, 0, 0], [0, 10.3, 0]), scale: { X: 0.9, Y: 1, Z: 1.13 } };
+  for (const [mode, axis, amount] of [["move", "X", 1e-9], ["rotate", "Y", -1e-9], ["scale", "X", 1 + 1e-9]]) assert.deepEqual(E.applyGizmo(odd, mode, axis, amount, true, b), odd, `${mode}: back where it began, also with snapping`);
+  // breaks when the smallest change is thrown away, or rounding counts as one: what was changed elsewhere would be lost
+  assert.equal(G.mergeRefine(REF(), REF([0.001, 0, 0]), REF()).position.X, 0.001); assert.equal(G.mergeRefine(REF([0.1234, 0, 0]), REF([0.123, 0, 0]), REF([0.2, 0, 0])).position.X, 0.2);
 });
 
 // ── preview matrices ──
@@ -110,18 +116,18 @@ t("basis: avatar facing the camera; right = -X world, up = +Y, back = -Z", () =>
   nearV(B1.b, [-1, 0, 0]); nearV(B1.r, [0, 0, 1]);
   nearV(E.basisFrom([0, 0, 0], null).b, [0, 0, -1], 1e-9, "default faces +Z");
 });
-t("refineMatrix: position moves along the frame, rotation / scale around the centre; inverse undoes it", () => {
+t("deltaMatrix from an untouched item: position moves along the frame, rotation / scale around the centre; the way back undoes it", () => {
   const c = [1, 105, 0];
-  const m = E.refineMatrix(c, B0, REF([0.2, 0.1, 0.05]));
-  nearV(E.apply(m, c), [1 - 0.2, 105.1, -0.05], 1e-9, "centre moved by B·p");
-  const rot = E.refineMatrix(c, B0, REF([0, 0, 0], [0, 90, 0]));
+  const m = E.deltaMatrix(c, B0, REF(), REF([0.2, 0.1, 0.05]));
+  nearV(E.apply(m, c), [1 - 0.2, 105.1, -0.05], 1e-9, "centre moved along the avatar's own directions");
+  const rot = E.deltaMatrix(c, B0, REF(), REF([0, 0, 0], [0, 90, 0]));
   nearV(E.apply(rot, c), c, 1e-9, "the centre stays put under rotation");
   const p = E.apply(rot, [2, 105, 0]); // 1 stud to the avatar's LEFT (world +X) turns 90° about up
-  nearV(p, [1, 105, -1], 1e-9, "Y rotation 90°: left -> back? (x' = c + R·d)");
-  const sc = E.refineMatrix(c, B0, REF([0, 0, 0], [0, 0, 0], 1.2));
+  nearV(p, [1, 105, -1], 1e-9, "a quarter turn about up: from its left to its back");
+  const sc = E.deltaMatrix(c, B0, REF(), REF([0, 0, 0], [0, 0, 0], 1.2));
   nearV(E.apply(sc, [2, 105, 0]), [2.2, 105, 0], 1e-9, "scale about the centre");
-  const r = REF([0.1, -0.2, 0.05], [12, -20, 7], 1.1), mi = E.mul(E.refineMatrix(c, B0, r), E.refineInverse(c, B0, r));
-  mi.forEach((v, i) => near(v, E.IDENT[i], 1e-9, "M·M⁻¹ = I"));
+  const r = REF([0.1, -0.2, 0.05], [12, -20, 7], 1.1), to = E.deltaMatrix(c, B0, REF(), r), back = E.deltaMatrix(E.apply(to, c), B0, r, REF());
+  for (const q of [c, [2, 104, 0.5], [-3, 90, 7]]) nearV(E.apply(back, E.apply(to, q)), q, 1e-9, "there and back");
 });
 t("deltaMatrix: identity when nothing changed; moves from the shown value to the wanted one", () => {
   const shown = REF([0.1, 0, 0]), center = [1 - 0.1, 105, 0];
@@ -130,19 +136,23 @@ t("deltaMatrix: identity when nothing changed; moves from the shown value to the
   nearV(E.apply(d, center), [1 - 0.2, 105, 0], 1e-9, "centre goes to the new spot");
   const s = E.deltaMatrix(center, B0, REF([0.1, 0, 0], [0, 0, 0], 1.2), REF([0.1, 0, 0], [0, 0, 0], 0.8));
   nearV(E.apply(s, [center[0] + 1.2, 105, 0]), [center[0] + 0.8, 105, 0], 1e-9, "scale 1.2 -> 0.8 around the centre");
+  const uneven = (z) => ({ ...REF([0, 0, 0], [0, 0, z]), scale: { X: 1, Y: 1.2, Z: 1 } }), m = E.deltaMatrix(center, B0, uneven(0), uneven(30));
+  near(m[0] * m[4] + m[1] * m[5] + m[2] * m[6], 0, 1e-9, "turning an item with three sizes does not skew it: Roblox draws it with one");
 });
 
 // ── gizmo screen math ──
 t("gizmo: axis drag, ring orientation and sweep, scale ratio", () => {
   near(E.axisDelta([50, 0], [25, 40]), 0.5, 1e-12, "half of a 50 px/stud axis");
   near(E.axisDelta([0, -40], [3, -20]), 0.5, 1e-12);
-  assert.equal(E.axisDelta([0, 0], [10, 10]), 0, "axis pointing at the camera: no move");
+  assert.equal(E.axisDelta([0, 0], [10, 10]), 0, "axis pointing at the camera: no move"); near(E.axisDelta([0, 5], [0, 12]), 0.5, 1e-12, "axis almost at the camera: moves, but no leap (break: a handle that does nothing)");
   const cw = [[0, 0], [10, 0], [10, 10], [0, 10]]; // clockwise on screen (y down)
   assert.equal(E.ringSign(cw), 1); assert.equal(E.ringSign([...cw].reverse()), -1);
   near(E.sweep([0, 0], [10, 0], [0, 10]), 90, 1e-9, "clockwise on screen = +90");
   near(E.sweep([0, 0], [10, 0], [0, -10]), -90, 1e-9);
   near(E.scaleRatio([0, 0], [20, 0], [30, 0]), 1.5);
-  near(E.scaleRatio([0, 0], [2, 0], [16, 0]), 2, 1e-9, "start closer than 8 px counts as 8");
+  assert.ok(E.scaleRatio([0, 0], [1, 0], [40, 0]) < 40 && Number.isFinite(E.scaleRatio([0, 0], [0, 0], [40, 0])), "a start next to the centre does not make it leap");
+  assert.equal(E.scaleRatio([0, 0], [2, 0], [2, 0]), 1, "not moved: same size, also next to the centre");
+  assert.equal(E.axisDelta([0.01, 0], [1, 0]), 0, "axis almost at the camera: no leap");
   const [a1, a2] = E.ringPlane(B0, "Y"), ax = E.axisDir(B0, "Y");
   nearV([a1[1] * a2[2] - a1[2] * a2[1], a1[2] * a2[0] - a1[0] * a2[2], a1[0] * a2[1] - a1[1] * a2[0]], ax, 1e-9, "a1 × a2 = axis");
 });
@@ -183,6 +193,8 @@ t("recent lists: parse, skip outfits and junk, urls, filter", () => {
   assert.deepEqual(E.parseRecent(null), []);
   const a = E.parseAdded({ avatarInventoryItems: [{ itemId: 7, itemName: "Hair", itemCategory: { itemType: 1, itemSubType: 41 } }, { itemId: 8, itemName: "Bundle", itemCategory: { itemType: 2, itemSubType: 1 } }], nextPageToken: "abc" }, (t2) => (t2 === 41 ? "Hair Accessory" : "?"));
   assert.deepEqual(a, { items: [{ id: 7, name: "Hair", typeId: 41, typeName: "Hair Accessory" }], next: "abc" });
+  const kinds = [...new URL(E.addedUrl()).searchParams].filter(([k]) => k.endsWith("ItemSubType")).map(([, v]) => Number(v));
+  assert.equal(kinds.length, 38); assert.deepEqual(kinds.filter((t) => [56, 57, 58].includes(t)), [], "one of these, and Roblox refuses the whole list");
   const u = new URL(E.addedUrl("tok", [8, 11]));
   assert.equal(u.host, "avatar.roblox.com"); assert.equal(u.searchParams.get("sortOption"), "recentAdded"); assert.equal(u.searchParams.get("itemCategories[1].ItemSubType"), "11"); assert.equal(u.searchParams.get("pageToken"), "tok");
   const items = [{ id: 1, name: "Red Cap", typeId: 8 }, { id: 2, name: "Blue Shirt", typeId: 11 }, { id: 3, name: "Idle", typeId: 51 }];
@@ -191,6 +203,8 @@ t("recent lists: parse, skip outfits and junk, urls, filter", () => {
   assert.deepEqual(E.filterQuick(items, "3", "animations").map((i) => i.id), [3], "search by id");
 });
 t("tab icons by Roblox's tab label", () => {
-  assert.deepEqual(["Recent", "Avatars", "Body", "Makeup", "Clothing", "Special", "Accessories", "Animations", "Emotes", "Backgrounds", "Outfits", "ROXTRA"].map(E.tabIcon),
-    ["recent", "outfits", "body", "makeup", "clothing", "special", "accessories", "animations", "emotes", "backgrounds", "outfits", null]);
+  const names = ["Recent", "Avatars", "Body", "Makeup", "Clothing", "Special", "Accessories", "Animations", "Emotes", "Backgrounds"].map(E.tabIcon);
+  assert.equal(new Set(names).size, 10, "one picture each"); for (const n of names) assert.ok(n && TAB_CSS.includes(`[data-rx-ico="${n}"]`), `no picture for ${n}`);
+  for (const same of ["Outfits", "Characters", "Creations"]) assert.equal(E.tabIcon(same), names[1]);
+  assert.equal(E.tabIcon("  make up "), names[3]); assert.equal(E.tabIcon("ROXTRA"), null);
 });

@@ -1,17 +1,20 @@
 // Win or loss, inside Roblox's own "are you sure?" of a trade. Only text: sending stays Roblox's, and its buttons are never touched or held up.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mask, mount } from "../../../ui";
+import { sleep } from "../net";
 import { tradeSoon } from "./api";
-import { judge, nameCopies, onPage, readOffer, recorded, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
-import { openedTrade, tabsIn, type Opened } from "./page.shared";
-import { gapsOf, gapWords, isAbort, isKnown, judgedOn, known, price, prices, signed, values, valuesFrom, VERDICT, who, type Trade } from "./store.shared";
+import { judge, onPage, readOffer, recorded, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
+import { openedTrade, type Opened } from "./page.shared";
+import { gapsOf, gapWords, isAbort, isKnown, judgedOn, known, listing, more, price, prices, signed, values, valuesFrom, VERDICT, who } from "./store.shared";
 
-export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: '.trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*="/catalog/"],#content a[href*="/bundles/"]' } };
+export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: ".trade-list-detail-offer,.trade-request-window-offer" } };
 
-const BOXES = ".modal-window,.foundation-web-dialog-content,[role=dialog],[role=alertdialog]", BUTTONS = 'button,[role=button],a[class*="btn"]';
-const WORDS = /^(make offer|send( (offer|trade|request|trade request))?|accept( trade)?)$/i;
-const LATEST = 30_000; // a slow computer or connection opens the box within this
-const SETTLE = 50; // three frames: the box's buttons don't all come in the same one
+const BOX = ".foundation-web-dialog-content";
+/** Does it agree to a trade? By its place: Accept is the first of three, an outgoing trade has only Cancel; "Make Offer" is the one strong button on its page. */
+const agrees = (b: Element): boolean => { const all = b.closest(".trade-buttons")?.children; return all ? all.length > 1 && all[0] === b : b.matches(".trade-request-react .bg-action-emphasis"); };
+const LATEST = 30_000; // a slow computer opens the window within this
+const MOST = 5; // trades read for one press, when no row says which one it is
+const PAGES = 3; // readings of the list for one press: somebody waits
 
 // 176 px: room for the result, so Roblox's buttons below don't move when it comes. A box under 370 px with the longest text still needs more
 const CSS = `
@@ -22,62 +25,59 @@ const CHECK = "Check both sides yourself.";
 
 /** `credit`: some of its numbers are from Rolimons. */
 type Checked = Judged & { credit: boolean };
-/** What was on the page at the press. `trade`: the only one of our lists that it can be. */
-type Press = { at: number; o: Opened; page: Both<Offer>; trade: Trade | null; open: Set<Element> };
+/** What was on the page at the press. */
+type Press = { at: number; o: Opened; typed: Both<Offer> };
 
 export const start: Start = (ctx) => {
   const making = ctx.page.name === "tradeWith";
   let press: Press | null = null;
-
-  function read(): Press | null {
-    const root = document.querySelector("#content") ?? document.body, o = openedTrade(root), same = o && !making ? sameTrades(o, tabsIn(root)?.open) : [];
-    return o && { at: Date.now(), o, page: { give: readOffer(o.give), get: readOffer(o.get) }, trade: same.length === 1 ? same[0]! : null, open: new Set([...document.querySelectorAll(BOXES)].filter((b) => b.checkVisibility())) };
-  }
   ctx.on(document, "click", (e) => {
-    const t = e.target instanceof Element ? e.target : null;
-    if (t?.closest(BOXES)) return;
-    const text = t?.closest(BUTTONS)?.textContent?.replace(/\s+/g, " ").trim();
-    if (text !== undefined) press = WORDS.test(text) ? read() : null; // another button may open another box. A click beside the buttons while a slow page thinks changes nothing
+    const b = e.target instanceof Element && !e.target.closest(BOX) ? e.target.closest("button") : null;
+    if (!b) return;
+    const o = agrees(b) ? openedTrade() : null; // another button opens another window
+    press = o && { at: Date.now(), o, typed: { give: readOffer(o.give), get: readOffer(o.get) } };
   }, { capture: true, passive: true });
 
-  ctx.each(`:is(${BOXES}) :is(${BUTTONS})`, (b) => {
-    const box = b.closest<HTMLElement>(BOXES)!, p = press;
-    if (!p || p.open.has(box)) return;
+  ctx.each(`${BOX} .flex.gap-x-small>button+button`, (b) => {
+    const p = press;
     press = null;
-    if (Date.now() - p.at < LATEST) ctx.after(SETTLE, () => put(box, p));
+    if (p && Date.now() - p.at < LATEST) put(b.parentElement!, p);
   });
 
-  function put(dialog: HTMLElement, p: Press): void {
-    let row: Element | undefined = [...dialog.querySelectorAll(BUTTONS)].at(-1);
-    if (!row || !dialog.isConnected) return;
-    // up to the row of the buttons. A spinner or a divider in it is no reason to stop; words, a field or a picture above them are
-    const { top, bottom } = row.getBoundingClientRect(), beside = (i: Element) => { const r = i.getBoundingClientRect(), y = (r.top + r.bottom) / 2; return i.matches("img") && y >= top && y <= bottom; };
-    const inRow = (c: Element) => c.matches(BUTTONS) || !!c.querySelector(BUTTONS) || (!c.textContent?.trim() && [c, ...c.querySelectorAll("img,input")].every((x) => !x.matches("img,input") || beside(x)));
-    for (let up = row.parentElement; up && up !== dialog && [...up.children].every(inRow); up = up.parentElement) row = up;
+  function put(buttons: Element, p: Press): void {
     const host = h("div"), say = mask(h("div", { class: "box", role: "status" }, h("p", { class: "muted" }, "Checking both sides…")), "trades");
-    row.before(host);
+    buttons.before(host);
     mount(host, { signal: ctx.signal, css: CSS }).box.append(say);
     ctx.undo(() => host.remove());
     void enter(say, { from: "fade" });
     void verdict(p).then((j) => draw(say, j), (e: unknown) => {
-      if (!isAbort(e) && !ctx.signal.aborted) say.replaceChildren(h("h3", null, "Not checked"), h("p", null, `The values couldn't be read. ${CHECK}`));
+      if (!isAbort(e) && !ctx.signal.aborted) say.replaceChildren(h("h3", null, "Not checked"), h("p", null, `This trade's result couldn't be worked out. ${CHECK}`));
     });
   }
 
-  async function verdict({ o, page, trade }: Press): Promise<Checked> {
-    const me = await who(ctx);
-    let both = page;
-    const record = trade && (trade.detail ?? await tradeSoon(ctx, trade.id)); // never the short copy: Roblox's scripts can edit that
-    const s = onPage(o, record); // null: what the page showed has to do
-    if (s) both = recorded(s);
-    else await Promise.all([nameCopies(ctx, both.give, me), nameCopies(ctx, both.get, making ? ctx.page.id : null)]);
+  /** Roblox's record of the opened trade, never the short copy: Roblox's scripts can edit that. The page doesn't say how many Robux are offered. Only a
+   *  received trade can be accepted, so no tab is asked for: on a phone the tabs are gone by now. When none fits, our list is too old or too short. */
+  async function record({ o, at }: Press): Promise<Both<Offer>> {
+    await who(ctx);
+    for (let left = PAGES; ; left--) {
+      const l = listing("Inbound");
+      while (l.busy) await sleep(ctx, 100);
+      const can = sameTrades(o, "Inbound"), read = await Promise.all(can.slice(0, MOST).map((t) => t.detail ?? tradeSoon(ctx, t.id))), fit = read.flatMap((d) => onPage(o, d) ?? []);
+      const sure = can.length <= MOST && !read.includes(null), now = (l.got ?? 0) >= at;
+      if (sure && fit.length === 1) return recorded(fit[0]!);
+      if (!sure || fit.length || !left || (now && !l.cursor)) throw new Error("Nobody can say which trade this is");
+      await more(ctx, "Inbound", !now);
+      if (l.error) throw new Error(l.error);
+    }
+  }
+  async function verdict(p: Press): Promise<Checked> {
+    const both = making ? p.typed : await record(p);
     const items = [...both.give.items, ...both.get.items], ids = items.flatMap((i) => i.id ?? []);
     await price(ctx, ids);
     const bare = items.filter((i) => i.id && !i.rap && !values.items.get(i.id)?.rap), soon = { signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(5000)]) };
-    if (bare.length) { const { rapOf } = await import("./sales"); await Promise.all(bare.map(async (i) => { i.rap = await rapOf(soon, i.id!).catch(() => null); })); } // neither the page nor Rolimons said it
+    if (bare.length) { const { rapOf } = await import("./sales"); await Promise.all(bare.map(async (i) => { i.rap = await rapOf(soon, i.id!).catch(() => null); })); } // neither Roblox nor Rolimons said it
     // half of the values missing: all by RAP, never a mix. Else by what the list goes by: bundles alone wait for no values
     const j = judge(both, values.items, (ids.every(isKnown) && prices(ctx).basis) || "rap", ctx.get("trades.fairBand"), ctx.get("trades.robuxAfterTax"));
-    if (trade && !record && j.out.verdict === "unknown") throw new Error("The trade couldn't be read");
     return { ...j, credit: ids.length > 0 && values.state === "ok" };
   }
 

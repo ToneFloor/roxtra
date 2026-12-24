@@ -7,12 +7,13 @@ import { COLOR_LABEL, type AvatarType, type Colors, type Edit, type Look, type S
 import { askAndWear, toneOf } from "../ask.shared";
 import { redraw } from "../classic/page.shared";
 import { EDITABLE_SCALES, nameOfHex, parseColor, scaleRule, validateScales } from "../look/body";
+import { SCALE_LABEL } from "../look/groups";
 import { COLOR_KEYS, type ColorKey, type ScaleKey } from "../look/types";
 import type { Pane } from "./panel";
 import { preview } from "./preview";
 
 type Draft = { type: AvatarType | null; scales: Partial<Record<ScaleKey, string>>; colors: Partial<Record<ColorKey, string>> };
-const SCALE_LABEL: Partial<Record<ScaleKey, string>> = { bodyType: "Body type" }, two = (n: number) => String(Math.round(n * 100) / 100);
+const two = (n: number) => String(Math.round(n * 100) / 100);
 
 export const pane: Pane = (ctx, d) => {
   const draft = d.keep<Draft>("body", () => ({ type: null, scales: {}, colors: {} })), view = preview(ctx), form = h("div", { class: "stack" }), errors = h("p", { class: "small bad", role: "alert" });
@@ -46,11 +47,11 @@ export const pane: Pane = (ctx, d) => {
   function build(): void {
     const l = shown = d.look;
     if (!l) return;
-    const scales = l.scales, colors = l.colors, label = (k: ScaleKey) => SCALE_LABEL[k] ?? k[0]!.toUpperCase() + k.slice(1);
+    const scales = l.scales, colors = l.colors;
     const scaleRow = (k: ScaleKey, now: number) => {
       const r = scaleRule(k, d.rules), v = draft.scales[k] ?? two(now), set = (text: string) => { if (text.trim() === two(now)) delete draft.scales[k]; else draft.scales[k] = text; show(); };
-      const box = textField({ label: `${label(k)} value`, hideLabel: true, value: v, maxLength: 6, onInput: (t) => { const n = Number(t.replace(",", ".")); if (t.trim() && Number.isFinite(n)) bar.set({ value: Math.min(r.max, Math.max(r.min, n)) }); set(t); } });
-      const bar = slider({ label: label(k), min: r.min, max: r.max, step: r.increment || 0.01, value: Number(v.replace(",", ".")) || now, onInput: (n) => { box.set({ value: two(n) }); set(two(n)); } });
+      const box = textField({ label: `${SCALE_LABEL[k]} value`, hideLabel: true, value: v, maxLength: 6, onInput: (t) => { const n = Number(t.replace(",", ".")); if (t.trim() && Number.isFinite(n)) bar.set({ value: Math.min(r.max, Math.max(r.min, n)) }); set(t); } });
+      const bar = slider({ label: SCALE_LABEL[k], min: r.min, max: r.max, step: r.increment || 0.01, value: Number(v.replace(",", ".")) || now, onInput: (n) => { box.set({ value: two(n) }); set(two(n)); } });
       return h("div", { class: "exact" }, bar.el, box.el);
     };
     const colorRow = (k: ColorKey, now: string) => {

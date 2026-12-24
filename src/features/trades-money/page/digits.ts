@@ -1,31 +1,36 @@
-// The top bar's balance with more digits. Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by
-// Roxtra's GPL grant.
-export type Precision = "default" | "1" | "2" | "3" | "full";
-export const isPrecision = (v: unknown): v is Precision => ["default", "1", "2", "3", "full"].includes(v as string);
+// The balance in the top bar as text: written with the digits the user wants, and read the way Roblox shortens it ("12K+").
+const CHOICES = ["default", "1", "2", "3", "full"] as const;
+export type Precision = (typeof CHOICES)[number];
+export const isPrecision = (v: unknown): v is Precision => (CHOICES as readonly unknown[]).includes(v);
 
-/** Cut, never rounded up to Robux you don't have. Not core's `short`: the user picks the digits, and Roblox writes this number in the page's language. */
+const UNITS = [["B", 1e9], ["M", 1e6], ["K", 1e3]] as const;
+/** Cut, never rounded up: nobody is shown Robux they don't have. The letters are Roblox's own, the marks the reader's: the browser's short form has
+ *  other steps in some languages, and older browsers can't cut it. */
 export function formatBalance(n: number, p: Precision, locale?: string): string {
-  const v = Math.max(0, Math.trunc(n));
-  const short = { notation: "compact", compactDisplay: "short", maximumFractionDigits: Number(p), roundingMode: "trunc" } as Intl.NumberFormatOptions;
-  return new Intl.NumberFormat(locale, p === "full" || p === "default" || v < 1000 ? {} : short).format(v);
+  const whole = Math.max(0, Math.trunc(n)), unit = p === "full" || p === "default" ? undefined : UNITS.find(([, size]) => whole >= size);
+  if (!unit) return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(whole);
+  const parts = 10 ** Number(p);
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(Math.floor(whole / (unit[1] / parts)) / parts) + unit[0];
 }
 
-/** What the text in the top bar says: "1,234" exactly, "12K+" from 12,000 to 12,999. null: not understood. */
+/** `min` to `max`: every balance Roblox writes this way. null: not understood. */
 export function parseNavText(text: string | null | undefined): { exact: number } | { min: number; max: number } | null {
-  const t = (text ?? "").replace(/\s+/g, "").replace(/^R\$/, "");
-  if (/^(\d{1,3}(,\d{3})*|\d+)$/.test(t)) return { exact: Number(t.replaceAll(",", "")) };
-  const m = /^(\d+(?:\.(\d+))?)([KMB])\+?$/i.exec(t);
+  const t = (text ?? "").replace(/\s/g, "").replace(/^R\$/i, "").toUpperCase();
+  if (/^(\d+|\d{1,3}(,\d{3})+)$/.test(t)) {
+    const exact = Number(t.replaceAll(",", ""));
+    return Number.isSafeInteger(exact) ? { exact } : null;
+  }
+  const m = /^(\d+)(?:\.(\d+))?([KMB])\+?$/.exec(t);
   if (!m) return null;
-  const unit = 1000 ** ("KMB".indexOf(m[3]!.toUpperCase()) + 1), min = Math.round(Number(m[1]) * unit);
-  return { min, max: min + unit / 10 ** (m[2]?.length ?? 0) - 1 };
+  const parts = m[2] ?? "", step = UNITS.find(([letter]) => letter === m[3])![1] / 10 ** parts.length, shown = Number(m[1]! + parts), max = (shown + 1) * step - 1;
+  return Number.isSafeInteger(step) && Number.isSafeInteger(max) ? { min: shown * step, max } : null;
 }
-/** Roblox shortened it, and another form was asked for. */
 export function needsExact(text: string | null | undefined, p: Precision): boolean {
-  const r = p === "default" ? null : parseNavText(text);
-  return !!r && !("exact" in r);
+  return p !== "default" && "min" in (parseNavText(text) ?? {});
 }
-/** Can this amount still be the one in the top bar? */
 export function fits(exact: number, text: string | null | undefined): boolean {
-  const r = parseNavText(text);
-  return !!r && ("exact" in r ? r.exact === exact : exact >= r.min && exact <= r.max);
+  const shown = parseNavText(text);
+  if (!shown) return false;
+  const [low, high] = "min" in shown ? [shown.min, shown.max] : [shown.exact, shown.exact];
+  return low <= exact && exact <= high;
 }

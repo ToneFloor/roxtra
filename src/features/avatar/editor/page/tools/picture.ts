@@ -41,7 +41,7 @@ export function readShots(raw: unknown): Shots | null {
     if (!number(fieldOfViewDeg) || !number(yRotDeg) || !number(distanceScale)) return null;
     got[kind] = { emote: emote as number, camera: { fieldOfViewDeg, yRotDeg, distanceScale } };
   }
-  const never = (): Shot => ({ emote: 0, camera: { fieldOfViewDeg: LENS.default, yRotDeg: TURN.default, distanceScale: OFF_DISTANCE } });
+  const never = (): Shot => ({ emote: 0, camera: { fieldOfViewDeg: LENS.usual, yRotDeg: TURN.usual, distanceScale: OFF_DISTANCE } });
   return { head: got.head ?? never(), body: got.body ?? never() };
 }
 const shotsNow = (life: Life): Promise<Shots> => read(life, THUMB_READ_URL, { fresh: true, private: true, retry: false, hidden: true, parse: (raw) => { const s = readShots(raw); if (!s) throw new UnreadableError("profile picture"); return s; } });
@@ -52,7 +52,7 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.001; // Robl
 const same = (k: Kind, a: Shot, b: Shot): boolean => a.emote === b.emote && robloxs(a) === robloxs(b)
   && (robloxs(a) || near(a.camera.fieldOfViewDeg, b.camera.fieldOfViewDeg) && near(a.camera.yRotDeg, b.camera.yRotDeg) && (k === "body" || near(a.camera.distanceScale, b.camera.distanceScale)));
 const stepFor = (k: Kind, s: Shot) => pictureStep(NUMBER[k], s.emote, { ...s.camera, distanceScale: robloxs(s) ? OFF_DISTANCE : k === "body" ? BODY_DISTANCE : s.camera.distanceScale });
-const within = (v: number, r: { min: number; max: number }): number => Math.min(r.max, Math.max(r.min, v));
+const within = (v: number, r: { low: number; high: number }): number => Math.min(r.high, Math.max(r.low, v));
 /** What was chosen and not sent yet, for when the user comes back to this panel. */
 const unsent = new WeakMap<Editor, { base: Shots; mine: Shots }>();
 
@@ -64,9 +64,9 @@ export const screen: Screen = (e, ctx) => {
   // ── the panel ──
   const camera = segments<"own" | "roblox">({ label: "Camera", value: "roblox", choices: [{ value: "own", label: "Your own camera" }, { value: "roblox", label: "Roblox's camera" }], onChange: (v) => edit(kind, { distanceScale: v === "roblox" ? -size(mine[kind]) : within(size(mine[kind]), FAR) }) });
   const which = segments<Kind>({ label: "Picture", value: kind, choices: [{ value: "head", label: "Headshot" }, { value: "body", label: "Full body" }], onChange: (v) => { kind = v; note.textContent = ""; draw(); } });
-  const turn = slider({ label: "Turn", min: TURN.min, max: TURN.max, step: TURN.step, value: 0, format: (v) => `${v}°`, onInput: (v) => edit(kind, { yRotDeg: v }) });
-  const far = slider({ label: "Distance", min: FAR.min, max: FAR.max, step: 0.01, value: 1, format: (v) => `${v}x`, onInput: (v) => edit(kind, { distanceScale: v }) }); // hundredths, or small moves of a touchpad would be lost
-  const lens = slider({ label: "Zoom of the lens", min: LENS.min, max: LENS.max, step: LENS.step, value: LENS.default, format: (v) => `${v}°`, onInput: (v) => edit(kind, { fieldOfViewDeg: v }) });
+  const turn = slider({ label: "Turn", min: TURN.low, max: TURN.high, step: TURN.step, value: 0, format: (v) => `${v}°`, onInput: (v) => edit(kind, { yRotDeg: v }) });
+  const far = slider({ label: "Distance", min: FAR.low, max: FAR.high, step: 0.01, value: 1, format: (v) => `${v}x`, onInput: (v) => edit(kind, { distanceScale: v }) }); // hundredths, or small moves of a touchpad would be lost
+  const lens = slider({ label: "Zoom of the lens", min: LENS.low, max: LENS.high, step: LENS.step, value: LENS.usual, format: (v) => `${v}°`, onInput: (v) => edit(kind, { fieldOfViewDeg: v }) });
   const advice = h("p", { class: "small muted" }), note = h("p", { class: "small", role: "status" });
   const use = button({ label: "Use this picture", disabled: true, onPress: () => put() }), over = button({ label: "Start over", kind: "quiet", onPress: () => { if (base) { mine = { ...mine, [kind]: base[kind] }; note.textContent = ""; draw(); } } });
   const bar = watchBar(h("div", { class: "savebox" }, use.el), ctx.signal); // not the whole row: its other end can lie under Roblox's chat bar
@@ -114,7 +114,7 @@ export const screen: Screen = (e, ctx) => {
   ctx.on(stage.box, "wheel", (ev) => {
     ev.preventDefault();
     if (!ev.isTrusted || !base || kind !== "head" || robloxs(mine[kind])) return;
-    const notch = within(ev.deltaY / (ev.deltaMode ? 3 : 100), { min: -1, max: 1 }); // a wheel counts in pixels or in lines
+    const notch = within(ev.deltaY / (ev.deltaMode ? 3 : 100), { low: -1, high: 1 }); // a wheel counts in pixels or in lines
     edit(kind, { distanceScale: within(Math.round((size(mine[kind]) + notch * 0.1) * 100) / 100, FAR) });
   }, { passive: false });
 

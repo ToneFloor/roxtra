@@ -1,5 +1,7 @@
 // Lists, filters and links made from looks and outfits. Text in, text out.
+import { EDITABLE_SCALES } from "./body";
 import { isBodyPart, type CostAsset } from "./cost";
+import { SCALE_LABEL } from "./groups";
 import type { Look } from "./types";
 
 export type Split<T extends CostAsset> = { onlyOutfit: T[]; onlyWorn: T[]; shared: number };
@@ -8,11 +10,10 @@ export function diffAssets<T extends CostAsset>(outfit: readonly T[], worn: read
   return { onlyOutfit: outfit.filter((a) => !w.has(a.id)), onlyWorn: worn.filter((a) => !o.has(a.id)), shared: outfit.filter((a) => w.has(a.id)).length };
 }
 
-type Named = { id: number; name: string };
-/** By name always; by item only for outfits whose items are loaded. */
-export function filterOutfits<O extends Named>(outfits: O[], query: string, items: ReadonlyMap<number, readonly Named[]>): O[] {
-  const q = query.trim().toLowerCase();
-  return !q ? outfits : outfits.filter((o) => o.name.toLowerCase().includes(q) || !!items.get(o.id)?.some((a) => a.name.toLowerCase().includes(q) || String(a.id) === q));
+/** `items`: what is in the outfits loaded so far. The others are searched by name only. */
+export function filterOutfits<T extends { id: number; name: string }>(outfits: readonly T[], query: string, items: ReadonlyMap<number, readonly { id: number; name: string }[]>): T[] {
+  const q = query.trim().toLowerCase(), has = (name: string) => name.toLowerCase().includes(q);
+  return outfits.filter((o) => has(o.name) || items.get(o.id)?.some((a) => has(a.name) || String(a.id) === q));
 }
 
 export const catalogUrl = (id: number): string => `https://www.roblox.com/catalog/${id}`;
@@ -27,8 +28,12 @@ export const openAllUrls = (assets: readonly CostAsset[], max = OPEN_ALL_MAX): s
 export const isOpenableCatalogUrl = (u: unknown): u is string => typeof u === "string" && /^https:\/\/www\.roblox\.com\/catalog\/\d{1,20}$/.test(u);
 
 export type Scale = { height?: number; width?: number; head?: number; depth?: number; proportion?: number; bodyType?: number };
-const pct = (n: number | undefined) => (typeof n === "number" ? `${Math.round(n * 100)}%` : "?");
-export const scaleLabel = (s?: Scale | null): string => !s ? "" : `Height ${pct(s.height)} · Width ${pct(s.width)} · Head ${pct(s.head)} · Proportions ${pct(s.proportion)} · Body type ${pct(s.bodyType)}`;
+/** "Height 105% · Width 90% · ...", "?" for a size we don't have, "" without any. */
+export function scaleLabel(s?: Scale | null): string {
+  const known = EDITABLE_SCALES.map((k) => ({ k, v: s?.[k] }));
+  return known.some((x) => Number.isFinite(x.v)) ? known.map(({ k, v }) => `${SCALE_LABEL[k]} ${Number.isFinite(v) ? `${Math.round(v! * 100)}%` : "?"}`).join(" · ") : "";
+}
 
+/** parseRefs (refs.ts) reads this back. */
 export const assetIdsText = (look: Look): string => look.assets.map((a) => a.id).join(", ");
-export const itemListText = (look: Look): string => look.assets.map((a) => `${a.name} (${a.assetType.name}) #${a.id}`).join("\n");
+export const itemListText = (look: Look): string => look.assets.map((a) => `${a.name} [${a.assetType.name}] ${a.id}`).join("\n");

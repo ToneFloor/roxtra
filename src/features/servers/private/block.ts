@@ -1,13 +1,14 @@
 // The private servers of one game: what Roblox lists for you, with pins, hiding, quick tools for your own, and saved invite links.
-import { h, type Child, type Ctx } from "../../../core";
+import { h, hides, type Child, type Ctx } from "../../../core";
 import { passes } from "../../../core/again";
 import { date, number, robux } from "../../../core/format";
-import { rows as dataRows, thumb } from "../../../core/lookups";
+import { id as realId, rows as entries, thumb } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
 import { button, iconButton, mask, use } from "../../../ui";
 import { avatar, badge, disclosure, emptyState, failed, skeleton } from "../../../ui/flow.shared";
 import { openMenu } from "../../../ui/float.shared";
 import { textField, toggle } from "../../../ui/forms.shared";
+import type { MenuItem } from "../../../ui/api";
 import { iClose, iLink, iMore, iPin } from "../../../ui/icons";
 import { copy, toast, undoable } from "../../../ui/toast.shared";
 import { arrange, plain } from "../game/card";
@@ -17,23 +18,35 @@ import { join } from "../public";
 import { canRegenerate, seenServer } from "./details";
 import { change, copyInvite } from "./io";
 import { serversOf } from "./lists";
-import { normalizePs, psUrl, renewalLine, type Change, type Ps } from "./model";
+import { normalizePs, psUrl, renewalLine, type Change } from "./model";
 import { addLink, arrangePrivate, LINK_CAP, linksFor, normalizePrivate, openPrivate, PRIVATE_CAP, removeLink, toggleHide, togglePin, type PrivateState, type PrivRow, type SavedLink } from "./saved";
 
-const CSS = `.ps-nm{display:flex;align-items:center;gap:8px;min-width:0}.ps-nm>b{flex:0 1 auto}.ps-nm>.k-bg{flex:none}
-.rx-psq{display:grid;gap:4px;max-width:240px;margin-top:4px}.rx-psf{display:flex;align-items:center;gap:4px;margin-top:4px}
-.ps-form{display:grid;gap:8px;margin-top:8px;max-width:480px;justify-items:start}.ps-form>:not(button){width:100%}`;
-const FACES = 5;
+/** Four and "+99" fit the narrowest card beside its buttons; the settings promise five at most. 24 px: sharp from Roblox's smallest picture, 48. */
+const FACES = 4, FACE = 24;
+/** The renewal line keeps two lines: price and date need them in a narrow card, and a shorter text must not move the rows below. */
+const CSS = `.ps-nm{display:flex;align-items:center;gap:8px;min-width:0}.ps-nm>b{flex:0 1 auto}.ps-nm>.k-bg{flex:none}.ps-nm:has(.k-bg+.k-bg){flex-wrap:wrap;gap:4px 8px}
+.ps-form{display:grid;gap:8px;margin-top:8px;max-width:480px;justify-items:start}.ps-form>:not(button){width:100%}
+.rx-renew{font-size:12px;line-height:16px;min-height:32px;overflow-wrap:anywhere}
+.rx-psq{display:grid;width:max-content;max-width:100%;margin-top:4px}.rx-psq.ps-wait{visibility:hidden}
+.rx-psf{display:flex;align-items:center;gap:4px;min-height:${FACE}px;margin-top:8px;font-size:12px;line-height:16px}`;
 
-type Seen = NonNullable<ReturnType<typeof seenServer>> & { /** As its settings page reads it. null: a part is missing. */ full: Ps | null };
+/** Throws when it is not about server `id`. `billed` is for the renewal line only: null when Roblox left out a part of it, and the rest of the row still works. */
+function understand(raw: unknown, id: string) {
+  const about = seenServer(raw, id);
+  if (!about) throw new Error("Not an answer about this server");
+  return { ...about, billed: normalizePs(raw) };
+}
+type Answer = ReturnType<typeof understand>;
+/** `asks` numbers the readings, `from` is the one `seen` is from: only a later one may write. `looks`: only the newest look is repeated. `tried`: a reading is over, whatever came of it. `refused`: Roblox once gave a clear no. */
+type Yours = { seen: Answer | null; from: number; tried: boolean; refused: boolean; asks: number; looks: number; changing: boolean };
+/** A change the user pressed for. */
+type Wish = Extract<Change, { kind: "active" | "friends" | "link" }>;
 type Row = { key: string; el: HTMLElement; server: PrivRow; /** Everything that can change without a new row. */ fill(): void; off(): void };
 
 export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(): void } {
   use(CSS);
   const { placeId } = store, me = viewer(), gone = () => ctx.signal.aborted;
   let rows: PrivRow[] = [], saved = normalizePrivate(undefined), showHidden = false, busy = false, loaded = false, complete = true, note = "";
-  /** Your own servers whose row came near the screen. null: Roblox did not give them. */
-  const details = new Map<string, Seen | null>(), asked = new Map<string, number>(), changing = new Map<string, Change["kind"]>();
   const isMine = (r: PrivRow) => !!me && r.ownerId === me;
   const bad = (text: string) => { if (!gone()) toast({ text, kind: "bad" }); };
 
@@ -66,98 +79,166 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
     return next === now || at < 0 ? next : { ...next, pinned: insert(next.pinned, at, id) };
   });
 
-  // ── details of your own servers ──
-  const ask = (id: string, fresh: boolean) => read(ctx, psUrl(Number(id)), { parse: (raw) => { const seen = seenServer(raw, id); return seen && { ...seen, full: normalizePs(raw) }; }, private: true, fresh, retry: false });
-  const know = (id: string, seen: Seen | null) => { details.set(id, seen ?? details.get(id) ?? null); drawn.get(id)?.fill(); };
-  async function look(id: string): Promise<void> {
-    const turn = (asked.get(id) ?? 0) + 1;
-    asked.set(id, turn);
-    const current = () => !gone() && asked.get(id) === turn; // a later reading knows better
-    try { const seen = await ask(id, turn > 1); if (current()) know(id, seen); }
-    catch (e) { if (!current()) return; know(id, null); if (passes(e)) throw e; }
+  // ── what Roblox says about your own servers ──
+  const yours = new Map<string, Yours>();
+  const about = (id: string): Yours => { let y = yours.get(id); if (!y) yours.set(id, y = { seen: null, from: 0, tried: false, refused: false, asks: 0, looks: 0, changing: false }); return y; };
+  /** One row as it is known now, or all of them. */
+  const refill = (only?: string) => { if (!gone()) for (const [id, r] of drawn) if (!only || id === only) r.fill(); };
+  /** One reading. Rejects when nothing usable came; what was known before stays then. */
+  async function ask(id: string, fresh = true): Promise<Answer> {
+    const y = about(id), turn = ++y.asks, newest = () => !gone() && turn === y.asks;
+    try {
+      const seen = await read(ctx, psUrl(Number(id)), { parse: (raw) => understand(raw, id), private: true, retry: false, ...(fresh ? { fresh } : {}) });
+      if (turn > y.from) { y.seen = seen; y.from = turn; } // also when a newer one is on its way: that one may fail
+      return seen;
+    } catch (e) {
+      if (newest() && !passes(e)) y.refused = true; // for good: room that went must not come back empty at the next try
+      throw e;
+    } finally { if (newest()) y.tried = true; refill(id); }
   }
-  const load1 = (id: string) => void ctx.again(() => look(id));
+  /** A reading for the row, asked again when it gets lost, unless another one that began later came through. */
+  function look(id: string, fresh = true): void {
+    const y = about(id), turn = ++y.looks, since = y.asks;
+    void ctx.again(async () => {
+      if (turn !== y.looks || y.from > since) return;
+      const now = fresh;
+      fresh = true;
+      await ask(id, now);
+    });
+  }
+  /** Resolves only when Roblox made the change. Else it rejects, and the user was told why. */
+  async function submit(wish: Wish, server: string): Promise<void> {
+    const y = about(server);
+    let done = false;
+    if (y.changing) bad("This server is still being changed. Try again in a moment.");
+    else {
+      y.changing = true; refill(server);
+      try { done = await settle(wish, server); } finally { y.changing = false; refill(server); }
+    }
+    if (!done) throw new Error("Not changed");
+  }
+  async function settle(wish: Wish, id: string): Promise<boolean> {
+    const now = await ask(id).catch(() => null);
+    if (gone() || !me) return false;
+    if (!now) { bad("Couldn't read this server, so nothing was changed."); return false; }
+    if (wish.kind !== "active" && !canRegenerate(now.d)) { bad("This server is off or expired, so nothing was changed."); return false; }
+    const { state, text, server } = await change(ctx, wish.kind === "link" ? "servers.psRegen" : "servers.psQuick", now.ps, wish, me, async () => (await ask(id)).ps), done = state === "done";
+    if (gone()) return done;
+    if (text) toast({ text, kind: done ? "good" : "bad" });
+    const y = about(id);
+    if (done) {
+      const base = y.seen ?? now, d = { ...base.d };
+      if (wish.kind === "active") d.active = server ? server.active : wish.on;
+      if (wish.kind === "friends") d.friendsAllowed = server ? server.friendsAllowed : wish.on;
+      y.seen = { ...base, d };
+    }
+    if (done || state === "unknown") { y.from = y.asks; look(id); } // a reading that began before the end of the change can no longer write
+    return done;
+  }
 
-  /** A change of the account: read anew, asked about, sent once, read again. Rejects unless Roblox confirmed it, so a switch goes back. */
-  async function alter(id: string, setting: "servers.psQuick" | "servers.psRegen", c: Change): Promise<void> {
-    if (changing.has(id)) throw new Error("One change at a time");
-    changing.set(id, c.kind); drawn.get(id)?.fill(); // its other controls are off until Roblox was read again
-    const state = await attempt(id, setting, c).catch(() => "");
-    if (!gone() && (state === "done" || state === "unknown")) await look(id).catch(() => load1(id));
-    changing.delete(id);
-    setTimeout(() => { if (!gone()) drawn.get(id)?.fill(); }); // after the switch went back: what Roblox said last
-    if (state !== "done") throw new Error("Not changed");
+  let friends: number[] | null = null, friendsAsked = false, friendsRefused = false;
+  /** Once for all rows. */
+  function askFriends(): void {
+    if (friendsAsked) return;
+    friendsAsked = true;
+    void ctx.again(async () => {
+      const got = await read(ctx, `https://friends.roblox.com/v1/users/${me}/friends`, { parse: (raw) => entries(raw).flatMap((r) => realId(r["id"]) ?? []), private: true, maxAge: 300_000 })
+        .catch((e) => { if (!passes(e)) { friendsRefused = true; refill(); } throw e; });
+      friends = got;
+      refill();
+    });
   }
-  async function attempt(id: string, setting: "servers.psQuick" | "servers.psRegen", c: Change): Promise<string> {
-    const seen = await ask(id, true).catch(() => null);
-    if (gone()) return "";
-    if (!seen) { bad("Couldn't read this server. Nothing was changed."); return ""; }
-    if (c.kind !== "active" && !canRegenerate(seen.d)) { bad("This server is off or expired. Nothing was changed."); return ""; }
-    const r = await change(ctx, setting, seen.ps, c, me!, async () => (await ask(id, true))?.ps ?? null);
-    if (gone()) return "";
-    if (r.state === "done") know(id, { ...seen, d: { ...seen.d, ...(c.kind === "active" ? { active: c.on } : c.kind === "friends" ? { friendsAllowed: c.on } : {}) } });
-    if (r.text) toast({ text: r.text, kind: r.state === "done" ? "good" : "bad" });
-    return r.state;
+  /** Without a letter: whose picture it is stays unsaid. */
+  const face = (src?: string) => { const el = avatar({ name: "", size: FACE, ...(src ? { src } : {}) }); el.firstChild?.remove(); return el; };
+  async function portrait(id: number, place: HTMLElement): Promise<void> {
+    const src = await thumb(ctx, "users/avatar-headshot", id, "48x48").catch(() => null);
+    if (gone() || !src) return;
+    place.replaceWith(face(src));
   }
-
-  // ── your friends, for the faces: asked once, for the first server that needs them, and again when that answer got lost ──
-  let friends: Promise<number[]> | null = null;
-  const myFriends = () => friends ??= new Promise((go) => void ctx.again(async () => go(await read(ctx, `https://friends.roblox.com/v1/users/${me}/friends`, { private: true, maxAge: 600_000, retry: false, parse: (raw) => dataRows(raw).map((r) => Number(r["id"])).filter((n) => Number.isSafeInteger(n) && n > 0) }))));
-  // Faces and switches: derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
-  async function drawFaces(box: HTMLElement): Promise<void> {
-    const all = await myFriends();
-    if (gone() || box.firstChild) return;
-    box.append(...all.slice(0, FACES).map((id) => {
-      const spot = h("span", null, avatar({ name: " ", size: 24 }));
-      thumb(ctx, "users/avatar-headshot", id, "48x48").then((src) => { if (src && !gone()) spot.replaceChildren(avatar({ name: " ", src, size: 24 })); }, () => { /* the blank one stays */ });
-      return spot;
-    }), all.length > FACES ? h("span", { class: "muted small num" }, `+${number(all.length - FACES)}`) : "");
+  function faces(ids: readonly number[]): HTMLElement[] {
+    const places = ids.slice(0, FACES).map(() => face()), rest = ids.length - places.length;
+    places.forEach((place, i) => void portrait(ids[i]!, place));
+    return [...places, ...(rest ? [h("span", { class: "muted num" }, `+${number(rest)}`)] : [])];
   }
 
   // ── rows ──
   const drawn = new Map<string, Row>();
+  function ownItems(id: string): MenuItem[] {
+    const { seen, changing } = about(id), items: MenuItem[] = [];
+    items.push({ label: "Copy invite link", icon: iLink, onPress() { void copyInvite(ctx, ask(id).then(({ d }) => d)); } });
+    if (seen && canRegenerate(seen.d) && ctx.get("servers.psRegen")) {
+      const renew = () => { submit({ kind: "link" }, id).catch(() => { /* a toast said why */ }); };
+      items.push({ label: "New invite link", danger: true, disabled: changing, onPress: renew });
+    }
+    return items;
+  }
+  function renewal(id: string): string {
+    const { seen, tried, changing } = about(id), ps = seen?.billed;
+    if (changing) return "Changing this server…";
+    if (!ps) return tried ? "Couldn't read the renewal" : "Reading the renewal…";
+    const { price } = ps.sub, line = renewalLine(ps, ctx.get("ui.dateFormat"));
+    return price === 0 ? line : `${Number.isNaN(price) ? "Price unknown" : `${robux(price)} a month`} · ${line}`;
+  }
+  /** What only your own rows have. The room of the switches and pictures is there while an answer can still come, so nothing is pushed later. */
+  function ownParts(id: string): { els: HTMLElement[]; fill(hidden: boolean): void } {
+    const line = mask(h("div", { class: "rx-renew muted" }), "robux");
+    let waiting: "active" | "friends" | null = null, hiddenNow = false, pictured: number[] | null = null;
+    const quick = (kind: "active" | "friends", label: string) => toggle({ label, onChange(on) {
+      waiting = kind;
+      const sent = submit({ kind, on }, id);
+      void sent.catch(() => { /* the user was told */ }).then(() => { waiting = null; if (!gone()) fill(hiddenNow); }); // one step later than the switch's own going back
+      return sent;
+    } });
+    const active = quick("active", "Active"), joinable = quick("friends", "Friends can join"), switches = h("div", { class: "rx-psq" }, active.el, joinable.el);
+    const hint = "Open to everyone on your friends list", people = mask(h("div", { class: "rx-psf", role: "group", "aria-label": hint, title: hint }), "friends");
+    function fill(hidden: boolean): void {
+      hiddenNow = hidden;
+      const { seen, changing, refused } = about(id), d = seen?.d, never = !d && refused;
+      line.textContent = renewal(id);
+
+      switches.hidden = hidden || never || !ctx.get("servers.psQuick") || (!!d && (d.expired || (d.active === null && d.friendsAllowed === null)));
+      switches.classList.toggle("ps-wait", !d); // unknown is not "off"
+      for (const [kind, control, value] of [["active", active, d?.active], ["friends", joinable, d?.friendsAllowed]] as const) {
+        control.el.hidden = value === null;
+        if (kind !== waiting) control.set({ checked: value === true, disabled: changing || (kind === "friends" && d?.active === false) }); // disabled while it waits, it would lose the focus
+      }
+
+      const wanted = !hidden && !never && ctx.get("servers.psFriends") && (!d || (!d.expired && d.active !== false && d.friendsAllowed === true));
+      if (wanted && d) askFriends();
+      people.hidden = !wanted || friendsRefused || friends?.length === 0;
+      people.style.visibility = d && friends ? "" : "hidden";
+      if (wanted && d && friends && pictured !== friends) people.replaceChildren(...faces(pictured = friends));
+    }
+    return { els: [line, switches, people], fill };
+  }
   function makeRow(first: PrivRow): Omit<Row, "key"> {
     const { id } = first, own = isMine(first);
-    const marks = h("span", { style: { display: "contents" } }), count = h("span", { class: "num" }), renew = mask(h("span", { class: "muted small rx-renew", hidden: !own, style: { whiteSpace: "normal" } }), "robux");
-    const faces = mask(h("div", { class: "rx-psf", hidden: true, title: "Your friends can join this server" }), "friends");
-    const quickly = (label: string, kind: "active" | "friends") => {
-      const t = toggle({ label, onChange: (on) => alter(id, "servers.psQuick", { kind, on }) });
-      t.el.hidden = true;
-      return t;
-    };
-    const active = quickly("Active", "active"), open = quickly("Friends can join", "friends"), switches = h("div", { class: "rx-psq", hidden: true }, active.el, open.el);
+    const marks = h("span", { style: { display: "contents" } }), count = h("span", { class: "num" });
+    const mine = own ? ownParts(id) : null;
     const target = { kind: "private" as const, placeId, accessCode: first.accessCode ?? "" };
     // the notice names the game, not the server: a server's name is covered in streamer mode
-    const go = first.accessCode ? button({ label: "Join", size: "s", href: privateJoinUrl(placeId, first.accessCode), onPress: (e) => { if (plain(e)) void join(target, { press: e, notice: { kind: "server", title: gameName() } }); } }).el : null;
+    const covered = hides("servers"); // a link shows its address, with the code in it, while the pointer is on it
+    const go = first.accessCode ? button({ label: "Join", size: "s", ...(covered ? {} : { href: privateJoinUrl(placeId, first.accessCode) }), onPress: (e) => { if (covered || plain(e)) void join(target, { press: e, notice: { kind: "server", title: gameName() } }); } }).el : null;
     go?.classList.add("rx-go");
     const more = iconButton({ icon: iMore, label: "More for this server", size: "s", onPress() {
       const pinned = saved.pinned.includes(id);
       openMenu(more.el, { label: "More for this server", items: saved.hidden.includes(id) ? [{ label: "Unhide", onPress: () => put(id, "hidden", false) }] : [
         { label: pinned ? "Unpin" : "Pin to top", icon: iPin, onPress: () => put(id, "pinned", !pinned) },
-        ...(own ? [{ label: "Copy invite link", icon: iLink, onPress: () => void copyInvite(ctx, ask(id, true).then((seen) => seen && seen.d)) }] : []),
-        ...(own && ctx.get("servers.psRegen") && canRegenerate(details.get(id)?.d ?? null) ? [{ label: "New invite link", danger: true, disabled: changing.has(id), onPress: () => { alter(id, "servers.psRegen", { kind: "link" }).catch(() => { /* told there */ }); } }] : []),
+        ...(own ? ownItems(id) : []),
         { label: "Hide", onPress: () => void hide(id) }] });
     } });
     const el = h("li", { class: "ln rx-line", "data-pid": id }, h("div", null, h("div", { class: "ps-nm" }, mask(h("b", null, first.name), "servers"), marks),
-      h("span", { class: "muted small" }, own ? "by you · " : first.owner ? [mask(h("span", null, `by ${first.owner}`), "servers"), " · "] : null, count), renew, switches, faces), go, more.el);
+      h("span", { class: "muted small" }, own ? "by you · " : first.owner ? [mask(h("span", null, `by ${first.owner}`), "servers"), " · "] : null, count), mine?.els), go, more.el);
     let words = "";
-    const row: Omit<Row, "key"> = { el, server: first, off: own ? ctx.near(el, () => { if (!details.has(id)) load1(id); }) : () => {}, fill() {
-      const { playing, max } = row.server, seen = details.get(id), d = seen?.d, full = seen?.full, hidden = saved.hidden.includes(id), over = !!d?.expired;
+    const row: Omit<Row, "key"> = { el, server: first, off: own && !about(id).looks ? ctx.near(el, () => { if (!about(id).looks) look(id, about(id).asks > 0); }) : () => {}, // only the very first reading may be a shared one
+      fill() {
+      const { playing, max } = row.server, hidden = saved.hidden.includes(id);
       count.textContent = max ? `${number(playing)} of ${number(max)} players` : `${number(playing)} playing`;
-      const now = [saved.pinned.includes(id) && "Pinned", over ? "Expired" : d?.active === false && "Inactive"].filter((x) => x !== false);
+      const d = own ? about(id).seen?.d : null;
+      const now = [...(saved.pinned.includes(id) ? ["Pinned"] : []), ...(d?.expired ? ["Expired"] : d?.active === false ? ["Inactive"] : [])];
       if (words !== now.join()) { words = now.join(); marks.replaceChildren(...now.map((x) => badge(x, { tone: x === "Expired" ? "warn" : "neutral" }))); }
       if (go) go.hidden = hidden;
-      if (!own) return;
-      renew.textContent = changing.has(id) ? "Checking…" : seen === undefined ? "Loading details…" : full ? `${full.sub.price > 0 ? `${robux(full.sub.price)} a month · ` : full.sub.price === 0 ? "" : "Price unknown · "}${renewalLine(full)}` : "Details unavailable";
-      const quick = ctx.get("servers.psQuick") && !!d && !over && !hidden;
-      switches.hidden = !quick || (d.active === null && d.friendsAllowed === null);
-      const held = changing.get(id); // the pressed switch waits by itself and keeps the focus
-      if (d) {
-        active.el.hidden = d.active === null; active.set({ ...(held ? {} : { checked: d.active === true }), disabled: !!held && held !== "active" });
-        open.el.hidden = d.friendsAllowed === null; open.set({ ...(held ? {} : { checked: d.friendsAllowed === true }), disabled: d.active === false || (!!held && held !== "friends") });
-      }
-      faces.hidden = !(ctx.get("servers.psFriends") && !hidden && d?.friendsAllowed && d.active !== false && !over);
-      if (!faces.hidden && !faces.firstChild) void drawFaces(faces);
+      mine?.fill(hidden);
     } };
     return row;
   }
@@ -171,7 +252,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
     const { shown, hidden } = arrangePrivate(rows, saved), view = showHidden ? [...shown, ...hidden] : shown;
     title.textContent = loaded ? `Private servers (${shown.length})` : "Private servers";
     hiddenOnes.set({ label: showHidden ? "Hide them again" : `Show ${hidden.length} hidden` }); hiddenOnes.el.hidden = !hidden.length;
-    const keep = new Map(view.map((r) => [r.id, JSON.stringify([r.name, r.owner, r.ownerId, r.accessCode])]));
+    const keep = new Map(view.map((r) => [r.id, JSON.stringify([r.name, r.owner, r.ownerId, r.accessCode, hides("servers")])]));
     for (const [id, r] of drawn) if (keep.get(id) !== r.key) { r.off(); drawn.delete(id); }
     arrange(list, view.map((server) => {
       let r = drawn.get(server.id);
@@ -180,7 +261,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
       return r.el;
     }));
     none.hidden = !loaded || rows.length > 0;
-    status.textContent = [note, rows.length > 0 && !view.length && "Everything is hidden.", loaded && !complete && "This list may be incomplete: Roblox did not send all of it."].filter(Boolean).join(" ");
+    status.textContent = [note, rows.length > 0 && !view.length && "All private servers of this game are hidden.", loaded && !complete && "This list may be incomplete: Roblox did not send all of it."].filter(Boolean).join(" ");
     drawLinks();
   }
 
@@ -194,7 +275,10 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
       if (got.error) store.limited(Promise.reject(got.error)).catch(() => { /* a rate limit starts the countdown everybody shares */ });
       if (got.complete || (!loaded && got.rows.length)) {
         ({ rows, complete } = got); loaded = true;
-        for (const { id } of rows) if (fresh ? details.has(id) : details.get(id) === null) load1(id);
+        for (const r of rows) { // one that was not near the screen yet is read by its row
+          const y = yours.get(r.id);
+          if (y && isMine(r) && (fresh ? y.asks > 0 : y.tried && !y.seen)) look(r.id);
+        }
       } else if (loaded) note = "Couldn't refresh the private servers.";
       else { lost.replaceChildren(failed("Couldn't load the private servers.", got.error, () => void load(true))); lost.hidden = false; }
       wait.hidden = true; draw();
@@ -204,7 +288,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
   // ── saved links ──
   const linkRows = new Map<string, { key: string; el: HTMLElement }>(), linkList = h("ul", { class: "lines", "aria-label": "Saved links" });
   const field = (id: string, label: string, max?: number) => { const t = textField({ label, hideLabel: true, size: "s", placeholder: label, ...(max ? { maxLength: max } : {}), onInput: () => paste.set({ error: null }), onSubmit: () => void keep() }); t.input.id = id; mask(t.input, "servers"); return t; };
-  const paste = field("rx-link-in", "Paste a private server link"), name = field("rx-link-name", "Name (optional)", 60);
+  const paste = field("rx-link-in", "Invite link to a private server"), name = field("rx-link-name", "Name (optional)", 60);
   const keepIt = button({ label: "Save link", size: "s", onPress: () => keep() });
   keepIt.el.id = "rx-link-save";
   let keeping = false;
@@ -224,9 +308,9 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
     return next === now ? now : { ...now, links: insert(now.links, Math.max(0, was.links.findIndex((x) => x.url === l.url)), next.links[0]!) };
   });
   function linkRow(l: SavedLink, when: string): HTMLElement {
-    const open = button({ label: "Open", size: "s", href: l.url }).el;
-    open.title = "Opens Roblox's own join page for this link";
-    return h("li", { class: "ln", "data-url": l.url }, h("div", null, mask(h("b", null, l.name || "Private server link"), "servers"), h("span", { class: "muted small" }, when)), open,
+    const open = button({ label: "Open", size: "s", ...(hides("servers") ? { onPress: () => location.assign(l.url) } : { href: l.url }) }).el;
+    open.title = "Opens a Roblox page that joins the server";
+    return h("li", { class: "ln", "data-url": l.url }, h("div", null, mask(h("b", null, l.name || "Unnamed link"), "servers"), h("span", { class: "muted small" }, when)), open,
       iconButton({ icon: iLink, label: "Copy this link", size: "s", onPress: () => copy(l.url) }).el, iconButton({ icon: iClose, label: "Remove this saved link", size: "s", onPress: () => void forget(l) }).el);
   }
   const links = disclosure({ label: "Saved links", body: [linkList, h("div", { class: "ps-form" }, paste.el, name.el, keepIt.el)] satisfies Child }), linksTitle = links.el.querySelector("button > span")!;
@@ -235,7 +319,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
     const mine = linksFor(saved, placeId), old = new Map(linkRows);
     linkRows.clear();
     arrange(linkList, mine.map((l) => {
-      const when = l.at ? `Saved ${date(l.at)}` : "Saved", key = `${l.name}|${when}`, had = old.get(l.url), el = had?.key === key ? had.el : linkRow(l, when);
+      const when = l.at ? `Saved ${date(l.at)}` : "Saved", key = `${l.name}|${when}|${hides("servers")}`, had = old.get(l.url), el = had?.key === key ? had.el : linkRow(l, when);
       linkRows.set(l.url, { key, el });
       return el;
     }));
@@ -247,7 +331,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
   if (me) ctx.undo(watchSaved(me, SAVED.private, (raw) => { told = true; saved = normalizePrivate(raw); draw(); }));
   /** Read before the first rows are drawn, so a hidden server never flashes, and again at a Refresh: one read can fail. */
   const recall = async () => { if (me && !told) await readSaved(me, SAVED.private, normalizePrivate).then((s) => { if (!told) saved = s; }, () => { /* can't be read: what is shown stays, at first nothing */ }); };
-  ctx.watch(["servers.psQuick", "servers.psFriends", "servers.psRegen", "ui.dateFormat"], draw);
+  ctx.watch(["servers.psQuick", "servers.psFriends", "servers.psRegen", "ui.dateFormat", "streamer.preset", "streamer.p.servers"], draw);
   const el = h("div", { class: "part" }, h("div", { class: "head" }, title, hiddenOnes.el), wait, list, none, lost, status, links.el,
     h("p", { class: "muted small" }, `Pins, hidden servers and saved links (at most ${LINK_CAP}) stay on this device. Roblox's own list is not changed.`));
   draw(); void load(false);

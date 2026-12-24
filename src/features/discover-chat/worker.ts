@@ -1,7 +1,7 @@
 // The background part: the notification checks (an alarm every 5 minutes, only while one is on and has something to check), clicks on our
 // pop-ups, and the DevForum search. Friend notifications ride on the presence check of `servers`: notify/rider.ts.
 // This file only decides whether the alarm is needed. The checks themselves (notify/tick.ts) load once a notification is on.
-import { account, answer, known, onForget, read, readSettings, remember, setAlarm, type Snapshot, type WorkerModule } from "../../core/worker";
+import { account, answer, known, login, onForget, read, readSettings, remember, setAlarm, type Snapshot, type WorkerModule } from "../../core/worker";
 import { searchDevforum } from "./messages";
 import { rideAlong } from "../servers/public";
 import { forget } from "./notify/forget";
@@ -20,7 +20,7 @@ async function decide(s?: Snapshot): Promise<void> {
 }
 async function check({ now = Date.now(), online = navigator.onLine !== false }: { now?: number; online?: boolean } = {}): Promise<string> {
   const { get } = await readSettings(), before = await known();
-  const status = await (await checks()).tick({ now, online, get, ask: asker(120_000), user: async () => { const me = await account({ signal: AbortSignal.timeout(120_000) }, now); await remember(me); return me; } });
+  const status = await (await checks()).tick({ now, online, get, ask: asker(120_000), swaps: () => login.revision(), user: async () => { const me = await account({ signal: AbortSignal.timeout(120_000) }, now); await remember(me); return me; } });
   if (!before) await decide(); // now it is known whose list it is: an empty one needs no alarm
   return status;
 }

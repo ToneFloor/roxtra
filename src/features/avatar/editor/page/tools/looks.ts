@@ -72,7 +72,7 @@ export const screen: Screen = (e, ctx) => {
       cursor = p.next === cursor ? null : p.next;
       list.append(...p.list.map((m) => { const c: Card = { key: `Look ${m.id}`, kind: "Look", id: m.id, name: m.name, type: 0 }; return cardEl(e, { name: m.name, line: m.total === null ? "" : robux(m.total), pic: cardPicture(ctx, c), press: () => wearCard(e, c),
         menu: () => [{ label: "What is in it", onPress: () => contents(e, c) }, { label: "Open its page", onPress: () => openTab(catalogLink(m.id, "Look")) }, "line", { label: "Take down", danger: true, onPress: () => once(() => down(m)) }] }); }));
-      foot.replaceChildren(...(cursor ? [button({ label: "Load more", onPress: () => void more() }).el] : list.children.length ? [] : [emptyState({ title: "Nothing published yet" })]));
+      foot.replaceChildren(...(cursor ? [button({ label: "Load more", onPress: () => void more() }).el] : list.children.length ? [] : [emptyState({ title: "No looks published yet" })]));
     } catch (x) { if (mine === turn && !ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your looks.", x, () => void more())); }
   }
   void more();

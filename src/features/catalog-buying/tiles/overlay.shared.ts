@@ -1,130 +1,205 @@
-// The one set of buttons over a game tile's picture. It moves from tile to tile; each button is a feature of its own and hands its part in.
+// The one set of buttons over the picture of the game card you are on. Each button is a feature of its own that hands its part in here, and takes it
+// away when its setting goes off. The game is read from the card each time: Roblox uses the same card again for another game.
 import { h, type Ctx } from "../../../core";
+import { id, rows } from "../../../core/lookups";
 import { read } from "../../../core/net";
-import { enter, exit, icon, pageCss, real } from "../../../ui";
+import { enter, exit, icon, oops, pageCss, real } from "../../../ui";
 import { THUMB, TILE, tileIds } from "./logic";
 
 export type Game = { placeId: number; universeId: number; name: string };
-type Part = {
-  row: "top" | "middle" | "bottom"; order: number; el: HTMLElement;
-  /** The buttons are on another tile now, or Roblox put another game in it. */
-  show?(card: HTMLElement, g: Game): void;
-  /** Small, in a corner: Play stays the one large button in the middle beside it. */
+export interface Part {
+  row: "top" | "middle" | "bottom";
+  /** Low ones first. */
+  order: number;
+  el: HTMLElement;
+  /** The buttons came to a card, or the card got another game. */
+  show?(card: HTMLElement, game: Game): unknown;
+  /** Small, in a corner: Play still counts as alone beside it. */
   corner?: boolean;
-};
+}
 
-// Sizes follow the picture: 32 px buttons, 28 under 180 px, 24 under 140 px
-const CSS = `:where([data-rx-tb]){position:relative}
-.rx-tb{position:absolute;z-index:5;box-sizing:border-box;pointer-events:none;container-type:size}.rx-tb *{box-sizing:border-box}@media (hover:none){.rx-tb{display:none}}
-.rx-tb-in{--b:32px;--i:18px;--p:8px;--g:6px;display:flex;flex-direction:column;gap:var(--g);height:100%;padding:var(--p);font:600 13px/1 var(--rx-font)}
-.rx-tb-row{display:flex;align-items:center;gap:4px;min-width:0}.rx-tb-row:empty{display:none}.rx-tb-mid{margin-top:auto}.rx-tb-mid:empty{display:flex}
-.rx-tb-b.rx-tb-b,.rx-tb-pill.rx-tb-pill{flex:none;display:flex!important;align-items:center;justify-content:center;height:var(--b)!important;min-height:0!important;margin:0!important;border:0!important;background:var(--rx-surface-0)!important;color:var(--rx-text-strong)!important;box-shadow:var(--rx-shadow-1);font:inherit!important;text-decoration:none!important;cursor:pointer;pointer-events:auto;transition:scale var(--rx-dur-1) var(--rx-ease)}
-.rx-tb-b.rx-tb-b{width:var(--b)!important;min-width:0!important;padding:0!important;border-radius:50%!important}.rx-tb-pill.rx-tb-pill{flex:0 1 auto;min-width:0;padding:0 14px!important;border-radius:var(--rx-pill)!important;white-space:nowrap;overflow:hidden}
-@media (hover:hover){.rx-tb-b.rx-tb-b:hover,.rx-tb-pill.rx-tb-pill:hover{scale:1.06}}.rx-tb-b.rx-tb-b:active,.rx-tb-pill.rx-tb-pill:active{scale:.96}
-.rx-tb :is(.rx-tb-b,.rx-tb-pill,.rx-tb-av):focus-visible{outline:2px solid var(--rx-focus)!important;outline-offset:2px}
-.rx-tb [aria-busy=true]{opacity:.6}
-.rx-tb-b>.k-ic{display:block;width:var(--i);height:var(--i);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.rx-tb-play>.k-ic{fill:currentColor}
-.rx-tb-play{margin-left:auto!important}.rx-tb-pill .rx-tb-s{display:none}
-.rx-tb-solo .rx-tb-top{position:absolute;inset:0;justify-content:center}.rx-tb-solo .rx-tb-play.rx-tb-play{margin:0!important;width:calc(var(--b)*1.6)!important;height:calc(var(--b)*1.6)!important}.rx-tb-solo .rx-tb-play>.k-ic{width:calc(var(--i)*1.6);height:calc(var(--i)*1.6)}
-[data-rx-kebab]:not(.rx-tb-solo) .rx-tb-top,.hover-game-tile .rx-tb:not(.rx-tb-solo) .rx-tb-top{padding-right:40px}
-@container (max-width:179px){.rx-tb-in{--b:28px;--i:16px;--p:6px;font-size:12px}.rx-tb-row:has([data-act=info]):has([data-act=private]) .rx-tb-l{display:none}.rx-tb-row:has([data-act=info]):has([data-act=private]) .rx-tb-s{display:inline}}
-@container (max-width:139px){.rx-tb-in{--b:24px;--i:14px;--p:4px;--g:4px;font-size:11px}.rx-tb-pill.rx-tb-pill{padding:0 8px!important}.rx-tb-pill .rx-tb-l{display:none}.rx-tb-pill .rx-tb-s{display:inline}}
-@container (max-height:119px){.rx-tb-mid{visibility:hidden}}`;
-const NAME = ".game-card-name, [data-sdui-text].text-title-medium, .game-card-name-secondary, .item-card-name", LINK = 'a[href*="/games/"], a[href*="placeId="]';
-
-/** The game tile around an element. A profile has items and communities in the same kind of row: those get nothing. */
-const tileOf = (e: Element) => { const c = e.closest<HTMLElement>(TILE); return c?.querySelector(`${LINK}, .game-card-link`) ? c : null; };
-const thumbOf = (card: Element) => card.querySelector<HTMLElement>(THUMB);
-export const pictureOf = (card: Element): HTMLImageElement | null => card.querySelector<HTMLImageElement>(`:is(${THUMB}) img`);
-/** Read at the moment it is needed: Roblox uses a tile again for another game. */
+// ── the game on a card ──
+const NAME = ".game-card-name,[data-sdui-text].text-title-medium,.game-card-name-secondary,.item-card-name", MENU = ".game-tile-overflow-button";
+/** The first link that says what the card is; an event is no game, whatever else its link names. Not our own pill. */
+function linkOf(card: Element): Element | null {
+  const a = card.querySelector(':is(a[href*="/games/"],a[href*="placeId="],a[href*="/events/"]):not(.rx-tb-pill)');
+  return a && !/^[^?#]*\/events\//.test(a.getAttribute("href") ?? "") ? a : null;
+}
+export const pictureOf = (card: Element): HTMLImageElement | null => card.querySelector(THUMB)?.querySelector("img") ?? null;
 export function gameOf(card: Element): Game {
-  const n = card.querySelector<HTMLElement>(NAME);
-  return { ...tileIds(card.querySelector(LINK)?.getAttribute("href"), card.querySelector("a.game-card-link[id]")?.id), name: (n?.title || n?.textContent || pictureOf(card)?.alt || "").trim() };
+  const a = linkOf(card), n = card.querySelector(NAME);
+  return { ...tileIds(a?.getAttribute("href"), a?.matches(".game-card-link") ? a.id : null), name: n?.getAttribute("title")?.trim() || n?.textContent?.trim() || pictureOf(card)?.alt.trim() || "" };
 }
-/** Look up what the link leaves out: the universe of a place, or the start place of a universe. */
-export async function complete(ctx: Ctx, g: Game): Promise<Game> {
-  const id = (v: unknown) => { if (!Number.isSafeInteger(v) || (v as number) <= 0) throw new Error("No id in the answer"); return v as number; }; // thrown: an unread answer is not kept for the next press
-  if (!g.universeId && g.placeId) g = { ...g, universeId: await read(ctx, `https://apis.roblox.com/universes/v1/places/${g.placeId}/universe`, { maxAge: 3_600_000, retry: false, parse: (v) => id((v as { universeId?: unknown } | null)?.universeId) }).catch(() => 0) };
-  if (!g.placeId && g.universeId) g = { ...g, placeId: await read(ctx, `https://games.roblox.com/v1/games?universeIds=${g.universeId}`, { maxAge: 600_000, retry: false, parse: (v) => id((v as { data?: { rootPlaceId?: unknown }[] } | null)?.data?.[0]?.rootPlaceId) }).catch(() => 0) };
-  return g;
+const usable = (v: unknown): number => { const n = id(v); if (!n) throw new Error("no id"); return n; }; // throwing: the answer is not kept, so the next press asks again
+/** With the missing id looked up; it stays 0 when that fails. `retry: false`: hovering asks too, and a press waits for it, so a 429 ends it at once. */
+export async function complete(ctx: Pick<Ctx, "signal">, game: Game): Promise<Game> {
+  const { placeId, universeId } = game;
+  try {
+    if (placeId && !universeId) return { ...game, universeId: await read(ctx, `https://apis.roblox.com/universes/v1/places/${placeId}/universe`, { retry: false, maxAge: Infinity, parse: (v) => usable((v as { universeId?: unknown } | null)?.universeId) }) }; // a place never changes its universe
+    // not `experience`: that keeps a record without a start place too. Its answers are still used here: same address, same cache. Ten minutes: a start place rarely changes
+    if (universeId && !placeId) return { ...game, placeId: await read(ctx, `https://games.roblox.com/v1/games?universeIds=${universeId}`, { retry: false, maxAge: 600_000, parse: (v) => usable(rows(v)[0]?.["rootPlaceId"]) }) };
+  } catch { /* stays unknown */ }
+  return game;
 }
-/** Inside a press: the game at once when the tile's link has both ids it needs, else a promise. */
-export const placeOf = (ctx: Ctx, card: Element): Game | Promise<Game> => { const g = gameOf(card); return g.placeId ? g : complete(ctx, g); };
+/** At once when the link names the place: Play must start inside the press. */
+export function placeOf(ctx: Pick<Ctx, "signal">, card: Element): Game | Promise<Game> { const g = gameOf(card); return g.placeId ? g : complete(ctx, g); }
 
-const parts = new Set<Part>(), rows = { top: h0("top"), middle: h0("mid"), bottom: h0("bot") };
-function h0(name: string): () => HTMLElement { let el: HTMLElement | undefined; return () => el ??= h("div", { class: `rx-tb-row rx-tb-${name}` }); }
-let box: HTMLElement | null = null, card: HTMLElement | null = null, ears: AbortController | null = null, holds = 0;
-const size = { on: null as ResizeObserver | null };
+// ── how it looks ──
+const PAD = 4, GAP = 4, MARK = "data-rx-tb";
+const ANY = ":is(.rx-tb-b,.rx-tb-pill)";
+// !important: Roblox styles buttons and links by tag, with states. :where: a card that Roblox places itself keeps its own position.
+// z-index: above the price tag (2) and Quick play (4)
+const CSS = `:where([${MARK}]){position:relative}
+.rx-tb{position:absolute;z-index:5;box-sizing:border-box;margin:0;padding:0;pointer-events:none}
+.rx-tb-in{position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;gap:${GAP}px;padding:${PAD}px}
+.rx-tb-row{display:flex;align-items:center;gap:${GAP}px;min-width:0}.rx-tb-row:empty,.rx-tb-flat .rx-tb-mid{display:none}
+.rx-tb-top{margin:var(--down,0) var(--free,0) auto 0}
+.rx-tb ${ANY}{all:unset!important;box-sizing:border-box!important;flex:none!important;display:grid!important;place-items:center!important;width:var(--s,var(--b))!important;height:var(--s,var(--b))!important;border-radius:50%!important;background:var(--rx-surface-2)!important;color:var(--rx-text-strong)!important;box-shadow:0 0 0 1px var(--rx-line-strong),var(--rx-shadow-1)!important;cursor:pointer!important;pointer-events:auto!important;user-select:none!important;-webkit-tap-highlight-color:transparent!important;transition:background-color var(--rx-dur-1) var(--rx-ease),scale var(--rx-dur-1) var(--rx-ease)!important}
+.rx-tb ${ANY}:hover{background:color-mix(in srgb,var(--rx-text-strong) 14%,var(--rx-surface-2))!important}
+.rx-tb ${ANY}:active{background:color-mix(in srgb,var(--rx-text-strong) 22%,var(--rx-surface-2))!important;scale:.94!important}
+.rx-tb :is(.rx-tb-b,.rx-tb-pill,.rx-tb-av):focus-visible{outline:2px solid var(--rx-focus)!important;outline-offset:1px!important;box-shadow:0 0 0 4px var(--rx-surface-0)!important}
+.rx-tb ${ANY}[aria-busy=true]{cursor:progress!important}.rx-tb ${ANY}[aria-busy=true]>*{opacity:.45}
+.rx-tb-b>.k-ic{display:block;width:calc(var(--s,var(--b))*.6);height:calc(var(--s,var(--b))*.6);pointer-events:none}.rx-tb-play>.k-ic{fill:currentColor}
+.rx-tb .rx-tb-play{margin-left:auto!important}.rx-tb-solo .rx-tb-play{--s:var(--big);position:absolute!important;inset:0!important;margin:auto!important}
+.rx-tb .rx-tb-pill{flex:0 1 auto!important;width:auto!important;min-width:0!important;padding:0 5px!important;overflow:hidden!important;border-radius:var(--rx-pill)!important;font:600 12px/1 var(--rx-font)!important;white-space:nowrap!important}
+.rx-tb-long .rx-tb-pill{padding:0 10px!important}.rx-tb-long .rx-tb-s,.rx-tb:not(.rx-tb-long) .rx-tb-l{display:none}`;
 
-const overlay = () => box ??= h("div", { class: "rx-tb", role: "group", "aria-label": "Game actions" }, h("div", { class: "rx-tb-in" }, rows.top(), rows.middle(), rows.bottom()));
+// ── the set ──
+const parts: Part[] = [];
+let set: HTMLElement | null = null, inner: HTMLElement, lines: Record<Part["row"], HTMLElement>, ears: AbortController | null = null, watch: ResizeObserver;
+/** `card`: has the buttons. `host`: the set stands in it, maybe still fading out. `under`: what the mouse or pen is on. */
+let card: HTMLElement | null = null, host: HTMLElement | null = null, pic: Element | null = null, under: Element | null = null, shown = "", holds = 0;
+let at = { x: 0, y: 0, w: 100, h: 100 }; // the set's own px
 
-/** Exactly over the picture, in the tile's own coordinates. */
-function fit(): void {
-  const t = card && thumbOf(card);
-  if (!card || !t) return;
-  const c = card.getBoundingClientRect(), r = t.getBoundingClientRect(), kebab = !!card.querySelector(".game-tile-overflow-button");
-  if (!r.width || !r.height) return;
-  const z = (card as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom || 1; // rects are screen px, also in a zoomed row
-  Object.assign(overlay().style, { left: `${(r.left - c.left) / z - card.clientLeft}px`, top: `${(r.top - c.top) / z - card.clientTop}px`, width: `${r.width / z}px`, height: `${r.height / z}px` });
-  overlay().toggleAttribute("data-rx-kebab", kebab); // Roblox's own "..." menu is top right
-}
-function show(c: HTMLElement): void {
-  if (card === c || !c.isConnected || !thumbOf(c)) return;
-  const moved = !!card, el = overlay();
-  card?.removeAttribute("data-rx-tb");
-  size.on?.disconnect();
-  card = c;
-  c.setAttribute("data-rx-tb", "");
-  c.append(el);
-  fit();
-  size.on ??= new ResizeObserver(fit);
-  size.on.observe(c); const t = thumbOf(c); if (t) size.on.observe(t);
-  if (moved) { el.hidden = false; el.inert = false; } else void enter(el, { from: "fade" }); // from tile to tile nothing plays again
-  const g = gameOf(c);
-  for (const p of parts) p.show?.(c, g);
-}
-/** Take the buttons off the tile. */
-export function letGo(): void {
-  if (!card) return;
-  const c = card;
-  card = null; size.on?.disconnect();
-  void exit(overlay(), { to: "fade" }).then(() => { if (card !== c) c.removeAttribute("data-rx-tb"); });
-}
-const busy = () => holds > 0 || !!card?.matches(":hover") || !!card?.querySelector(".rx-tb :focus-visible");
-/** Keep the buttons while something of theirs is open. The result lets go again. */
-export function hold(): () => void {
-  let on = true; holds++;
-  return () => { if (!on) return; on = false; holds--; if (!busy()) letGo(); };
-}
-function over(e: Event): void {
-  if ((e as PointerEvent).pointerType === "touch" || !(e.target instanceof Element)) return;
-  const c = tileOf(e.target);
-  if (c) { if (c !== card && !holds) show(c); } else if (card && !holds && !card.querySelector(":focus-visible")) letGo(); // a button pressed with the mouse keeps the focus too: that must not hold the bar
-}
-
-/** Hand in a part; it goes when the feature stops. */
-export function tilePart(ctx: Ctx, p: Part): void {
+function build(): HTMLElement {
   pageCss(CSS);
-  if (!parts.size) {
-    ears = new AbortController();
-    const o = { signal: ears.signal, passive: true };
-    document.addEventListener("pointerover", over, o); document.addEventListener("focusin", over, o);
-    document.addEventListener("focusout", () => setTimeout(() => { if (card && !busy()) letGo(); }), o);
-    document.documentElement.addEventListener("pointerleave", () => { if (!holds) letGo(); }, o);
-  }
-  parts.add(p);
-  p.el.style.order = String(p.order);
-  const row = rows[p.row](), after = [...parts].filter((x) => x.row === p.row && x.order > p.order).sort((a, b) => a.order - b.order)[0];
-  row.insertBefore(p.el, after?.el.parentElement === row ? after.el : null);
-  const solo = () => overlay().classList.toggle("rx-tb-solo", [...parts].filter((x) => !x.corner).length === 1 && !!overlay().querySelector(".rx-tb-play"));
-  solo();
-  ctx.undo(() => { parts.delete(p); p.el.remove(); solo(); if (!parts.size) { ears?.abort(); letGo(); } });
-  if (card) p.show?.(card, gameOf(card)); else { const c = ctx.hit && tileOf(ctx.hit); if (c?.matches(":hover,:focus-within")) show(c); }
-}
-/** A round button. `onPress` runs for a real press only, and the tile's own link does not open. */
-export function tileBtn(act: string, label: string, path: string, onPress: (e: MouseEvent, card: HTMLElement) => void): HTMLButtonElement {
-  const el = h("button", { type: "button", class: `rx-tb-b${act === "play" ? " rx-tb-play" : ""}`, "data-act": act, "aria-label": label }, icon(path, 18));
-  for (const t of ["pointerdown", "mousedown", "keydown"]) el.addEventListener(t, (e) => e.stopPropagation());
-  el.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (card && real(e)) onPress(e, card); });
+  const row = (name: string) => h("div", { class: `rx-tb-row rx-tb-${name}` });
+  lines = { top: row("top"), middle: row("mid"), bottom: row("bot") };
+  inner = h("div", { class: "rx-tb-in" }, lines.top, lines.middle, lines.bottom);
+  const el = h("div", { class: "rx-tb", role: "group", "aria-label": "Options for this game" }, inner);
+  // a press on a button is never one on the card. Other keys go on: Escape closes what is open
+  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "auxclick", "dblclick"]) el.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+  for (const type of ["keydown", "keyup"] as const) el.addEventListener(type, (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
+  at = { x: 0, y: 0, w: 100, h: 100 };
+  Object.assign(el.style, { left: "0px", top: "0px", width: "100px", height: "100px" });
   return el;
+}
+function arrange(): void {
+  if (!set) return;
+  for (const name of ["top", "middle", "bottom"] as const) parts.filter((p) => p.row === name).forEach((p, i) => { const now = lines[name].children[i]; if (now !== p.el) lines[name].insertBefore(p.el, now ?? null); });
+  const main = parts.filter((p) => !p.corner);
+  set.classList.toggle("rx-tb-solo", main.length === 1 && main[0]!.el.classList.contains("rx-tb-play"));
+}
+/** Exactly over the picture. Where the set is now says how many screen pixels one of its own is: that holds in any zoomed or scaled row. */
+function place(): void {
+  if (!set || !card || !pic) return;
+  const p = pic.getBoundingClientRect(), now = set.getBoundingClientRect(), k = now.width / at.w, ready = p.width > 0 && p.height > 0 && k > 0;
+  set.style.visibility = ready ? "" : "hidden"; // no size yet: `watch` tells
+  if (!ready) return;
+  at = { x: at.x + (p.left - now.left) / k, y: at.y + (p.top - now.top) / k, w: p.width / k, h: p.height / k };
+  Object.assign(set.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px` });
+  // from here on in screen pixels: 24 is the least a finger or a shaky hand can hit, 32 the kit's small control, and four fit side by side
+  inner.style.zoom = Math.abs(k - 1) < .01 ? "" : String(1 / k);
+  const { width: w, height: high } = p, count = (el: Element) => el.childElementCount, n = count(lines.top) || 1, b = Math.min(32, Math.max(24, Math.min(.16 * w, .3 * high)), (w - 2 * PAD - (n - 1) * GAP) / n), run = (n: number) => n * b + (n - 1) * GAP;
+  // the corner with Roblox's menu: beside it when the top row fits there, else under it
+  const menu = card.querySelector(MENU), m = menu?.getBoundingClientRect(), there = m && m.width > 0;
+  const corner = there ? (m.left < p.right && m.top < p.bottom && m.bottom > p.top ? { w: p.right - m.left, h: m.bottom - p.top } : null) : menu || card.matches(".hover-game-tile") ? { w: 36, h: 36 } : null;
+  const beside = !!corner && run(n) + PAD + GAP + corner.w <= w, down = corner && !beside ? corner.h + GAP - PAD : 0;
+  const px = { "--b": b, "--big": Math.min(48, Math.max(b, Math.min(.34 * w, .5 * high))), "--free": corner && beside ? corner.w + GAP - PAD : 0, "--down": down };
+  for (const [name, v] of Object.entries(px)) set.style.setProperty(name, `${v}px`);
+  set.classList.toggle("rx-tb-flat", run(1 + Number(count(lines.top) > 0) + Number(count(lines.bottom) > 0)) + 2 * PAD + down > high);
+  set.classList.toggle("rx-tb-long", w - 2 * PAD - (count(lines.bottom) - 1) * (b + GAP) >= 113); // "View servers" takes about 95, more in a wide font
+}
+const tell = (p: Part, game: Game): void => { try { if (card) p.show?.(card, game); } catch (e) { oops(e); } };
+
+/** The card around it that can have the buttons: a picture, and a game we can name. */
+function cardOf(el: Element | null): HTMLElement | null {
+  const c = el?.closest<HTMLElement>(TILE);
+  if (!c?.isConnected || !c.querySelector(THUMB)) return null;
+  const g = gameOf(c);
+  return g.placeId || g.universeId ? c : null;
+}
+/** Focus from the keyboard only: a press with the mouse or a finger leaves one too. */
+const keyed = (): HTMLElement | null => { const el = document.activeElement; return el?.matches(":focus-visible") ? cardOf(el) : null; };
+
+function show(next: HTMLElement): void {
+  set ??= build();
+  const came = card !== next, back = !card, game = gameOf(next), key = `${game.placeId}:${game.universeId}`, picture = next.querySelector(THUMB);
+  card = next;
+  if (host !== next) host?.removeAttribute(MARK);
+  host = next; next.setAttribute(MARK, "");
+  arrange();
+  if (set.parentElement !== next) next.append(set);
+  if (came || pic !== picture) { pic = picture; watch.disconnect(); if (pic) watch.observe(pic); watch.observe(next); }
+  place();
+  if (back) void enter(set, { from: "fade" });
+  if (!came && key === shown) return;
+  shown = key;
+  for (const p of [...parts]) tell(p, game);
+}
+function leave(): void {
+  if (!set || !card) return;
+  card = pic = null; watch.disconnect();
+  void exit(set, { to: "fade" }).then((gone) => { if (gone && !card) { host?.removeAttribute(MARK); host = null; } });
+}
+/** `first`: the card of what just happened. Without one they stay where they are as long as the pointer or the keyboard is there. */
+function settle(first: HTMLElement | null = null): void {
+  if (holds || !parts.length || !matchMedia("(any-hover:hover)").matches) return;
+  const mouse = cardOf(under), key = keyed(), next = first ?? (card && (mouse === card || key === card) ? card : mouse ?? key);
+  if (next) show(next); else leave();
+}
+
+function listen(): void {
+  ears = new AbortController();
+  const o = { capture: true, passive: true, signal: ears.signal };
+  watch = new ResizeObserver(() => {
+    if (!card || pic?.isConnected) return place();
+    if (under && !under.isConnected && card.isConnected) under = card; // Roblox drew the card anew under the pointer
+    settle();
+  });
+  const point = (e: PointerEvent) => {
+    if (e.pointerType === "touch" || e.target === under && (!card || card.contains(under))) return;
+    under = e.target instanceof Element ? e.target : null;
+    settle(cardOf(under));
+  };
+  document.addEventListener("pointerover", point, o);
+  document.addEventListener("pointermove", point, o); // back to a pointer that rested while the keyboard took them elsewhere, or that was there before us
+  document.addEventListener("pointerout", (e) => { if (e.pointerType !== "touch" && !e.relatedTarget) { under = null; settle(); } }, o); // out of the window
+  document.addEventListener("transitionend", (e) => { if (e.target instanceof Element && card?.contains(e.target) && !set?.contains(e.target)) place(); }, o); // a card that grew by a transform: `watch` does not see that
+  document.addEventListener("focusin", () => settle(keyed()), o);
+  document.addEventListener("focusout", (e) => { if (!e.relatedTarget) queueMicrotask(settle); }, o); // later: moving the set takes the focus from its button too
+}
+function end(): void {
+  ears?.abort(); watch.disconnect(); set?.remove(); host?.removeAttribute(MARK);
+  ears = set = card = host = pic = under = null;
+}
+
+export function tilePart(ctx: Ctx, part: Part): void {
+  if (ctx.signal.aborted) return;
+  parts.push(part); parts.sort((a, b) => a.order - b.order);
+  if (!ears) listen();
+  ctx.undo(() => { parts.splice(parts.indexOf(part), 1); part.el.remove(); if (parts.length) { arrange(); place(); } else end(); });
+  if (card) { arrange(); place(); tell(part, gameOf(card)); return; }
+  // we load on the first hover, so the pointer is mostly there already. After a tap :hover stays too; a tap is a press, so then the next move of a mouse decides
+  if (!under && ctx.hit?.matches(":hover") && !(navigator.maxTouchPoints && navigator.userActivation.isActive)) under = ctx.hit;
+  settle();
+}
+
+/** A round button. `onPress` runs for a real press only, with the card it is on. */
+export function tileBtn(act: string, label: string, path: string, onPress: (e: MouseEvent, card: HTMLElement) => unknown): HTMLButtonElement {
+  const el = h("button", { type: "button", class: `rx-tb-b${act === "play" ? " rx-tb-play" : ""}`, "data-act": act, "aria-label": label }, icon(path, 16));
+  el.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (!card?.contains(el) || !real(e)) return;
+    const work = onPress(e, card);
+    if (work instanceof Promise) work.catch(oops);
+  });
+  return el;
+}
+export const letGo = (): void => leave();
+/** They stay where they are until the result is called. */
+export function hold(): () => void {
+  let on = true;
+  holds++;
+  return () => { if (!on) return; on = false; holds--; settle(); };
 }

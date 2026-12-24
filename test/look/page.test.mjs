@@ -147,6 +147,12 @@ test("undo of a layout edit: only its own lists, and only while nobody changed t
   assert.equal(await m.undoLayout(one), true); assert.deepEqual(kept(), ["/a,/b", "", "sort:continue"], "Home was changed since, and stays");
   const two = await turned(); await m.editLayout((c) => ({ sidebar: { ...c.sidebar, hidden: ["/a"] } }));
   assert.equal(await m.undoLayout(two), false); assert.deepEqual(kept(), ["/b,/a", "/a", "sort:continue"], "the newer edit stays");
+  // two links removed one after the other, then a new one that takes over an old key: the undo of the first brings only that one back, in its place
+  const link = (n, label) => ({ key: `custom:${n}`, label, url: `/${label}` }), bar = () => { const { order, links } = chrome.storage.local.data["roxtra.layout"].sidebar; return order.map((k) => links.find((l) => l.key === k)?.label ?? k).join(); };
+  const drop = (label) => m.editLayout(({ sidebar: s }) => { const { key } = s.links.find((l) => l.label === label), not = (k) => k !== key; return { sidebar: { order: s.order.filter(not), hidden: s.hidden.filter(not), links: s.links.filter((l) => l.key !== key) } }; });
+  await m.editLayout(() => ({ sidebar: { order: ["custom:1", "/a", "custom:2"], hidden: [], links: [link(1, "A"), link(2, "B")] } }));
+  const a = await drop("A"), b = await drop("B"); await m.editLayout(({ sidebar: s }) => ({ sidebar: { ...s, order: [...s.order, "custom:1"], links: [link(1, "C")] } }));
+  assert.equal(await m.undoLayout(a), true); assert.equal(bar(), "A,/a,C"); assert.equal(await m.undoLayout(b), true); assert.equal(bar(), "A,/a,C,B");
 });
 
 test("streamer mode: masks first, a copy for the next page, gone when off; a read that fails keeps the masks", async () => {

@@ -59,11 +59,11 @@ export async function lookUp(life: Life, users: readonly number[], want: Want, s
   };
   // Roblox answers a request it does not like with 200 and an empty list: that is no answer about anybody
   const account = async () => {
-    const old = stale(c, users, "u", now), need = want.account === "one" ? [...new Set([...old, ...users.filter((user) => c[user]?.b === undefined)])] : old; // "many" does not learn who is banned
+    const need = [...new Set([...stale(c, users, "u", now), ...users.filter((user) => c[user]?.[want.account === "one" ? "b" : "c"] === undefined)])]; // "many" does not learn who is banned, and "one" may come without a date
     if (!need.length || !want.account) return;
-    if (want.account === "one") await Promise.all(need.map((user) => read(life, `https://users.roblox.com/v1/users/${user}`, { parse: parsed(parseUserRow) }).then((u) => { Object.assign(slot(user), { u: now, b: u.banned ? 1 : 0 }, u.created === null ? {} : { c: u.created }); }, lost)));
+    if (want.account === "one") await Promise.all(need.map((user) => read(life, `https://users.roblox.com/v1/users/${user}`, { parse: parsed(parseUserRow) }).then((u) => { Object.assign(slot(user), { u: now, b: u.banned ? 1 : 0 }, (u.created ?? 0) > 0 ? { c: u.created } : {}); }, lost)));
     else await Promise.all(chunk(need, 100).map((part) => read(life, "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights", { body: { userIds: part.map(String), rankingStrategy: "tc_info_boost" }, retry: false, parse: parseCreated })
-      .then((got) => { if (!got.size) lost(); for (const [user, at] of got) Object.assign(slot(user), fresh(c[user]?.u, now) ? {} : { b: undefined }, { u: now, c: at }); }, lost)));
+      .then((got) => { for (const [user, at] of got) Object.assign(slot(user), fresh(c[user]?.u, now) ? { c: at } : { b: undefined, u: now, c: at }); }, lost)));
     step();
   };
   await Promise.all([want.groups ? groups() : null, account()]);
@@ -74,7 +74,7 @@ export async function lookUp(life: Life, users: readonly number[], want: Want, s
 
 /** When the account of each person was made. Signed in only. */
 export function parseCreated(a: unknown): Map<number, number> {
-  if (!isObj(a) || !Array.isArray(a["userInsights"])) throw new Error("not an answer");
+  if (!isObj(a) || !Array.isArray(a["userInsights"]) || !a["userInsights"].length) throw new Error("not an answer");
   return new Map(a["userInsights"].filter(isObj).flatMap((row) => {
     const user = num(row["targetUser"]), made = list(row["profileInsights"]).filter(isObj).map((i) => i["accountCreationDateInsight"]).find(isObj)?.["accountCreatedDateTime"], at = isObj(made) ? Number(made["seconds"]) * 1000 : 0;
     return user && at > 0 ? [[user, at] as const] : [];

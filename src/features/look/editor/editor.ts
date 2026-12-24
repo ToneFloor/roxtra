@@ -81,7 +81,11 @@ async function editor(tab: LayoutTab): Promise<Editor> {
       if (key) void quiet(edit((now) => { const next = moved(r, now, live, setting, key, order[to + 1] ?? null); return next && { [r]: next }; }).finally(draw));
     } });
     const form = r === "home" ? null : linkForm(r), reset = (order: boolean, said: string) => quiet(edit(() => ({ [r]: emptyList() }), said, r === "home" ? order : undefined));
-    const resets = h("div", { class: "bar" }, button({ label: r === "home" ? "Roblox order" : `Reset ${NAMES[r].toLowerCase()}`, kind: "quiet", size: "s", onPress: () => reset(false, r === "home" ? "Home is back in Roblox's order" : `${NAMES[r]} is back to Roblox's`) }).el,
+    const resets = h("div", { class: "bar" }, button({ label: r === "home" ? "Roblox order" : `Reset ${NAMES[r].toLowerCase()}`, kind: "quiet", size: "s", onPress: async () => {
+      const n = cfg[r].links.length;
+      if (n && !await confirm({ signal: life.signal, title: `Reset the ${NAMES[r].toLowerCase()}?`, body: `It goes back to Roblox's own layout. The ${n === 1 ? "link" : `${n} links`} you added ${n === 1 ? "goes" : "go"} too.`, confirm: "Reset", danger: true })) return;
+      await reset(false, r === "home" ? "Home is back in Roblox's order" : `${NAMES[r]} is back to Roblox's`);
+    } }).el,
       r === "home" ? button({ label: "ROXTRA order", kind: "quiet", size: "s", onPress: () => reset(true, "Friends, Continue and Favorites come first") }).el : null);
     redraw = () => { const fresh = liveItems(r); if (fresh.length) live = fresh; draw(); };
     draw();

@@ -1,10 +1,10 @@
-// 0.8.0's checks (test/unit/ugctester.test.mjs), unchanged: ids out of pasted text and links, and the avatar that is shown.
+// Ids out of pasted text and links, the avatar that is shown, and what the lookups give back.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../kit.mjs";
 const m = await load("features/catalog-buying/tester/look.ts");
 
-test("0.8.0's checks", () => {
+test("pasted ids, and the avatar that is shown", () => {
 // ── parseRefs ──
 assert.deepEqual(m.parseRefs("123 456,789;123"), [{ id: 123, kind: "asset" }, { id: 456, kind: "asset" }, { id: 789, kind: "asset" }], "numbers, any separator, duplicates dropped");
 assert.deepEqual(m.parseRefs(`https://www.roblox.com/catalog/1028606/Red-Baseball-Cap
@@ -17,11 +17,11 @@ rbxassetid://111 https://www.roblox.com/item.aspx?id=222`).map((r) => r.kind[0] 
 ["a1028606", "a5", "b192", "a77", "a88", "a99", "a111", "a222"]);
 assert.deepEqual(m.parseRefs("https://www.roblox.com/bundles/5 5"), [{ id: 5, kind: "bundle" }, { id: 5, kind: "asset" }], "bundle 5 and asset 5 are different things");
 assert.deepEqual(m.parseRefs("hello -5 0 1.5 https://example.com/x"), [], "nothing that is not an id");
-assert.equal(m.parseRefs(Array.from({ length: 50 }, (_, i) => i + 1).join(" ")).length, m.MAX_REFS);
+assert.equal(m.parseRefs(Array.from({ length: m.MAX_REFS + 20 }, (_, i) => i + 1).join(" ")).length, m.MAX_REFS);
 assert.deepEqual(m.parseRefs(null), []);
 
 // ── composeLook ──
-const me = { playerAvatarType: "R15", scales: { height: 1 }, bodyColor3s: { headColor3: "FFCC99" },
+const me = { playerAvatarType: "R15", scales: { height: 1 }, bodyColor3s: { headColor3: "11AA55" },
   assets: [{ id: 1, assetType: { id: 11, name: "Shirt" } }, { id: 2, assetType: { id: 8, name: "Hat" } }] };
 const frozen = JSON.stringify(me);
 {
@@ -37,9 +37,9 @@ const frozen = JSON.stringify(me);
   assert.equal(JSON.stringify(me), frozen, "the base is never changed");
 }
 {
-  const { avatar } = m.composeLook({ base: null, items: [{ id: 5, name: "Pants", assetTypeId: 12, on: true }], rig: "R6", color: "#a05f35" });
+  const { avatar } = m.composeLook({ base: null, items: [{ id: 5, name: "Pants", assetTypeId: 12, on: true }], rig: "R6", color: "#12ab9f" });
   assert.equal(avatar.playerAvatarType, "R6", "rig switch");
-  assert.deepEqual(Object.values(avatar.bodyColor3s), Array(6).fill("A05F35"), "one colour on all six parts");
+  assert.deepEqual(Object.values(avatar.bodyColor3s), Array(6).fill("12AB9F"), "one colour on all six parts");
   assert.deepEqual(avatar.assets.map((a) => [a.id, a.assetType.id]), [[5, 12]], "mannequin + the item");
 }
 {
@@ -51,8 +51,9 @@ const frozen = JSON.stringify(me);
 assert.equal(m.layeredOnR6({ base: me, items: [{ id: 1, name: "", assetTypeId: 67, on: true }], rig: "R6", color: null }), true);
 assert.equal(m.layeredOnR6({ base: me, items: [{ id: 1, name: "", assetTypeId: 67, on: true }], rig: null, color: null }), false);
 assert.equal(m.hex6("#abcdef"), "ABCDEF"); assert.equal(m.hex6("abc"), null);
-assert.match(m.whyNot(1), /Shirt, Pants or T-Shirt ID/);
-assert.match(m.whyNot(61), /emotes/i);
+// a picture, something that moves and an unknown kind each have their own reason
+assert.ok(m.whyNot(1) && m.whyNot(61) && m.whyNot(0)); assert.equal(new Set([1, 61, 0].map(m.whyNot)).size, 3); assert.equal(m.whyNot(13), m.whyNot(1));
+for (const t of [48, 56, 78]) assert.equal(m.whyNot(t), m.whyNot(61));
 });
 
 test("a bundle that is also sold as single parts, unknown ids and at most 10 lone lookups", async () => {
@@ -72,4 +73,11 @@ test("no answer is not the same as not found", async () => {
   const { fakePage, fakeRoblox } = await import("../kit.mjs"); fakePage(); fakeRoblox(() => ({ status: 503 }));
   const F = await load("features/catalog-buying/tester/find.ts"), got = await F.find({ signal: new AbortController().signal }, [{ id: 5, kind: "asset" }, { id: 900, kind: "bundle" }]);
   assert.equal(got[0][0].lost, true); assert.equal(got[1], null);
+});
+
+// Breaks if a long paste loses what is over the limit without a word, or a number too long for JavaScript becomes another item.
+test("ids over the limit are kept apart, and none is rounded", async () => {
+  const { takeRefs, MAX_REFS } = await load("features/catalog-buying/tester/refs.ts"), { refs, rest } = takeRefs(Array.from({ length: MAX_REFS + 2 }, (_, i) => i + 1).join(" "));
+  assert.equal(refs.length, MAX_REFS); assert.deepEqual(rest.map((r) => r.id), [MAX_REFS + 1, MAX_REFS + 2]);
+  assert.deepEqual(takeRefs("9007199254740993 /bundles/9007199254740993").refs, []);
 });

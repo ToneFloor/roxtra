@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakePage, later, load } from "../kit.mjs";
-const { takeTurn, lastTurn } = await load(null, { code: `export * from "./features/avatar/timed/turn.shared"; export * from "./features/avatar/look/rotate";` });
+const { takeTurn, lastTurn, ROTATOR_CLAIM_STALE_MS: STALE } = await load(null, { code: `export * from "./features/avatar/timed/turn.shared"; export * from "./features/avatar/look/rotate";` });
 const T0 = 10_000_000, MIN = 60_000;
 /** The page is gone: what it waited for never comes. */
 const gone = () => new Promise(() => {});
@@ -57,25 +57,25 @@ test("other outfits picked while it reads: nothing is worn", async () => {
   assert.equal(await takeTurn(5, tools), false); assert.deepEqual(w.worn, []); assert.equal(w.s.claim, null);
 });
 const busy = () => { throw Object.assign(new Error("busy"), { status: 503 }); };
-test("the page goes away before anything was sent: a minute later the same turn is taken again", async () => { // breaks if taking the turn moves lastRotatedAt: then a whole interval is lost, up to a day
+test("the page goes away before anything was sent: once its claim is old the same turn is taken again", async () => { // breaks if taking the turn moves lastRotatedAt: then a whole interval is lost, up to a day
   for (const at of ["sleep", "outfit"]) {
     const { w, tools } = setup(); void takeTurn(5, { ...tools, [at]: gone }); await later();
-    assert.equal(await takeTurn(5, { ...tools, now: () => T0 + MIN / 2 }), false, `${at}: it may still be at it`); assert.deepEqual(w.worn, [], at);
-    assert.equal(await takeTurn(5, { ...tools, now: () => T0 + MIN }), true, at); assert.deepEqual(w.worn, [12], at);
+    assert.equal(await takeTurn(5, { ...tools, now: () => T0 + STALE - 1 }), false, `${at}: it may still be at it`); assert.deepEqual(w.worn, [], at);
+    assert.equal(await takeTurn(5, { ...tools, now: () => T0 + STALE }), true, at); assert.deepEqual(w.worn, [12], at);
   }
 });
 test("the page goes away half way through an outfit: that is what is said, and nobody sends it again", async () => { // breaks if it is saved only after the last request
   const { w, tools } = setup(), half = { ...tools, outfit: async (id) => ({ name: `o${id}`, wear: async (still) => { if (await still()) w.worn.push(id); return gone(); } }) };
   void takeTurn(5, half); await later();
-  assert.deepEqual(w.worn, [12]); assert.equal(lastTurn(w.s), "o12 may be only partly on");
-  for (const ms of [MIN / 2, MIN, 4 * MIN]) assert.equal(await takeTurn(5, { ...tools, now: () => T0 + ms }), false);
-  assert.equal(await takeTurn(5, { ...tools, now: () => T0 + 5 * MIN }), true); assert.deepEqual(w.worn, [12, 11], "an interval later the one after it"); assert.equal(lastTurn(w.s), "now o11");
+  assert.deepEqual(w.worn, [12]); assert.match(lastTurn(w.s), /o12/); assert.notEqual(lastTurn(w.s), lastTurn({ ...w.s, lastResult: "worn" }), "not said as if all of it is on");
+  for (const ms of [STALE - 1, STALE, 4 * MIN]) assert.equal(await takeTurn(5, { ...tools, now: () => T0 + ms }), false);
+  assert.equal(await takeTurn(5, { ...tools, now: () => T0 + 5 * MIN }), true); assert.deepEqual(w.worn, [12, 11], "an interval later the one after it"); assert.match(lastTurn(w.s), /o11/); assert.equal(w.s.lastResult, "worn");
 });
 test("a turn so slow that another tab took it over sends nothing", async () => { // breaks if only the saved outfit is compared, not the claim
   const { w, tools } = setup(); let go; const wait = new Promise((r) => { go = r; });
   const slow = takeTurn(5, { ...tools, outfit: async () => ({ name: "x", wear: async (still) => { await wait; if (!await still()) return false; w.worn.push("twice"); return true; } }) });
-  await later(); assert.equal(await takeTurn(5, { ...tools, now: () => T0 + MIN }), true);
-  go(); assert.equal(await slow, false); assert.deepEqual(w.worn, [12]); assert.equal(lastTurn(w.s), "now o12");
+  await later(); assert.equal(await takeTurn(5, { ...tools, now: () => T0 + STALE }), true);
+  go(); assert.equal(await slow, false); assert.deepEqual(w.worn, [12]); assert.match(lastTurn(w.s), /o12/); assert.equal(w.s.lastResult, "worn");
 });
 test("nothing was sent yet (no answer for the outfit, switched off, another change still runs): the same outfit is due again, not skipped", async () => {
   for (const [name, outfit] of [["the outfit", async () => busy()], ["switched off", async () => { throw new DOMException("Stopped", "AbortError"); }], ["the turn", async () => ({ name: "x", wear: async () => { throw new Error("another change"); } })], ["what is worn", async () => ({ name: "x", wear: async () => false })]]) {
@@ -84,10 +84,17 @@ test("nothing was sent yet (no answer for the outfit, switched off, another chan
     tools.outfit = good; assert.equal(await takeTurn(5, tools), true, name); assert.deepEqual(w.worn, [12], name); assert.equal(w.s.claim, null, name);
   }
 });
-test("an outfit that never answers does not hold up the others: after five times the one after it is next", async () => {
+test("switched off or stopped on purpose right before the first request: not counted as a lost answer", async () => { // breaks if leaving leaves a count in the claim: a few of them and a good outfit is passed over
+  const off = async () => { throw new DOMException("Stopped", "AbortError"); };
+  for (const change of [null, { outfitIds: [21, 22] }]) {
+    const { w, tools } = setup(); tools.outfit = async () => ({ name: "x", wear: change ? async (still) => { w.s = { ...w.s, ...change }; return await still(); } : off });
+    assert.equal(await takeTurn(5, tools), false); assert.deepEqual([w.s.claim, w.s.lastOutfitId, w.s.lastResult, w.s.enabled], [null, 11, "worn", true]);
+  }
+});
+test("an outfit that never answers does not hold up the others: after a few times the one after it is next", async () => {
   const { w, tools } = setup({ outfit: async () => busy() }); let n = 0;
-  while (w.s.lastResult !== "failed" && n < 20) { n++; assert.equal(await takeTurn(5, tools), false); }
-  assert.equal(n, 5); assert.deepEqual([w.s.lastOutfitId, w.s.lastOutfitName, w.s.lastRotatedAt, w.s.claim], [12, null, T0, null]);
+  while (w.s.lastResult !== "failed" && n < 10) { n++; assert.equal(await takeTurn(5, tools), false); }
+  assert.ok(n > 1, "one lost answer is not enough"); assert.deepEqual([w.s.lastOutfitId, w.s.lastOutfitName, w.s.lastRotatedAt, w.s.claim], [12, null, T0, null]);
 });
 test("an outfit that fails or does not answer is not tried again: the one after it is next", async () => {
   let sent = 0;
@@ -104,10 +111,11 @@ test("a hidden tab leaves the turn to the others, and goes on when it is shown",
   const page = fakePage(), { w, tools } = setup(), timers = [], rot = globalThis.rot = { ...tools, claims: 0, change: (...a) => (rot.claims++, tools.change(...a)) }, EL = `const el = () => document.createElement("div"); export `;
   const { start } = await load("features/avatar/timed/rotator.feature.ts", { stub: {
     "ui": `${EL} const button = () => ({ el: el() }), mount = () => ({ box: el() });`, "ui/toast.shared": "export const dock = () => () => {};", "core/net": "export const freshViewer = rot.who, sleep = rot.sleep;", "features/avatar/net": "export const viewer = () => 5;",
-    "features/avatar/timed/store.shared": "export const readRotator = rot.read, changeRotator = rot.change, watchRotator = () => {};", "features/avatar/api/avatar.shared": "export const change = async () => ({ state: 'done' });", "features/avatar/api/wearable.shared": "export const wearable = async () => ({ name: 'o', look: {} });" } });
+    "features/avatar/timed/store.shared": "export const readRotator = rot.read, changeRotator = rot.change, watchRotator = () => {};", "features/avatar/api/avatar.shared": "export const change = async (_c, _u, _l, { still }) => { await still(); return { state: 'partly', unseen: true }; };", "features/avatar/api/wearable.shared": "export const wearable = async () => ({ name: 'o', look: {} });" } });
   document.hidden = true; await start({ signal: new AbortController().signal, undo() {}, on: (t, type, run) => t.addEventListener(type, run), after: (_ms, run) => { timers.push(run); return () => {}; } });
   await later(5); timers.pop()(); await later(10); assert.equal(rot.claims, 0); assert.equal(w.s.lastOutfitId, 11);
   document.visibilityState = "visible"; page.show(true); await later(5); timers.pop()(); await later(20); assert.equal(w.s.lastOutfitId, 12);
+  assert.match(lastTurn(w.s), /could not be confirmed/, "the last answer was lost and the avatar can't be read: nobody knows that only part of it is on");
 });
 test("a claim without a time, from an older version, stops nobody", async () => {
   const { w, tools } = setup(); w.s.claim = "dead";

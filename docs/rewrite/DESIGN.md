@@ -43,7 +43,7 @@ Each part loads once, and only on pages with a feature that imports it. Import f
 
 ## One way for each of these
 - Taking one entry off a list of ours: at once, then `undoable("Bee Swarm removed", undo)`. `confirm` first, and it says what goes: emptying a list, deleting what takes other things along (a playlist with games, a category with people in it, an avatar kept on this device), resetting what somebody typed, and anything on the Roblox account. The way back is offered after both.
-- Hiding: "Hide", at once, then `undoable`. The way back is called "Unhide", for all of them "Unhide all".
+- Hiding: "Hide", at once, then `undoable`. The way back is called "Unhide", for all of them "Unhide all", with the number where a list shows them.
 - "Load more" stands only while there is more. It is grey only while Roblox makes us wait and nothing loaded is left to show, and then says why. At the end the line with the count says that this is everything.
 - A filter that is on shows in its button: "Filter (2)". "Clear filters" is the last thing in its box, and the button of the empty state when filters hide everything.
 - A tick box chooses what a list shows, or is one part of a form. A switch turns something on or off by itself.

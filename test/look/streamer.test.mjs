@@ -21,6 +21,10 @@ assert.deepEqual([...m.PART_IDS].sort(), [...ids].sort(), "part list changed: up
 
 const S = (o) => ({ "streamer.preset": "custom", ...Object.fromEntries(ids.map((id) => [m.partKey(id), false])), ...o });
 const has = (css, id) => css.includes(MARK[id]);
+/** The rules of a sheet, and the selectors that stand on their own in a rule's list (what is inside brackets doesn't count). */
+const rules = (css) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, sel, look]) => ({ sel: sel.trim(), look }));
+const list = (sel) => { let s = sel.replace(/^:(?:is|where)\((.*)\)$/s, "$1"); while (/\([^()]*\)/.test(s)) s = s.replace(/\([^()]*\)/g, ""); return s.split(",").map((x) => x.trim()); };
+const lookOf = (part, one) => rules(m.buildPartsCss([part])).filter((r) => list(r.sel).includes(one)).map((r) => r.look).join(";");
 
 // Off: empty CSS, so the style tag is never created
 assert.equal(m.streamerCss({ "streamer.preset": "off" }), "");
@@ -64,11 +68,11 @@ assert.ok(!/:hover/.test(m.buildPartsCss(ids)), "no :hover rule may exist in the
 assert.ok(!/visibility:visible|filter:none|display:block/.test(css), "nothing may un-hide");
 // Robux and personal text uses visibility (blur can leak digits); names use blur
 // breaks when the birthday lists are hidden only on the settings page: they can be read on stream wherever else Roblox shows them
-for (const id of ["MonthDropdown", "DayDropdown", "YearDropdown"]) assert.match(m.buildPartsCss(["personal"]), new RegExp(`^:is\\((?:#[\\w-]+,)*#${id},[^{]*\\{visibility:hidden`), id);
-assert.match(m.buildPartsCss(["robux"]), /^:is\([^)]*#navigation-robux-container[^{]*\)\{visibility:hidden/);
-assert.match(m.buildPartsCss(["friends"]), /^:is\([^{]*\)\{filter:blur/);
-// Every rule is wrapped in forgiving :is() and braces balance
-for (const id of ids) { const c = m.buildPartsCss([id]); assert.ok(c.split("{").length === c.split("}").length && c.startsWith(":is("), id); }
+for (const id of ["MonthDropdown", "DayDropdown", "YearDropdown"]) assert.match(lookOf("personal", `#${id}`), /visibility:\s*hidden/, id);
+assert.match(lookOf("robux", "#navigation-robux-container"), /visibility:\s*hidden/);
+assert.match(lookOf("friends", ".friends-carousel-tile"), /filter:\s*blur/);
+// A selector the browser refuses can't switch a whole rule off (:is and :where forgive it), and braces balance
+for (const id of ids) { const c = m.buildPartsCss([id]); assert.ok(c.split("{").length === c.split("}").length && rules(c).length && rules(c).every((r) => /^:(is|where)\(/.test(r.sel)), id); }
 // CHANGED: the pill is its own part in the kit's stack now. It shows exactly while something is hidden (hiddenParts), which is when there is a sheet.
 assert.ok(m0.hiddenParts((k) => S({})[k]).length === 0 && css.length > 0);
 

@@ -1,34 +1,68 @@
-// What the private servers block shows about your own server. Every field may be missing in Roblox's answer, and missing is never "no".
+// What Roblox's answer about one of your own private servers says. A field that is missing is unknown: never "no" and never "free".
 import { asPrice, gameOf, isExpired, type Ps } from "./parse";
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isArray(v) ? v as Obj : null;
-const flag = (v: unknown): boolean | null => typeof v === "boolean" ? v : null;
+export type VipDetails = {
+  /** "" when there is none. */
+  link: string;
+  /** null, here and below: Roblox did not say. */
+  active: boolean | null; expired: boolean;
+  /** End of the paid time, ms. */
+  expiresAt: number | null;
+  /** Robux a month, NaN when Roblox did not say. */
+  price: number;
+  /** false: it will end. */
+  renews: boolean | null; friendsAllowed: boolean | null;
+};
 
-export type VipDetails = { link: string; active: boolean | null; expired: boolean; expiresAt: number | null; /** NaN: Roblox did not say. */ price: number; /** false: it will end. */ renews: boolean | null; friendsAllowed: boolean | null };
-/** GET games/v1/vip-servers/{id}. The subscription fields are not checked signed in. */
+type Part = { readonly [field: string]: unknown };
+/** The tag tells a plain object from a list, null and simple values in one check. */
+const partOf = (json: unknown) => ({}).toString.call(json) === "[object Object]" ? json as Part : null;
+const said = (v: unknown): boolean | null => typeof v === "boolean" ? v : null;
+
 export function normalizeVipDetails(raw: unknown): VipDetails | null {
-  const r = obj(raw), s = obj(r?.["subscription"]);
-  if (!r) return null;
-  const date = s?.["expirationDate"] ?? r["expirationDate"], end = Date.parse(typeof date === "string" ? date : ""), known = Number.isFinite(end);
+  const top = partOf(raw);
+  if (!top) return null;
+  const sub = partOf(top["subscription"]) ?? {}, expirationDate = sub["expirationDate"] ?? top["expirationDate"]; // older answers have these outside
+  const end = typeof expirationDate === "string" ? Date.parse(expirationDate) : NaN;
   return {
-    link: typeof r["link"] === "string" ? r["link"] : "", active: flag(r["active"]), expired: isExpired({ ...s, expirationDate: date }),
-    expiresAt: known ? end : null, price: asPrice(s?.["price"] ?? r["priceInRobux"]),
-    renews: flag(s?.["hasRecurringProfile"] ?? s?.["willRenew"] ?? r["willRenew"]), friendsAllowed: flag(obj(r["permissions"])?.["friendsAllowed"]),
+    link: typeof top["link"] === "string" ? top["link"] : "",
+    active: said(top["active"]),
+    expired: isExpired({ ...sub, expirationDate }),
+    expiresAt: Number.isNaN(end) ? null : end,
+    price: asPrice(sub["price"] ?? top["priceInRobux"]),
+    renews: said(sub["hasRecurringProfile"] ?? sub["willRenew"] ?? top["willRenew"]),
+    friendsAllowed: said(partOf(top["permissions"])?.["friendsAllowed"]),
   };
 }
-/** The same server for a change and its confirm. Everything is from this one answer about this id. null: the answer is about something else. */
+
+/** One answer in two forms: `d` to show, `ps` for a change and its question. null: it is not about server `id`. */
 export function seenServer(raw: unknown, id: string): { d: VipDetails; ps: Ps } | null {
-  const d = normalizeVipDetails(raw), o = obj(raw);
-  if (!d || String(o?.["id"]) !== id) return null;
-  return { d, ps: { id: Number(id), name: typeof o?.["name"] === "string" ? o["name"].trim() : "", active: d.active === true, link: d.link, joinCode: "", game: gameOf(raw),
-    sub: { active: d.renews === true, expired: d.expired, expirationDate: d.expiresAt ? new Date(d.expiresAt).toISOString() : "", price: d.price, canRenew: false, insufficient: false, priceChanged: false }, friendsAllowed: d.friendsAllowed === true, users: [] } };
+  const top = partOf(raw), d = normalizeVipDetails(raw);
+  if (!top || !d || String(top["id"]) !== id) return null;
+  return { d, ps: {
+    id: Number(id), name: typeof top["name"] === "string" ? top["name"].trim() : "", game: gameOf(raw), link: d.link,
+    active: d.active === true, friendsAllowed: d.friendsAllowed === true,
+    sub: {
+      active: partOf(top["subscription"])?.["active"] === true, expired: d.expired, price: d.price, expirationDate: d.expiresAt === null ? "" : new Date(d.expiresAt).toISOString(),
+      priceChanged: partOf(top["subscription"])?.["hasPriceChanged"] === true,
+      canRenew: false, insufficient: false, // not checked here, so nothing can be paid from this
+    },
+    joinCode: "", users: [],
+  } };
 }
-/** Only Roblox's own two kinds of invite link reach the clipboard. */
+
+/** The address when it is an invite link of Roblox with a code in it. It goes to the clipboard, so everything else is null. */
 export function safeInviteLink(link: string): string | null {
-  let u: URL;
-  try { u = new URL(link); } catch { return null; }
-  if (u.protocol !== "https:" || !["www.roblox.com", "roblox.com"].includes(u.hostname)) return null;
-  return /^\/games\//i.test(u.pathname) || (/^\/share\/*$/i.test(u.pathname) && u.searchParams.has("code") && /^server$/i.test(u.searchParams.get("type") ?? "")) ? u.href : null;
+  if (!URL.canParse(link)) return null;
+  const u = new URL(link);
+  if (u.protocol !== "https:" || !["www.roblox.com", "roblox.com"].includes(u.host) || u.username || u.password) return null;
+  const has = (key: string) => !!u.searchParams.get(key)?.trim();
+  const game = /^\/games\/\d+(\/[^/]*)?\/?$/i.test(u.pathname) && has("privateServerLinkCode");
+  const share = /^\/share\/*$/i.test(u.pathname) && has("code") && u.searchParams.get("type")?.toLowerCase() === "server";
+  return game || share ? u.href : null;
 }
-export const canRegenerate = (d: VipDetails | null): boolean => !!d && !d.expired && d.active !== false;
+
+export function canRegenerate(d: VipDetails | null): boolean {
+  if (d === null || d.expired) return false;
+  return d.active ?? true; // not said: Roblox decides
+}

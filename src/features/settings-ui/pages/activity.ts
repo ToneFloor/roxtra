@@ -1,5 +1,5 @@
 // The Activity page: friend activity, and the friends, items and creators that are watched. Everything is kept on this device, per account.
-import { h, setting, settingsReady, watchSettings } from "../../../core";
+import { h, hides, setting, settingsReady, watchSettings } from "../../../core";
 import { back } from "../../../core/again";
 import { readFor, readKeys, watchFor, watchKeys } from "../../../core/store";
 import { button, mount } from "../../../ui";
@@ -29,14 +29,19 @@ document.body.append(host);
 const root = mount(host, { css: CSS }), life = { signal: root.signal };
 const KEYS = Object.values(K);
 
-let who: Omit<Awaited<ReturnType<typeof accountsWithData>>, "later"> = { ids: [], names: {}, signedIn: undefined }, viewing: number | null = null, picked = false, looked = 0, tries = 0;
+let who: Omit<Awaited<ReturnType<typeof accountsWithData>>, "later"> = { ids: [], names: {}, signedIn: undefined }, viewing: number | null = null, picked = false, looked = 0, tries = 0, newest = 0;
 let data: Data | null = null, panel: Panel | null = null, turn = new AbortController();
 const bar = h("div"), state = h("p", { id: "ac-state", class: "muted" }), view = h("div");
 const main = h("main", null, pageHead("Activity", "Kept on this device only. Nothing is uploaded.", button({ label: "Notification settings", kind: "quiet", href: "options.html#g-Notifications" }).el), bar, state, view);
 
+let topKey = "";
 function top(): void {
-  bar.replaceChildren(accountBar({ select, badge }, { ...who, signedIn: looked ? who.signedIn : undefined, viewing, what: "activity", onPick: (id) => { picked = true; void show(id); } }));
-  dispatchEvent(new Event("resize")); // a list of names that is still open closes: its button is gone
+  const key = JSON.stringify([!looked, who, viewing, hides("ownName")]);
+  if (key !== topKey) { // else an open picker and the focus stay
+    topKey = key;
+    bar.replaceChildren(accountBar({ select, badge }, { ...who, signedIn: looked ? who.signedIn : undefined, viewing, what: "activity", onPick: (id) => { picked = true; void show(id); } }));
+    dispatchEvent(new Event("resize")); // a list of names that is still open closes: its button is gone
+  }
   const on = (v: unknown) => (v ? "On" : "Off");
   state.textContent = [`Friend activity alerts: ${on(setting("notify.friends"))}`, `Trade alerts: ${on(setting("notify.trades"))}`, `Item price and stock alerts: ${on(setting("notify.items"))}`,
     `Mute alerts on a schedule: ${setting("notify.quiet") ? `${setting("notify.quietFrom")}:00 to ${setting("notify.quietTo")}:00` : "Off"}`].join(" · ");
@@ -75,7 +80,9 @@ async function show(uid: number | null): Promise<void> {
 
 async function people(): Promise<void> {
   looked = Date.now();
-  const before = who.signedIn, now = await accountsWithData(life, "rx.nt."), me = now.signedIn === undefined ? before : now.signedIn;
+  const mine = ++newest, now = await accountsWithData(life, "rx.nt.");
+  if (mine !== newest) return; // asked before the user came back once more: maybe the account before
+  const before = who.signedIn, me = now.signedIn === undefined ? before : now.signedIn;
   who = { ...now, signedIn: me, ids: me && !now.ids.includes(me) ? [...now.ids, me] : now.ids };
   // Roblox did not say who is signed in: the lists on screen stay, and the line above them says so. Asked once more, then whenever the user comes back
   if (now.signedIn !== undefined) tries = 0;
@@ -85,7 +92,7 @@ async function people(): Promise<void> {
   const next = (picked || !who.signedIn) && viewing !== null && who.ids.includes(viewing) ? viewing : who.signedIn ?? who.ids[0] ?? null;
   // the lists are only drawn again when they are another account's, or may now be changed: a search or a price may be half typed
   if (next !== viewing || (next === before) !== (next === who.signedIn) || !data) await show(next); else top();
-  void now.later.then((names) => { who = { ...who, names }; if (!bar.querySelector("[aria-expanded=true]")) top(); });
+  void now.later.then((names) => { if (mine !== newest) return; who = { ...who, names }; if (!bar.querySelector("[aria-expanded=true]")) top(); });
 }
 settingsReady().then(async () => {
   maskOwnPage();
@@ -96,5 +103,5 @@ settingsReady().then(async () => {
   bar.style.visibility = "hidden"; top(); view.replaceChildren(skeleton("text", { count: 8, height: 44 }));
   await people();
 }).catch(() => { root.box.replaceChildren(failed("Couldn't load activity. Nothing was changed.", null, () => location.reload())); });
-// the account may have been switched in another tab: look again when this one is shown, at most once a minute
-back(() => { if (Date.now() - looked > 60_000) void people().catch(() => {}); return true; }, undefined, 1_000);
+// the account may have been switched in another tab: look again when this one is shown, at most every five seconds
+back(() => { void people().catch(() => {}); return true; }, undefined, 5_000);

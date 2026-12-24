@@ -92,6 +92,13 @@ test("add by link: a change made while it loads is kept, and what is worn stays 
   const r = await m.add.addRefs(e, [{ id: 31, kind: "asset" }, { id: 1, kind: "asset" }]);
   assert.deepEqual(r.failed, []); assert.deepEqual(e.store.look.assets.map((a) => a.id).sort((a, b) => a - b), [1, 2, 31]);
 });
+test("a paste of links: one request for all, put on in the order of the paste; one that can't be read puts nothing on", async () => {
+  const e = editor({ look: look([A(1)]), bg: null }), refs = [71, 72, 73, 74].map((id) => ({ id, kind: "asset" })); let n = 0;
+  globalThis.fetch = async (_, o) => { n++; return new Response(JSON.stringify({ data: JSON.parse(o.body).items.filter((i) => i.id !== 73).reverse().map((i) => ({ id: i.id, itemType: "Asset", assetType: i.id === 74 ? 8 : 11, name: `N${i.id}` })) })); };
+  const r = await m.add.addRefs(e, refs); assert.equal(n, 1); assert.equal(r.on, 3); assert.equal(r.failed.length, 1); assert.match(r.failed[0], /73/);
+  assert.deepEqual(e.store.look.assets.map((a) => a.id).sort((a, b) => a - b), [1, 72, 74], "of two shirts the later one is on");
+  const was = e.store.doc; globalThis.fetch = async () => new Response("{}", { status: 400 }); await assert.rejects(m.add.addRefs(e, [refs[0], { id: 75, kind: "asset" }])); assert.equal(e.store.doc, was);
+});
 test("a bundle with an emote in it: its card counts as worn without the emote, and its link takes nothing off", async () => {
   const e = editor({ look: look([A(41)]), bg: null }), part = (id, assetType) => ({ id, assetType, itemType: "Asset", type: "Asset", name: `N${id}` }), bundle = { id: 900, itemType: "Bundle", bundleType: 9, name: "Set", price: 5, bundledItems: [part(41, 8), part(42, 61)] };
   globalThis.fetch = async (_, o) => new Response(JSON.stringify({ data: JSON.parse(o.body).items.map((i) => i.id === 900 ? bundle : part(i.id, i.id === 42 ? 61 : 8)) }));

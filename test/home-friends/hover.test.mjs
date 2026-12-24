@@ -10,7 +10,7 @@ const o = { groups: true, ours: false, page: "/home" };
 test("links", () => {
   for (const [href, id] of [["https://www.roblox.com/users/5/profile", 5], ["/users/5", 5], ["/users/7/profile#x", 7], ["/de/users/8/profile?a=1", 8]]) assert.deepEqual(whoIn(href, o), { kind: "player", id }, href);
   for (const href of ["/users/friends", "/users/0/profile", "/users/5x/profile", "", null, "/communities/configure?id=5", "/users/99999999999999999/profile", "/users/5/trade", "/users/5/inventory", "/users/5/favorites#!/places", "https://www.roblox.com/users/5/friends?tab=1", "/login?next=/users/5/profile"]) assert.equal(whoIn(href, o), null, String(href));
-  for (const href of ["https://www.roblox.com/communities/123/Some-Name", "/communities/45", "/groups/7/x#!/about", "/de/communities/8?x=1", "/communities", "/communities/abc", "/communities/0", ""]) assert.equal(whoIn(href, o)?.id ?? null, groupIdOf(href), href);
+  for (const href of ["https://www.roblox.com/communities/123/Some-Name", "/communities/45", "/groups/7/x#!/about", "/de/communities/8?x=1", "/communities", "/communities/abc", "/communities/0", "", "/login?next=/communities/5", "/x#/groups/5", "https://evil.com/communities/5", "https://create.roblox.com/communities/9"]) assert.equal(whoIn(href, o)?.id ?? null, groupIdOf(href), href);
   assert.equal(whoIn("/communities/45", { ...o, groups: false }), null, "switched off");
   assert.equal(whoIn("/communities/45", { ...o, ours: true }), null, "not in our own lists");
   assert.equal(whoIn("/communities/45/name", { ...o, page: "/communities/45/about" }), null, "not on its own page");

@@ -18,6 +18,6 @@ ${FRIENDS},#rx-friends{order:2}
 #rx-limiteds{order:7}#rx-pinv{order:9}
 .profile-communities .scroll-arrow{top:56px!important;bottom:auto!important}`);
   unseen(ctx, ".profile-content:not(:has(>:not([id^=rx-],[data-rx-slot],[class^=rx-])))>*", 5000);
-  const last = ctx.style("#rx-limiteds,#rx-pinv{visibility:hidden}"); // below all that Roblox still adds
+  const last = ctx.style("#rx-limiteds,#rx-playtime,#rx-pinv{visibility:hidden}"); // below all that Roblox still adds
   void settled(ctx).then(() => last(""));
 };

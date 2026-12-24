@@ -218,7 +218,7 @@ assert.equal(m.parsePercent(""), null);
   st = m.applyHiddenOp(st, { type: "blockCreator", text: "@BadDev" });
   st = m.applyHiddenOp(st, { type: "blockCreator", text: "baddev" });
   assert.deepEqual(st.creators, [{ id: 156, type: "User", name: "" }, { id: 1200769, type: "Group", name: "" }, { id: null, type: null, name: "BadDev" }], "a link gives an id, a name is kept; the same name twice (any case) once");
-  for (const bad of ["", "ab", "https://evil.example/users/1/profile", "x".repeat(80)]) assert.throws(() => m.applyHiddenOp(st, { type: "blockCreator", text: bad }), /Paste a profile/, bad);
+  for (const bad of ["", "ab", "https://evil.example/users/1/profile", "https://www.roblox.com/users/0/profile", "www.roblox.com/games/1", "roblox.com", "x".repeat(80)]) assert.throws(() => m.applyHiddenOp(st, { type: "blockCreator", text: bad }), /Paste a profile/, bad);
   // DATA: "Unhide all" must not delete the rules, and everything survives storage (fails if clear or normalize drops keywords/creators)
   const cleared = m.applyHiddenOp(st, { type: "clear" });
   assert.deepEqual([[...m.hiddenIds(cleared)], cleared.keywords, cleared.creators.length], [[], ["obby tower"], 3]);
@@ -310,4 +310,10 @@ test("old categories become playlists in their saved order", () => {
   const game = (universeId, category) => ({ universeId, rootPlaceId: universeId * 10, name: `G${universeId}`, categoryIds: [category], addedAt: universeId });
   const s = B.mergeBookmarks(undefined, { version: 1, categories: [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta" }], bookmarks: { 1: game(1, "b"), 2: game(2, "a") } }, 1);
   assert.deepEqual(s.lists.map((l) => [l.name, l.items.map((i) => i.universeId)]), [["Bookmarks", [1, 2]], ["Alpha", [2]], ["Beta", [1]]]);
+});
+
+test("blocking by name: slashes alone make no web address", () => {
+  const add = (text) => H.changeHidden({}, { type: "blockCreator", text }).creators;
+  for (const name of ["// Void //", "//Void", "www. Dev"]) assert.deepEqual(add(name), [{ id: null, type: null, name }]);
+  for (const link of ["https://example.com/x", "//example.com/x", "http://example.com", "www.example.com", "example.com/x", "//www.roblox.com/charts", "roblox.com", "https://www.roblox.com/charts"]) assert.throws(() => add(link), /exact name/, link);
 });

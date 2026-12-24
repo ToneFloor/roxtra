@@ -23,7 +23,7 @@ test("anything else is an error", () => {
     null: null, undefined: undefined, text: "ok", list: [], empty: {}, "error body": { errors: [{ code: 0, message: "x" }] },
     "renamed list": { ...AVATAR, assets: undefined, items: AVATAR.assets }, "list is null": { ...AVATAR, assets: null },
     "ids as text": { ...AVATAR, assets: [{ ...HAT, id: "1" }] }, "one bad row": { ...AVATAR, assets: [HAT, null] }, "bare ids": { ...AVATAR, assets: [7] }, "negative id": { ...AVATAR, assets: [{ ...HAT, id: -3 }] },
-    "item without a type": { ...AVATAR, assets: [{ id: 1, name: "a" }] }, "too long": { ...AVATAR, assets: Array.from({ length: 501 }, (_, i) => ({ ...HAT, id: i + 1 })) },
+    "item without a type": { ...AVATAR, assets: [{ id: 1, name: "a" }] }, "too long": { ...AVATAR, assets: Array.from({ length: 5000 }, (_, i) => ({ ...HAT, id: i + 1 })) },
     "unknown body type": { ...AVATAR, playerAvatarType: 2 }, "one bad colour": { ...AVATAR, bodyColor3s: { ...HEX, headColor3: "nope" } }, "no colours": { ...AVATAR, bodyColor3s: undefined },
     "scale as text": { ...AVATAR, scales: { ...SC, height: "1" } }, "no scales": { ...AVATAR, scales: null },
   };

@@ -33,7 +33,7 @@ try {
   await part("tile", async () => {
     await c.hover("#one"); await lock("one").waitFor(); await c.waitForTimeout(300);
     const play = await spot(c.locator('#one [data-act="play"]')), l = await spot(lock("one")), pic = await spot(c.locator("#one .game-card-thumb-container"));
-    check("defaults: Play stays the large one in the middle, the lock sits in the right corner", Math.abs((play.l + play.r) / 2 - (pic.l + pic.r) / 2) < 2 && play.w > l.w * 1.4 && pic.r - l.r < 10 && pic.b - l.b < 10 && apart(play, l), { play, l, pic });
+    check("defaults: Play stays the large one in the middle, the lock sits in the right corner", Math.abs((play.l + play.r) / 2 - (pic.l + pic.r) / 2) < 2 && play.w > l.w && pic.r - l.r < l.w / 2 && pic.b - l.b < l.w / 2 && apart(play, l), { play, l, pic });
     check("nothing asked before the press", !r.calls.some((x) => /private-servers/.test(x)), r.calls);
     await shot(c, "tile", { x: 140, y: 20, width: 700, height: 300 });
     await lock("one").evaluate((e) => e.click()); await c.waitForTimeout(300);

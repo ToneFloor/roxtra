@@ -45,17 +45,27 @@ test("sold by its maker, or by a reseller", () => {
   assert.equal(m.isResale(item(), 90), false); assert.equal(m.isResale(item(), 250), true); assert.equal(m.isResale(item({ unitsAvailableForConsumption: 0 }), 90), true); assert.equal(m.isResale(item({ itemRestrictions: ["Limited"] }), 90), true); assert.equal(m.isResale({ itemRestrictions: [], price: 90 }, 100), false);
 });
 
+const TIER = { code: `export { tierFor } from "./features/trades-money/page/tier"; export { world } from "./core/lookups";`, stub: {
+  "core/lookups": "export const world = { me: 10, has: null, asked: 0 }; export const hasPlus = async () => (world.asked++, world.has);", "features/trades-money/net": `import { world } from "./core/lookups"; export const whoIs = async () => world.me;` } };
 // Fails if a price is cut for somebody we know nothing about, or by an old "no": a member would see the discount taken off twice.
 test("who has Plus is asked before any price is made", async () => {
   const kept = new Map(), get = { "plus.tier": "20", "plus.showFor": "always" }, ctx = { get: (id) => get[id] };
   Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) } });
-  const { tierFor, world } = await load(null, { code: `export { tierFor } from "./features/trades-money/page/tier"; export { world } from "./core/lookups";`, stub: {
-    "core/lookups": "export const world = { me: 10, has: null, asked: 0 }; export const hasPlus = async () => (world.asked++, world.has);", "features/trades-money/net": `import { world } from "./core/lookups"; export const whoIs = async () => world.me;` } });
+  const { tierFor, world } = await load(null, TIER);
   await assert.rejects(tierFor(ctx, true), /did not say/); assert.equal(await tierFor(ctx), null);
   world.has = false; assert.equal((await tierFor(ctx, true)).member, false);
   world.has = true; assert.equal((await tierFor(ctx, true)).member, true, "bought Plus a minute ago");
   world.has = false; get["plus.showFor"] = "member"; kept.clear(); await tierFor(ctx, true); const n = world.asked; assert.equal(await tierFor(ctx), null); assert.equal(world.asked, n, "a purchase waits for nothing it can't use"); assert.equal(await tierFor(ctx, true), null); assert.equal(world.asked, n, "without a price at stake: once in ten minutes");
   get["plus.showFor"] = "always"; Object.assign(world, { me: null, has: null }); assert.equal((await tierFor(ctx, true)).pct, 20, "signed out: nobody has a discount already");
+});
+
+// Fails if somebody whose Plus ended or began still gets the old price after F5, or if every later look on that page asks again.
+test("F5 asks anew who has Plus", async (t) => {
+  const had = performance.getEntriesByType; performance.getEntriesByType = () => [{ type: "reload" }]; t.after(() => { performance.getEntriesByType = had; });
+  const kept = new Map([["rx.plus.10", JSON.stringify({ has: true, t: performance.timeOrigin - 1000 })]]), get = { "plus.tier": "20", "plus.showFor": "member" }, ctx = { get: (id) => get[id] };
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) } });
+  const { tierFor, world } = await load(null, TIER); world.has = false;
+  assert.equal(await tierFor(ctx, true), null); await tierFor(ctx, true); assert.equal(world.asked, 1);
 });
 
 // ── the line beside a price ── Fails if a lost answer is not asked for again, if the line of the last price stands beside a new one, or if an older price's later tries go on or take the new line away.

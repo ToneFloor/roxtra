@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeChrome, fakePage, fakeRoblox, later, load } from "../kit.mjs";
+import { nodePage } from "./tradespage.mjs";
 import { v2 } from "./v2.mjs";
 
 const { parseTrade, summarize, gapsOf, gapWords, known, evaluateTrade, emptyRules, assessTrade, rowMatches, emptyFilter, recentItems, sameTrade } = await load("", { code: `export { parseTrade } from "./features/trades-money/trades/api";
@@ -31,8 +32,8 @@ test("a trade with something unreadable in it is no trade we can read", () => {
 // Breaks if a rule judges the rest of the trade: without the bundle this is a loss of 89%, and it would be declined.
 test("rules about value leave a trade with a bundle alone, other rules don't, and by RAP it is judged", () => {
   const rules = { ...emptyRules(), minGainPct: 0, maxLossPct: 5, minRap: 1000 }, by = (price, more = {}, t = got()) => evaluateTrade(t, 10, { ...rules, ...more }, { price });
-  const d = by(byValue); assert.deepEqual([d.decline, d.delta, d.percent, d.notes], [false, null, null, ["Value rules skipped: 1 bundle not on Rolimons."]]);
-  assert.deepEqual(by(byValue, { blockedUserIds: [20] }).reasons, ["Bob is on your blocked list"]);
+  const d = by(byValue); assert.deepEqual([d.decline, d.delta, d.percent, d.notes.length], [false, null, null, 1]); assert.match(d.notes[0], /1 bundle not on Rolimons/);
+  const no = by(byValue, { blockedUserIds: [20] }).reasons; assert.equal(no.length, 1); assert.match(no[0], /Bob/);
   assert.deepEqual([by({ basis: "rap" }).decline, by({ basis: "rap" }).delta, by({ basis: "rap" }, {}, given()).decline], [false, 4200, true]);
 });
 // Breaks if "The items you receive have stable prices." stands there while nobody judged the bundle.
@@ -83,30 +84,28 @@ test("a trade of nothing but bundles has its answer at once", async () => {
   const off = await store([deal([[], [thing(555, 5000)]], [[], [thing(556, 100)]])], { down: true }); await off.S.price(off.page, [2]); await off.S.detail(off.page, off.rows[0]);
   assert.equal(off.S.judging(off.page, off.rows[0].detail), false, "Rolimons is down: no rule judges it by RAP");
 });
-/** Stand-ins: Roblox's page is given, not found, and our UI is plain elements. */
-const PAGE = { "ui": `const el = (t) => Object.assign(document.createElement("button"), { textContent: t }); export const enter = () => {}, pageCss = enter, tip = (e) => e, mask = tip, mount = (box) => ({ box }), button = ({ label }) => ({ el: el(label), set() {} });`, "ui/icons": "export const iDownload = 0;", "ui/flow.shared": "export const failed = 0;", "ui/toast.shared": "export const toast = 0;",
-  "features/trades-money/trades/page.shared": `export const MARK = "data-rx-tn", ROW = "data-rx-trade", tabsIn = () => ({ els: [], open: "Completed" }), appOf = () => document.body, openedTrade = () => globalThis.opened, rowsIn = () => [], rowCount = () => 0, rowText = () => "", chipPlace = () => null, under = () => ({ at: document.body, where: "last" });` };
+/** Our UI is plain elements; the page is Roblox's. */
+const PAGE = { "ui": `const el = (t) => Object.assign(document.createElement("button"), { textContent: t }); export const enter = () => {}, pageCss = enter, tip = (e) => e, mask = tip, mount = (box) => ({ box }), button = ({ label }) => ({ el: el(label), set() {} });`, "ui/icons": "export const iDownload = 0;", "ui/flow.shared": "export const failed = 0;", "ui/toast.shared": "export const toast = 0;" };
 /** A page where a trade of R$ 5,000 for R$ 6,000 is open, bundle for bundle. `box`: what stands in Roblox's box after a press on Accept. */
-async function onlyBundles(t, basis) {
-  const asked = [], page = fakePage("https://www.roblox.com/trades"), life = new AbortController(), { el } = page, { prototype: P } = Element; t.after(() => life.abort());
+async function onlyBundles(t, basis, tab = "Completed") {
+  const asked = [], page = fakePage("https://www.roblox.com/trades"), life = new AbortController(), { prototype: P } = Element, t1 = deal([[], [thing(555, 5000)]], [[], [thing(556, 6000)]]); t.after(() => life.abort());
   fakeChrome().runtime.sendMessage = async ({ data }) => { asked.push(data.ids); return { ok: true, value: { ok: true, fetchedAt: 1000, stale: false, rows: {} } }; }; globalThis.sessionStorage = { getItem: () => null, setItem() {} };
-  fakeRoblox(({ url }) => ({ json: url.endsWith("/authenticated") ? me : /\/v2\/trades\/1$/.test(url) ? v2(deal([[], [thing(555, 5000)]], [[], [thing(556, 6000)]])) : { data: /Completed/.test(url) ? [{ id: 1, user: bob, created: "2026-12-01T00:00:00Z", status: "Completed" }] : [], nextPageCursor: null } }));
+  fakeRoblox(({ url }) => ({ json: url.endsWith("/authenticated") ? me : /\/v2\/trades\/1$/.test(url) ? v2(t1) : { data: url.includes(tab) ? [{ id: 1, user: bob, created: "2026-12-01T00:00:00Z", status: "Open" }] : [], nextPageCursor: null } }));
   Object.defineProperty(P, "dataset", { configurable: true, get: () => ({}) }); // what our parts ask of an element beyond the kit's
   Object.assign(P, { getBoundingClientRect: () => ({ top: 0, bottom: 0 }), before(x) { this.insertAdjacentElement("beforebegin", x); }, replaceChildren(...kids) { this.textContent = ""; this.append(...kids); } });
   const make = document.createElement; document.createElement = (tag) => { const e = make(tag); e.style.setProperty = () => {}; return e; };
-  const side = (id) => { const a = el("a", { href: `https://www.roblox.com/bundles/${id}/x` }); return { box: el("section", {}, a), cards: [], bundles: [{ el: a, id }], robux: 0, says: "" }; }, accept = el("button", {}, "Accept");
-  globalThis.opened = { who: "Bob", give: side(555), get: side(556) }; page.body.append(el("div", { id: "content" }, opened.give.box, opened.get.box, accept));
-  const M = await load("", { stub: PAGE, code: `${["confirm", "proof", "native", "card"].map((f) => `export * as ${f} from "./features/trades-money/trades/${f}.feature";`).join("")} export { detail, listing, price, verdict, values } from "./features/trades-money/trades/store.shared";` });
+  globalThis.getComputedStyle = () => ({ display: "block" }); const R = nodePage(page, { Completed: [t1], Inbound: [t1] }, { open: tab });
+  const M = await load("", { stub: PAGE, code: `${["confirm", "proof", "native", "card"].map((f) => `export * as ${f} from "./features/trades-money/trades/${f}.feature";`).join("")} export { detail, listing, price, result, verdict, values } from "./features/trades-money/trades/store.shared";` });
   const until = async (ok) => { for (let i = 0; i < 500 && !ok(); i++) await later(20); }; let filled;
   const get = (id) => ({ ...SETTINGS, "trades.valueBasis": basis, "trades.level": "beginner", "limiteds.usd": "off" })[id];
-  const ctx = { signal: life.signal, page: { name: "trades" }, hit: null, get, after: (ms, run) => { const n = setTimeout(() => life.signal.aborted || run(), ms); return () => clearTimeout(n); }, on: (to, type, run) => to.addEventListener(type, run), watch() {}, undo() {}, each: (sel, run) => { if (sel[0] === ":") filled = run; else document.querySelectorAll(sel).forEach((e) => run(e)); } };
+  const ctx = { signal: life.signal, page: { name: "trades" }, hit: null, get, after: (ms, run) => { const n = setTimeout(() => life.signal.aborted || run(), ms); return () => clearTimeout(n); }, on: (to, type, run) => to.addEventListener(type, run), watch() {}, undo() {}, each: (sel, run) => { if (/dialog/.test(sel)) filled = run; else document.querySelectorAll(sel).forEach((e) => run(e)); } };
   return { M, ctx, asked, until, starts: (f) => !!document.querySelector(M[f].feature.when.near), says: () => document.body.textContent, card: () => document.querySelector("[data-rx-tn=res]")?.textContent,
-    async box() { const dialog = el("div", { role: "dialog" }, el("button", {}, "Accept")); accept.dispatchEvent(new Event("click")); page.body.append(dialog); filled(dialog.children[0]); await until(() => /You get/.test(dialog.textContent)); dialog.remove(); return dialog.textContent; } };
+    async box(n = 0) { R.app.querySelector(".trade-buttons").children[n].dispatchEvent(new Event("click")); const dialog = document.querySelector("[role=dialog]"); filled(dialog.querySelector(".gap-x-small").children[1]); await until(() => /You get|Not checked/.test(dialog.textContent)); dialog.remove(); return dialog.textContent; } };
 }
 // Breaks if the box or the card waits for values nobody asks for: the box then said "a win for you: +R$ 1,000 (+20%)" where the list can't tell, and the card never came. Or if
 // Rolimons is credited, as of 1970 or when another trade brought its values, for numbers that are Roblox's.
 for (const [basis, says] of [["value", "Can't tell"], ["rap", "+R$ 1,000 (+20%)"]]) test(`bundle for bundle, by ${basis}: the box, the card and the list say the same`, async (t) => {
-  const { M, ctx, asked, until, card, box } = await onlyBundles(t, basis), row = () => M.listing("Completed").rows[0];
+  const { M, ctx, asked, until, card, box } = await onlyBundles(t, basis, "Inbound"), row = () => M.listing("Inbound").rows[0];
   M.card.start(ctx); await M.native.start(ctx); M.confirm.start(ctx); await until(row); await M.detail(ctx, row());
   for (const state of ["waiting", "ok"]) {
     if (state === "ok") { await M.price(ctx, [2]); await later(200); } // another trade's item
@@ -114,6 +113,8 @@ for (const [basis, says] of [["value", "Can't tell"], ["rap", "+R$ 1,000 (+20%)"
     assert.deepEqual([M.verdict(ctx, row().shown).verdict, M.values.state, asked], [basis === "value" ? "unknown" : "win", state, state === "ok" ? [[2]] : []]);
     for (const [where, text] of [["box", inBox], ["card", card() ?? ""]]) { assert.ok(text.includes(says), `${state}, ${where}: ${text}`); assert.doesNotMatch(text, /updated|Values from/, `${state}, ${where}`); }
   }
+  // Breaks if the second opinion weighs a side as if the bundle were not there, or if its RAP passes for a Value
+  assert.deepEqual(M.result.now.items.map((i) => [i.info.worth, i.info.value]), basis === "rap" ? [[5000, null], [6000, null]] : [[0, null], [0, null]]);
 });
 // Breaks if they wait for a link to an asset: a trade of nothing but bundles then had no verdict in Roblox's box and no proof picture.
 test("nothing but bundles: the box's part and the proof button start too", async (t) => {

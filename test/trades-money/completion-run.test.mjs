@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
 fakePage(); const chrome = fakeChrome();
-const M = await load("", { code: `export * from "./features/trades-money/completion/run.ts"; export { readCache } from "./features/trades-money/completion/scan.ts";` });
+const M = await load("", { code: `export * from "./features/trades-money/completion/run.ts"; export { CACHE_USERS, readCache } from "./features/trades-money/completion/scan.ts";` });
 const badge = (id, place) => ({ id, name: `b${id}`, enabled: true, statistics: { awardedCount: 100, winRatePercentage: 0.1 }, awarder: { id: place } });
 const list = (data, next = null) => ({ json: { data, nextPageCursor: next } });
 let uni = 100; // the game lists are kept for the page, so each test has its own games
@@ -33,10 +33,10 @@ test("Stop rejects and asks nothing more", async () => {
   const stop = new AbortController(), asked = world({ places: () => { stop.abort(); return { json: [] }; } }); await assert.rejects(go({ signal: stop.signal }), { name: "AbortError" });
   const n = asked.length; await new Promise((r) => setTimeout(r, 30)); assert.equal(asked.length, n);
 });
-test("ten scans are kept; the list of them can't remove anything that isn't a scan", async () => {
+test("only the newest scans are kept; the list of them can't remove anything that isn't a scan", async () => {
   delete globalThis.document; // storage as in the worker: no messages needed
   const d = chrome.storage.local.data; d["roxtra.tradeRules"] = { keep: 1 }; d["roxtra.completion.index"] = { "roxtra.tradeRules": 1, "roxtra.completion.1": "x" };
-  for (let u = 1; u <= 12; u++) await M.saveScan({ t: Date.now() - 1000 + u, uid: u, badges: 1, games: [] });
-  assert.deepEqual(d["roxtra.tradeRules"], { keep: 1 }); assert.deepEqual(Object.keys(d).filter((k) => /completion\.\d/.test(k)).map((k) => Number(k.split(".")[2])).sort((a, b) => a - b), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-  assert.equal((await M.loadScan(12)).uid, 12); assert.equal(await M.loadScan(1), null);
+  const top = M.CACHE_USERS + 2; for (let u = 1; u <= top; u++) await M.saveScan({ t: Date.now() - 1000 + u, uid: u, badges: 1, games: [] });
+  assert.deepEqual(d["roxtra.tradeRules"], { keep: 1 }); assert.deepEqual(Object.keys(d).filter((k) => /completion\.\d/.test(k)).map((k) => Number(k.split(".")[2])).sort((a, b) => a - b), Array.from({ length: M.CACHE_USERS }, (_, i) => i + 3));
+  assert.equal((await M.loadScan(top)).uid, top); assert.equal(await M.loadScan(1), null);
 });

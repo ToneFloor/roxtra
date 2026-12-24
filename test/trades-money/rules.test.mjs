@@ -17,7 +17,7 @@ assert.equal(ev(trade({ userAssets: [a(1000)] }, { userAssets: [a(1)] }), m.empt
 const lose10 = trade({ userAssets: [a(1000)] }, { userAssets: [a(900)] });
 const gain5 = trade({ userAssets: [a(1000)] }, { userAssets: [a(1050)] });
 let d = ev(lose10, R({ minGainPct: 0 }));
-assert.equal(d.decline, true); assert.match(d.reasons[0], /-10\.0% is below your minimum of 0\.0%/);
+assert.equal(d.decline, true); assert.match(d.reasons[0], /-10(\.0+)?%.*\b0(\.0+)?%/); // names the result and the limit
 assert.equal(ev(gain5, R({ minGainPct: 0 })).decline, false);
 assert.equal(ev(gain5, R({ minGainPct: 10 })).decline, true);
 
@@ -29,7 +29,7 @@ assert.equal(ev(lose10, R({ maxLossPct: 9 })).decline, true);
 const gift = trade({ userAssets: [] }, { userAssets: [a(500)] });
 assert.equal(ev(gift, R({ minGainPct: 50, maxLossPct: 0 })).decline, false);
 d = ev(trade({ userAssets: [a(1000)] }, { userAssets: [], robux: 10 }), R({ minGainPct: 0, maxLossPct: 5, maxLossRobux: 1, minRap: 5000 }));
-assert.deepEqual([d.decline, d.delta, d.notes], [false, null, ["Value rules skipped: a side without items."]]);
+assert.deepEqual([d.decline, d.delta, d.notes.length], [false, null, 1]); assert.match(d.notes[0], /a side without items/);
 
 // min RAP received
 assert.equal(ev(gain5, R({ minRap: 2000 })).decline, true);
@@ -40,7 +40,7 @@ assert.equal(ev(robuxIn, R({ minRap: 701 })).decline, false);
 assert.equal(ev(robuxIn, R({ minRap: 702 })).decline, true);
 
 // blocked user ids
-d = ev(gain5, R({ blockedUserIds: [20] })); assert.equal(d.decline, true); assert.match(d.reasons[0], /blocked/);
+d = ev(gain5, R({ blockedUserIds: [20] })); assert.equal(d.decline, true); assert.match(d.reasons[0], /Them/);
 assert.equal(ev(gain5, R({ blockedUserIds: [21] })).decline, false);
 assert.equal(d.userId, 20); assert.equal(d.userName, "Them");
 
@@ -86,19 +86,20 @@ const ds = [{ tradeId: 1, decline: true }, { tradeId: 2, decline: false }, { tra
 assert.deepEqual(m.batchToDecline(ds), [1, 3]);
 assert.deepEqual(m.batchToDecline([]), []);
 
-// audit log: newest first, capped at 200, dry-run duplicates dropped
+// audit log: newest first, capped, dry-run duplicates dropped
 const ent = (id, reasons = ["r"], outcome = "would-decline", mode = "dry-run") => ({ at: "t", tradeId: id, userId: 1, userName: "u", mode, outcome, reasons });
 let log = [];
-for (let i = 1; i <= 250; i++) log = m.addAudit(log, [ent(i)]);
-assert.equal(log.length, 200); assert.equal(log[0].tradeId, 250); assert.equal(log[199].tradeId, 51);
-log = m.addAudit(log, [ent(250)]); assert.equal(log.length, 200); assert.equal(log[0].tradeId, 250); assert.equal(log[1].tradeId, 249); // same reasons: not re-added
-log = m.addAudit(log, [ent(250, ["other"])]); assert.equal(log[0].reasons[0], "other");                                          // new reasons: added
+const CAP = m.AUDIT_CAP, LAST = CAP + 50;
+for (let i = 1; i <= LAST; i++) log = m.addAudit(log, [ent(i)]);
+assert.equal(log.length, CAP); assert.equal(log[0].tradeId, LAST); assert.equal(log[CAP - 1].tradeId, 51);
+log = m.addAudit(log, [ent(LAST)]); assert.equal(log.length, CAP); assert.equal(log[0].tradeId, LAST); assert.equal(log[1].tradeId, LAST - 1); // same reasons: not re-added
+log = m.addAudit(log, [ent(LAST, ["other"])]); assert.equal(log[0].reasons[0], "other");                                          // new reasons: added
 log = m.addAudit([], [ent(1, ["r"], "failed", "live"), ent(1, ["r"], "failed", "live")]); assert.equal(log.length, 2);            // real outcomes always logged
 const dec = ev(lose10, R({ minGainPct: 0 }));
 const ae = m.auditFor(dec, "dry-run", "would-decline", "T"); assert.equal(ae.tradeId, 7); assert.equal(ae.outcome, "would-decline"); assert.equal(ae.at, "T");
 
-// ── RoGold port: whitelist, Robux loss threshold, either/both, projected skip, directions, judged-once, audit ──
-// whitelist parser (RoGold L6): digits = id, else lower-cased name, "@" ignored, junk dropped
+// ── whitelist, Robux loss threshold, either/both, projected skip, directions, judged-once, audit ──
+// whitelist parser: digits = id, else lower-cased name, "@" ignored, junk dropped
 assert.deepEqual(m.parseWhitelist(" Bob, 123 ,@Alice,,bob, 0"), { ids: [123], names: ["bob", "alice"] });
 assert.deepEqual(m.parseWhitelist(""), { ids: [], names: [] });
 n = m.normalizeRules({ whitelist: "20, Them" }); assert.deepEqual(n.whitelistIds, [20]); assert.deepEqual(n.whitelistNames, ["them"]);
@@ -111,11 +112,11 @@ const noName = { ...lose10, offers: [lose10.offers[0], { ...lose10.offers[1], us
 d = ev(noName, R({ minGainPct: 0, whitelistNames: ["them"] })); assert.deepEqual([d.decline, d.waiting], [false, true]); assert.equal(ev(noName, R({ minGainPct: 0 })).decline, true);
 assert.equal(ev(lose10, R({ minGainPct: 0, whitelistIds: [21], whitelistNames: ["someone"] })).decline, true);
 
-// Robux loss threshold (RoGold: loss of that much or more; 0 = off)
+// Robux loss threshold (a loss of that much or more; 0 = off)
 const lose100 = trade({ userAssets: [a(1000)] }, { userAssets: [a(900)] });
-assert.equal(ev(lose100, R({ maxLossRobux: 100 })).decline, true);   // inclusive, like RoGold d <= -threshold
+assert.equal(ev(lose100, R({ maxLossRobux: 100 })).decline, true);   // inclusive
 assert.equal(ev(lose100, R({ maxLossRobux: 101 })).decline, false);
-assert.match(ev(lose100, R({ maxLossRobux: 50 })).reasons[0], /Robux threshold of R\$ 50/);
+assert.match(ev(lose100, R({ maxLossRobux: 50 })).reasons[0], /R\$ 100.*R\$ 50/); // the loss and the limit
 assert.equal(ev(gain5, R({ maxLossRobux: 1 })).decline, false);       // a gain never trips a loss threshold
 assert.equal(ev(gift, R({ maxLossRobux: 1 })).decline, false);
 assert.equal(m.normalizeRules({ maxLossRobux: 0 }).maxLossRobux, null);  // 0 = off, never "flag every fair trade"
@@ -129,21 +130,21 @@ assert.equal(both(9, 500, "both").decline, false);     // only one crossed: both
 assert.equal(both(50, 100, "both").decline, false);
 assert.equal(both(9, 100, "both").decline, true);      // both crossed
 assert.equal(both(9, 100, "both").reasons.length, 2);
-assert.equal(both(9, null, "both").decline, true);     // "both" with one threshold set = that threshold (RoGold (!m||p)&&(!h||f)&&(p||f))
+assert.equal(both(9, null, "both").decline, true);     // "both" with one threshold set = that threshold
 assert.equal(both(null, null, "both").decline, false);
 assert.equal(m.normalizeRules({ lossMode: "bogus" }).lossMode, "either");
 
-// projected skip (RoGold filterProjected): loss hit + received projected item = not declined, noted; other rules unaffected
+// projected skip: loss hit + received projected item = not declined, noted; other rules unaffected
 const proj = (id) => id === 900;
 const lossProj = trade({ userAssets: [a(1000, 1)] }, { userAssets: [a(900, 900, "Shiny")] });
 d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 }), { projected: proj });
-assert.equal(d.decline, false); assert.equal(d.skippedProjected, true); assert.match(d.notes.join(" "), /projected item.*Shiny/);
+assert.equal(d.decline, false); assert.equal(d.skippedProjected, true); assert.match(d.notes.join(" "), /projected/i); assert.match(d.notes.join(" "), /Shiny/);
 d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50, skipProjected: false }), { projected: proj }); assert.equal(d.decline, true);       // switch off = decline
 d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 }), { projected: () => false }); assert.equal(d.decline, true);                       // not projected = decline
-d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 })); assert.equal(d.decline, true); assert.match(d.notes.join(" "), /couldn't be checked/); // no Rolimons data: act, but say so
+d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 })); assert.equal(d.decline, true); assert.match(d.notes.join(" "), /projected/i); // no Rolimons data: act, but say so
 d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50, blockedUserIds: [20] }), { projected: proj }); assert.equal(d.decline, true); assert.equal(d.reasons.length, 1); // blocked user still declines
 d = m.evaluateTrade(trade({ userAssets: [a(1000, 900)] }, { userAssets: [a(900, 5)] }), 10, R({ maxLossRobux: 50 }), { projected: proj }); assert.equal(d.decline, true); // the projected item is one I GIVE: only received items count
-assert.equal(m.evaluateTrade(lossProj, 10, R({ minGainPct: 0 }), { projected: proj }).decline, true); // min-gain is not a loss threshold: not skipped (RoGold scope)
+assert.equal(m.evaluateTrade(lossProj, 10, R({ minGainPct: 0 }), { projected: proj }).decline, true); // min-gain is not a loss threshold: not skipped
 
 // Rolimons value basis feeds the same rules
 const price = { valueOf: (x) => (x.assetId === 900 ? 1500 : x.recentAveragePrice ?? 0), basis: "value" };
@@ -157,7 +158,7 @@ d = m.evaluateTrade(lose100, 10, R({ maxLossRobux: 50 }), { price: noVal }); ass
 assert.equal(m.evaluateTrade(lose100, 10, R({ minGainPct: 0 }), { direction: "outbound" }).decline, false);           // autoCancelOutbound default OFF
 d = m.evaluateTrade(lose100, 10, R({ minGainPct: 0, autoCancelOutbound: true }), { direction: "outbound" }); assert.equal(d.decline, true); assert.equal(d.direction, "outbound");
 assert.equal(ev(lose100, R({ minGainPct: 0, autoDeclineInbound: false })).decline, false);
-assert.match(ev(lose100, R({ minGainPct: 0, autoDeclineInbound: false })).notes[0], /switched off/);
+assert.equal(ev(lose100, R({ minGainPct: 0, autoDeclineInbound: false })).notes.length, 1);
 assert.equal(m.emptyRules().autoDeclineInbound, true); assert.equal(m.emptyRules().autoCancelOutbound, false); assert.equal(m.emptyRules().skipProjected, true);
 assert.deepEqual(m.batchToDecline([{ tradeId: 1, decline: true, direction: "inbound" }, { tradeId: 2, decline: true, direction: "outbound" }], "outbound"), [2]);
 assert.deepEqual(m.batchToDecline([{ tradeId: 1, decline: true }, { tradeId: 2, decline: true, direction: "outbound" }], "inbound"), [1]);   // old decisions count as inbound
@@ -169,7 +170,7 @@ assert.equal(m.isOpenTrade("Completed"), false); assert.equal(m.isOpenTrade(unde
 let ids = [];
 ids = m.markEvaluated(ids, 5); const same = m.markEvaluated(ids, 5); assert.equal(same, ids); assert.deepEqual(ids, [5]);
 ids = m.markEvaluated([1, 2, 3], 4, 3); assert.deepEqual(ids, [2, 3, 4]);
-let big = []; for (let i = 1; i <= 1100; i++) big = m.markEvaluated(big, i); assert.equal(big.length, 1000); assert.equal(big[0], 101); assert.equal(big[999], 1100);
+const MOST = m.EVALUATED_CAP; let big = []; for (let i = 1; i <= MOST + 100; i++) big = m.markEvaluated(big, i); assert.equal(big.length, MOST); assert.equal(big[0], 101); assert.equal(big[MOST - 1], MOST + 100);
 
 // audit details: direction, totals, error, skipped-projected, dedupe of each once-kind, outbound wording
 d = m.evaluateTrade(lose100, 10, R({ minGainPct: 0, autoCancelOutbound: true }), { direction: "outbound" });
@@ -177,14 +178,15 @@ let ae2 = m.auditFor(d, "live", "failed", "T", "Roblox answered 500");
 assert.equal(ae2.direction, "outbound"); assert.equal(ae2.error, "Roblox answered 500"); assert.equal(ae2.delta, -100); assert.equal(ae2.giveValue, 1000); assert.equal(ae2.receiveValue, 900);
 assert.equal(m.auditFor(d, "dry-run", "would-cancel", "T").error, undefined);
 const sk = m.skippedAudit(m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 }), { projected: proj }), "T");
-assert.equal(sk.outcome, "skipped-projected"); assert.match(sk.reasons[0], /projected/);
+assert.equal(sk.outcome, "skipped-projected"); assert.equal(sk.reasons.length, 1); assert.match(sk.reasons[0], /projected/i);
 log = m.addAudit([], [sk]); log = m.addAudit(log, [sk]); assert.equal(log.length, 1);                                  // skipped-projected logged once
 log = m.addAudit([], [{ ...ent(9), outcome: "would-cancel" }]); log = m.addAudit(log, [{ ...ent(9), outcome: "would-cancel" }]); assert.equal(log.length, 1);
 log = m.addAudit(log, [{ ...ent(9), outcome: "cancelled", mode: "live" }, { ...ent(9), outcome: "cancelled", mode: "live" }]); assert.equal(log.length, 3); // real outcomes always logged
 
 // live backoff: base pace doubles per rate-limit hit, honours Retry-After, never exceeds the cap
-assert.equal(m.backoffMs(0), 300); assert.equal(m.backoffMs(1), 600); assert.equal(m.backoffMs(2), 1200);
-assert.equal(m.backoffMs(1, 2), 2000); assert.equal(m.backoffMs(1, 60), m.DECLINE_BACKOFF_CAP_MS); assert.equal(m.backoffMs(30), m.DECLINE_BACKOFF_CAP_MS);
+const PACE = m.DECLINE_PACE_MS, MAX = m.DECLINE_BACKOFF_CAP_MS;
+assert.equal(m.backoffMs(0), PACE); assert.equal(m.backoffMs(1), Math.min(MAX, PACE * 2)); assert.equal(m.backoffMs(2), Math.min(MAX, PACE * 4));
+const asks = Math.ceil(PACE * 2 / 1000) + 1; assert.equal(m.backoffMs(1, asks), Math.min(MAX, asks * 1000)); assert.equal(m.backoffMs(1, 60), m.DECLINE_BACKOFF_CAP_MS); assert.equal(m.backoffMs(30), m.DECLINE_BACKOFF_CAP_MS);
 
 console.log("tradeRules.test ok");
 

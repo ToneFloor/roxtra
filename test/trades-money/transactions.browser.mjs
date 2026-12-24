@@ -28,6 +28,9 @@ await run("transactions", {}, async (b, check, step) => {
   page = await b.page("/transactions", body, routes()); await page.waitForTimeout(1500); check("nothing is asked before a press", asked.length === 0, asked);
   await page.getByRole("button", { name: "Spending" }).click(); d = page.getByRole("dialog", { name: "Spending" }); await d.getByText("Thing 1").waitFor();
   await until(page, "spent", async () => /R\$ 150/.test(await d.innerText())); check("dollars are not added to the Robux", /1 in another currency (is|are) not counted/.test(await d.innerText()), (await d.innerText()).slice(0, 400)); check("no \"Load more\" at the end", !await d.getByRole("button", { name: "Load more" }).isVisible());
+  // the table without rows would say that there is nothing
+  await d.getByLabel("Search transactions").fill("Thing 3"); await d.getByText(/^1 of 3 loaded/).waitFor(); await d.getByRole("radio", { name: "Top items" }).click(); await d.getByText(/another currency/i).filter({ hasNotText: "not counted" }).first().waitFor();
+  check("top items, only dollars: a sentence instead of the table", !await d.getByRole("table", { name: "Top items" }).isVisible());
   await d.getByRole("tab", { name: "Roblox totals" }).click(); const spentLine = d.locator(".line", { hasText: "Purchases" }); await spentLine.waitFor(); check("Roblox's own totals", /-R\$ 150/.test(await spentLine.innerText())); await d.getByRole("button", { name: "Close", exact: true }).click(); await d.waitFor({ state: "detached" });
   });
   await step("revenue", async () => {
@@ -46,11 +49,11 @@ await run("transactions", {}, async (b, check, step) => {
     [`${BASE}transaction-types`]: async () => ({ json: Object.fromEntries("AffiliateSale AffiliatePayout GroupPayout CurrencyPurchase TradeRobux PremiumStipend EngagementPayout CreatorRewardsPayout GroupEngagementPayout CSAdjustment AdsRevsharePayout GroupAdsRevsharePayout SubscriptionsRevsharePayout GroupSubscriptionsRevsharePayout PublishingAdvanceRebates LicensingPayment Transfer PrivateServerEngagementPayout".split(" ").map((t) => [`Has${t}`, false])) }),
     "https://games.roblox.com/v1/private-servers/my-private-servers*": { data: [{ privateServerId: 5, name: "My server", universeName: "A game", priceInRobux: 321, expirationDate: day(-9), willRenew: true, active: true }], nextPageCursor: null } }));
   // here Roblox's own box around ours goes as a whole, on a community's page nothing does: our masks alone must be enough
-  await p.addStyleTag({ content: "#transactions-web-app .summary.summary{filter:none!important}" });
+  await p.addStyleTag({ content: "#transactions-web-app .summary:not(#_#_#_#_){filter:none!important}" });
   await p.getByRole("button", { name: "Show", exact: true }).click(); await p.locator("#rx-revenue").getByText("3 records loaded").waitFor(); await p.locator("#rx-revenue").getByText("Balance: R$ 12,345").waitFor();
   await p.getByRole("button", { name: "Spending" }).click(); const w = p.getByRole("dialog", { name: "Spending" }); await w.getByText("3 of 3 loaded").waitFor();
   const all = await readable(p); check("without streamer mode they can be read", ["3 records loaded", "3 of 3 loaded", "R$ 70"].every((x) => all.some((t) => t.includes(x))), all);
-  const tabs = [["Transactions", "3 of 3 loaded"], ["Roblox totals", "Sales of goods"], ["Private servers", "My server"], ["Pending", "pending now"]];
+  const tabs = [["Transactions", "3 of 3 loaded"], ["Roblox totals", "Sales of goods"], ["Private servers", "My server"], ["Pending", "R$ 41"]];
   for (const [set, want] of [[{ "streamer.preset": "custom", "streamer.p.robux": false }, /^Balance: R\$ 12,345( \(.+\))?$/], [{ "streamer.preset": "streaming" }, null]]) {
     await b.set(set); await p.waitForTimeout(500);
     for (const [tab, shows] of tabs) {

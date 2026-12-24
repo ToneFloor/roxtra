@@ -1,148 +1,181 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
-// Copy outfit, the thinking part: what each item of a look is to you, what it adds up to, and exactly what would be bought.
+// Copy outfit, the thinking part: one line per item, the bundles that bring parts nobody sells alone, the sums, what would be bought and what would be worn.
 import { robux } from "../../../core/format";
-import type { Look, WAsset } from "../../avatar/public";
-import { classify, type PriceInfo } from "../../avatar/public";
+import { classify, type Look, type PriceInfo, type WAsset } from "../../avatar/public";
 import type { BuyLine } from "../../catalog-buying/public";
 import { id, obj, rows, text } from "../parse.shared";
 
 export type Group = "Accessories" | "Clothing" | "Head & face" | "Body" | "Animations" | "Emotes" | "Bundles" | "Other";
-const TYPES: Partial<Record<Group, readonly number[]>> = {
-  Accessories: [8, 41, 42, 43, 44, 45, 46, 47, 57, 58], Clothing: [2, 11, 12, 64, 65, 66, 67, 68, 69, 70, 71, 72], "Head & face": [17, 18, 76, 77, 78, 79],
-  Body: [27, 28, 29, 30, 31], Animations: [48, 49, 50, 51, 52, 53, 54, 55, 56], Emotes: [61],
-};
-export const GROUPS: readonly Group[] = ["Accessories", "Clothing", "Head & face", "Body", "Animations", "Emotes", "Bundles", "Other"];
-export const groupOf = (type: number): Group => GROUPS.find((g) => TYPES[g]?.includes(type)) ?? "Other";
-/** Sold only inside a bundle. The same slots keep your own part when you don't own theirs: an avatar without a torso or a walk is broken. */
-export const BUNDLE_TYPES: ReadonlySet<number> = new Set([17, 27, 28, 29, 30, 31, 48, 49, 50, 51, 52, 53, 54, 55, 56, 76, 77, 78, 79]);
-
+/** unavailable: the catalog does not have it. inbundle: comes with a bundle line. unknown: the price could not be read. */
 export type Status = "owned" | "free" | "onsale" | "limited" | "offsale" | "unavailable" | "inbundle" | "unknown";
 export type Line = {
-  key: string; kind: "Asset" | "Bundle"; id: number; name: string; typeId: number; group: Group; status: Status;
-  /** Shop price, or the cheapest resale of a Limited. null: none, or not known. */
-  price: number | null;
-  /** null: not known. Never bought, never shown as owned. */
-  owned: boolean | null;
-  /** The bundle line that brings this part. */
-  via?: string;
-  /** A bundle: how many parts of the look it brings. */
-  covers?: number;
-  /** An earlier payment for it has no clear end. */
-  locked?: boolean;
-  /** The id a Limited is resold under. The gate files a resale by it, not by `key`. */
-  item?: string;
+  key: string; kind: "Asset" | "Bundle"; id: number; name: string; /** 0 for a bundle. */ typeId: number; group: Group; status: Status;
+  /** null: none, or not known. */ price: number | null; /** null: not known, which is never "no". */ owned: boolean | null;
+  /** Key of the bundle line that brings this part. */ via?: string;
+  /** On a bundle: how many missing parts of this look it brings. */ covers?: number;
+  /** An earlier payment for it has no clear end. */ locked?: boolean;
+  /** Only on a Limited: the id it is resold under. The gate files a resale under this one, not under `key`. */ item?: string;
 };
-/** A catalog row, with that id. */
-type Row = PriceInfo & { item?: string };
-export const lineKey = (kind: Line["kind"], n: number): string => `${kind}:${n}`;
-const pos = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
-
-/** `row` undefined: the catalog does not have it. A Limited's price is only ever a resale price, never the shop's old one. */
-export function statusOf(row: PriceInfo | null | undefined, owned: boolean | null): { status: Status; price: number | null } {
-  const c = classify(row), resale = pos(row?.lowestResalePrice) ? row.lowestResalePrice : null;
-  const price = c.kind === "limited" ? resale : c.price;
-  return owned === true ? { status: "owned", price } : { status: c.kind === "unknown" ? "unavailable" : c.kind, price };
-}
-
 export type TargetItem = { id: number; name: string; typeId: number };
-/** One line per item. `prices` null: the catalog could not be read, which is not the same as "not sold". */
-export function buildLines(items: readonly TargetItem[], prices: ReadonlyMap<number, Row> | null, owned: ReadonlyMap<number, boolean | null>): Line[] {
-  return items.filter((i, n) => items.findIndex((x) => x.id === i.id) === n).map((i) => {
-    const has = owned.get(i.id) ?? null, row = prices?.get(i.id);
-    const s = prices || has === true ? statusOf(row, has) : { status: "unknown" as const, price: null };
-    return { key: lineKey("Asset", i.id), kind: "Asset", id: i.id, name: row?.name || i.name, typeId: i.typeId, group: groupOf(i.typeId), owned: has, ...s, ...(s.status === "limited" && row?.item ? { item: row.item } : {}) };
-  });
+type PriceRow = PriceInfo & { item?: string };
+export type BundleInfo = { id: number; name: string; /** undefined: the catalog does not have it. null: its price could not be read. */ row: PriceRow | null | undefined; owned: boolean | null; assetIds: number[] };
+export type PlusFn = (price: number) => { plus: number; /** The discount is a guess. */ assumed: boolean } | null;
+export type Totals = {
+  items: number; owned: number; missing: Line[]; missingRobux: number; plusRobux: number | null; plusAssumed: boolean;
+  limiteds: Line[]; cantBuy: Line[]; balance: number | null; /** May be below 0. */ after: number | null;
+};
+
+const EMOTE = 61, NAME = 120;
+const TYPES: Readonly<Record<Group, readonly number[]>> = {
+  Accessories: [8, 41, 42, 43, 44, 45, 46, 47, 57, 58],
+  Clothing: [2, 11, 12, 64, 65, 66, 67, 68, 69, 70, 71, 72],
+  "Head & face": [17, 18, 76, 77, 78, 79],
+  Body: [27, 28, 29, 30, 31],
+  Animations: [48, 49, 50, 51, 52, 53, 54, 55, 56],
+  Emotes: [EMOTE],
+  Bundles: [], Other: [],
+};
+/** In the order of the window. */
+export const GROUPS = Object.keys(TYPES) as readonly Group[];
+export const groupOf = (type: number): Group => GROUPS.find((g) => TYPES[g].includes(type)) ?? "Other";
+/** Sold inside bundles only. The same types are what an avatar needs to look and move right. */
+export const BUNDLE_TYPES: ReadonlySet<number> = new Set([17, 76, 77, 78, 79, ...TYPES.Body, ...TYPES.Animations]);
+export const lineKey = (kind: Line["kind"], of: number): string => `${kind}:${of}`;
+
+/** What one catalog row means. `row` undefined: the catalog answered and does not have it. */
+function priced(row: PriceRow | undefined, owned: boolean | null): Pick<Line, "status" | "price" | "item"> {
+  if (owned) return { status: "owned", price: null };
+  if (!row) return { status: "unavailable", price: null };
+  const { kind, price } = classify(row);
+  if (kind !== "limited") return { status: kind, price };
+  const least = row.lowestResalePrice; // the shop's old price can still stand in the row: nobody sells it for that
+  return { status: "limited", price: least && Number.isSafeInteger(least) && least > 0 ? least : null, ...(row.item ? { item: row.item } : {}) };
 }
 
-export type BundleInfo = { id: number; name: string; row: PriceInfo | null; owned: boolean | null; assetIds: number[] };
-/** Adds a line for each bundle that brings missing parts, and points the parts at it. A bundle you can't buy brings nothing; one you own comes first, and none of its
- *  parts is paid for again (its own page still sells it). */
+const lineOf = (kind: Line["kind"], of: number, typeId: number, spare: string, owned: boolean | null, row?: PriceRow | null): Line =>
+  ({ ...priced(row ?? undefined, owned), key: lineKey(kind, of), kind, id: of, typeId, owned, name: row?.name || spare, group: kind === "Bundle" ? "Bundles" : groupOf(typeId) });
+
+/** `prices` null: the catalog could not be read. */
+export function buildLines(items: readonly TargetItem[], prices: ReadonlyMap<number, PriceRow> | null, owned: ReadonlyMap<number, boolean | null>): Line[] {
+  const made: Line[] = [], seen = new Set<number>();
+  for (const { id: of, name, typeId } of items) {
+    if (seen.has(of)) continue;
+    seen.add(of);
+    const line = lineOf("Asset", of, typeId, name, owned.get(of) ?? null, prices?.get(of));
+    if (!prices && !line.owned) line.status = "unknown"; // without an answer nothing is known to be missing there
+    made.push(line);
+  }
+  return made;
+}
+
+const nowhere = (s: Status): boolean => s === "offsale" || s === "unavailable";
+/** Parts for which it is worth asking which bundle they are from. */
+export function bundleCandidates(lines: readonly Line[]): number[] {
+  const ask: number[] = [];
+  for (const { kind, id: of, typeId, status, owned } of lines) if (!owned && kind === "Asset" && nowhere(status) && BUNDLE_TYPES.has(typeId)) ask.push(of);
+  return ask;
+}
+
 export function attachBundles(lines: readonly Line[], bundles: readonly BundleInfo[]): Line[] {
-  const out = lines.map((l) => ({ ...l }));
-  for (const b of [...bundles].sort((x, y) => Number(y.owned === true) - Number(x.owned === true))) {
-    const s = statusOf(b.row, b.owned), key = lineKey("Bundle", b.id);
-    if (!["owned", "onsale", "free"].includes(s.status) || out.some((l) => l.key === key)) continue;
-    const inside = out.filter((l) => l.kind === "Asset" && b.assetIds.includes(l.id) && !l.via && l.status !== "owned"), sold = (l: Line) => l.status === "onsale" || l.status === "free";
-    if (!inside.length || (s.status !== "owned" && inside.every(sold))) continue;
-    for (const p of inside) { p.status = "inbundle"; p.via = key; }
-    out.push({ key, kind: "Bundle", id: b.id, name: b.row?.name || b.name, typeId: 0, group: "Bundles", owned: b.owned, covers: inside.length, ...s });
+  const all = new Map(lines.map((l) => [l.key, l])); // a key that is set again keeps its place, a new one goes last
+  // two rounds, yours in the first: else another one would be bought for parts you have
+  for (const yours of [true, false]) for (const b of bundles) {
+    const line = lineOf("Bundle", b.id, 0, b.name, b.owned, b.row);
+    if (b.row === null && !b.owned) line.status = "unknown"; // still listed, so its parts wait for it and its payment record is read
+    if ((b.owned === true) !== yours || all.has(line.key) || !["owned", "onsale", "free", "unknown"].includes(line.status)) continue;
+    const brings: Line[] = [];
+    for (const a of new Set(b.assetIds)) { const part = all.get(lineKey("Asset", a)); if (part && !part.owned && !part.via) brings.push(part); }
+    // what makes it worth buying. A price that could not be read does not say that nobody sells it alone
+    const only = brings.filter((part) => part.price === null && part.status !== "unknown");
+    if (!(yours ? brings : only).length) continue;
+    for (const part of brings) { const moved: Line = { ...part, status: "inbundle", price: null, via: line.key }; delete moved.item; all.set(part.key, moved); }
+    // none of those is surely missing: maybe the parts sold alone are all there is to buy
+    if (!yours && !only.some((part) => part.owned === false)) line.owned = null;
+    all.set(line.key, { ...line, covers: brings.length });
+  }
+  return [...all.values()];
+}
+
+export function parsePrices(answer: unknown, kind: Line["kind"]): Map<number, PriceRow> {
+  const out = new Map<number, PriceRow>();
+  for (const r of rows(answer, "data")) {
+    const n = id(r["id"]), type = r["itemType"];
+    if (!n || type !== undefined && type !== null && type !== kind) continue;
+    const row: PriceRow = { id: n }, name = text(r["name"], NAME), status = text(r["priceStatus"], 40), item = text(r["collectibleItemId"], 80), marks = r["itemRestrictions"];
+    for (const f of ["price", "lowestResalePrice"] as const) { const v = r[f]; if (typeof v === "number" && Number.isFinite(v) && v >= 0) row[f] = v; }
+    if (name) row.name = name;
+    if (status) row.priceStatus = status;
+    if (item) row.item = item;
+    if (typeof r["isOffSale"] === "boolean") row.isOffSale = r["isOffSale"];
+    if (Array.isArray(marks)) row.itemRestrictions = marks.filter((m): m is string => typeof m === "string");
+    out.set(n, row);
   }
   return out;
 }
-/** Missing parts worth asking "which bundle is this from?". */
-export const bundleCandidates = (lines: readonly Line[]): number[] =>
-  lines.filter((l) => l.kind === "Asset" && l.owned !== true && BUNDLE_TYPES.has(l.typeId) && (l.status === "offsale" || l.status === "unavailable")).map((l) => l.id);
-/** GET catalog.roblox.com/v1/assets/{id}/bundles: the first real bundle. Someone's saved outfit is not one. */
-export function parseBundle(v: unknown): Omit<BundleInfo, "row" | "owned"> | null {
-  const b = rows(v).find((x) => x["bundleType"] !== "UserOutfit" && id(x["id"])), n = id(b?.["id"]);
-  return b && n ? { id: n, name: text(b["name"], 120) || `Bundle ${n}`, assetIds: rows(b, "items").flatMap((i) => i["type"] === "Asset" ? id(i["id"]) ?? [] : []) } : null;
-}
-/** Catalog rows by id, for one kind of item. */
-export function parsePrices(v: unknown, kind: Line["kind"]): Map<number, Row> {
-  const num = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : undefined;
-  return new Map(rows(v).flatMap((r): [number, Row][] => {
-    const n = id(r["id"]), marks = r["itemRestrictions"];
-    if (!n || (r["itemType"] ?? kind) !== kind) return [];
-    const p: Row = { id: n, name: text(r["name"], 120), priceStatus: text(r["priceStatus"], 40), itemRestrictions: Array.isArray(marks) ? marks.filter((m): m is string => typeof m === "string") : [] };
-    const price = num(r["price"]), resale = num(r["lowestResalePrice"]), item = text(r["collectibleItemId"], 64);
-    if (price !== undefined) p.price = price;
-    if (resale !== undefined) p.lowestResalePrice = resale;
-    if (typeof r["isOffSale"] === "boolean") p.isOffSale = r["isOffSale"];
-    if (item) p.item = item;
-    return [[n, p]];
-  }));
-}
-/** Emotes come with the v2 avatar only. */
-export const emotesOf = (raw: unknown): TargetItem[] => {
-  const e = obj(raw)?.["emotes"];
-  return (Array.isArray(e) ? e : []).flatMap((x) => { const n = id(obj(x)?.["assetId"]); return n ? [{ id: n, name: text(obj(x)?.["assetName"], 120) || `#${n}`, typeId: 61 }] : []; });
-};
-
-export type PlusFn = (price: number) => { plus: number; assumed: boolean } | null;
-export type Totals = {
-  /** Items of the look, bundles not counted. */
-  items: number; owned: number;
-  /** In the shop and surely not owned. */
-  missing: Line[]; missingRobux: number;
-  /** null: Plus changes nothing. */
-  plusRobux: number | null; plusAssumed: boolean;
-  limiteds: Line[]; cantBuy: Line[]; balance: number | null; after: number | null;
-};
-const inShop = (l: Line) => l.owned === false && !l.locked && (l.status === "onsale" || l.status === "free") && l.price !== null;
-export function totals(lines: readonly Line[], balance: number | null, plusOf: PlusFn | null = null): Totals {
-  const items = lines.filter((l) => l.kind === "Asset"), missing = lines.filter(inShop), missingRobux = missing.reduce((s, l) => s + (l.price ?? 0), 0);
-  let plus = 0, any = false, plusAssumed = false;
-  for (const { price } of missing) {
-    const q = price ? plusOf?.(price) : null, less = !!q && q.plus < (price ?? 0);
-    plus += less ? q.plus : price ?? 0;
-    any ||= less; plusAssumed ||= less && q.assumed;
+/** The first one that is for sale as such: a "UserOutfit" is somebody's saved outfit. */
+export function parseBundle(answer: unknown): { id: number; name: string; assetIds: number[] } | null {
+  for (const b of rows(answer, "data")) {
+    const of = id(b["id"]), assetIds: number[] = [];
+    if (!of || b["bundleType"] === "UserOutfit") continue;
+    for (const part of rows(b, "items")) { const a = id(part["id"]); if (a && part["type"] === "Asset") assetIds.push(a); }
+    return { id: of, name: text(b["name"], NAME) || `Bundle ${of}`, assetIds };
   }
-  return {
-    items: items.length, owned: items.filter((l) => l.status === "owned").length, missing, missingRobux, plusRobux: any ? plus : null, plusAssumed,
-    limiteds: lines.filter((l) => l.status === "limited" && l.owned !== true),
-    cantBuy: lines.filter((l) => l.owned !== true && (l.status === "offsale" || l.status === "unavailable" || l.status === "unknown")),
-    balance, after: balance === null ? null : balance - missingRobux,
-  };
+  return null;
+}
+export function emotesOf(rawAvatar: unknown): TargetItem[] {
+  const list = obj(rawAvatar)?.["emotes"];
+  return (Array.isArray(list) ? list : []).flatMap((v: unknown) => { const e = obj(v), n = id(e?.["assetId"]); return n && n > 0 ? [{ id: n, name: text(e?.["assetName"], NAME) || `Emote ${n}`, typeId: EMOTE }] : []; });
 }
 
-/** Exactly what would be bought: shop items that are not left out, and the Limiteds whose own box is ticked. Ownership must be known. */
-export const buyPlan = (lines: readonly Line[], excluded: ReadonlySet<string>, resale: ReadonlySet<string>): BuyLine[] => lines.flatMap((l): BuyLine[] => {
-  const line = { key: l.key, kind: l.kind, id: l.id, name: l.name };
-  if (excluded.has(l.key)) return [];
-  if (inShop(l)) return [{ ...line, expected: l.price ?? 0, resale: false }];
-  return l.status === "limited" && l.kind === "Asset" && l.owned === false && !l.locked && resale.has(l.key) && pos(l.price) ? [{ ...line, expected: l.price, resale: true }] : [];
-});
-export const planRobux = (plan: readonly Pick<BuyLine, "expected">[]): number => plan.reduce((s, l) => s + l.expected, 0);
+/** Surely not yours, no unclear payment, and a price we know. */
+const open = (l: Line): l is Line & { price: number } => l.owned === false && !l.locked && l.price !== null;
+const inShop = (l: Line): l is Line & { price: number } => open(l) && (l.status === "onsale" || l.status === "free");
+
+export function totals(lines: readonly Line[], balance: number | null, plusOf?: PlusFn | null): Totals {
+  const sum: Totals = { items: 0, owned: 0, missing: [], missingRobux: 0, plusRobux: null, plusAssumed: false, limiteds: [], cantBuy: [], balance, after: null };
+  let withPlus = 0;
+  for (const l of lines) {
+    if (l.kind === "Asset") { sum.items++; if (l.status === "owned") sum.owned++; }
+    if (inShop(l)) {
+      const cheaper = plusOf?.(l.price);
+      sum.missing.push(l); sum.missingRobux += l.price; withPlus += cheaper?.plus ?? l.price;
+      sum.plusAssumed ||= !!cheaper?.assumed;
+    } else if (l.owned !== true) {
+      if (l.status === "limited") sum.limiteds.push(l);
+      else if (l.status === "unknown" || nowhere(l.status)) sum.cantBuy.push(l);
+    }
+  }
+  if (withPlus < sum.missingRobux) sum.plusRobux = withPlus;
+  if (balance !== null) sum.after = balance - sum.missingRobux;
+  return sum;
+}
+
+/** Exactly what the gate gets. `excluded`: taken out by the user. `resale`: Limiteds the user ticked. */
+export function buyPlan(lines: readonly Line[], excluded: ReadonlySet<string>, resale: ReadonlySet<string>): BuyLine[] {
+  const plan: BuyLine[] = [];
+  for (const l of lines) {
+    if (!open(l) || excluded.has(l.key)) continue;
+    const { key, kind, id: of, name, price: expected } = l, resold = l.status === "limited";
+    if (resold ? kind === "Asset" && resale.has(key) : inShop(l)) plan.push({ key, kind, id: of, name, expected, resale: resold });
+  }
+  return plan;
+}
+export const planRobux = (plan: readonly BuyLine[]): number => plan.reduce((n, l) => n + l.expected, 0);
+
 export const MAX_ITEMS = 30;
 /** Why this purchase needs a second yes. `cap` 0: no limit in Robux. */
-export function overCap(plan: readonly Pick<BuyLine, "expected">[], cap: number, max = MAX_ITEMS): string[] {
-  const n = planRobux(plan);
-  return [plan.length > max && `${plan.length} items is more than ${max}`, cap > 0 && n > cap && `${robux(n)} is more than your limit of ${robux(cap)}`].filter((x) => x !== false);
+export function overCap(plan: readonly BuyLine[], cap: number, max = MAX_ITEMS): string[] {
+  const sum = planRobux(plan), why: string[] = [];
+  if (plan.length > max) why.push(`These are ${plan.length} items, more than ${max} at once.`);
+  if (cap > 0 && sum > cap) why.push(`This costs ${robux(sum)}, more than your limit of ${robux(cap)}.`);
+  return why;
 }
 
-/** The target's look with only what you own. For a body part, head or animation you don't own, your current one stays. */
+/** The look with only what is owned. Where a slot the avatar needs would stay empty, what is worn now stays. */
 export function ownedLook(target: Look, owned: ReadonlySet<number>, now: Look): { look: Look; left: WAsset[]; kept: WAsset[] } {
-  const have = target.assets.filter((a) => owned.has(a.id)), left = target.assets.filter((a) => !owned.has(a.id));
-  const kept = now.assets.filter(({ assetType: { id: t } }) => BUNDLE_TYPES.has(t) && left.some((a) => a.assetType.id === t) && !have.some((a) => a.assetType.id === t));
-  return { look: { ...target, assets: [...have, ...kept] }, left, kept };
+  const left: WAsset[] = [], assets: WAsset[] = [], bare = new Set<number>();
+  for (const a of target.assets) (owned.has(a.id) ? assets : left).push(a);
+  for (const { assetType } of left) if (BUNDLE_TYPES.has(assetType.id)) bare.add(assetType.id);
+  for (const { assetType } of assets) bare.delete(assetType.id);
+  const kept = now.assets.filter((a) => bare.has(a.assetType.id));
+  return { look: { ...target, assets: assets.concat(kept) }, left, kept };
 }

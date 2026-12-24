@@ -117,9 +117,10 @@ function put(e: Editor, s: Put | Change, was: Doc): void {
 export async function addRefs(e: Editor, refs: readonly Ref[]): Promise<{ on: number; failed: string[] }> {
   const failed: string[] = [], puts: Change[] = [], play: Play[] = [];
   const on = await wearLater(e, false, async () => {
-    for (const r of refs) {
-      if (r.kind === "bundle") { const b = await bundleLook(e.ctx, r.id); if (b) puts.push((d) => setOn(d, b.look) ? d : pressSet(d, b.look, b.kind)); else failed.push(`${r.id} is not a bundle Roblox knows.`); continue; }
-      const row = await itemRow(e.ctx, `Asset:${r.id}`), t = row ? id(row["assetType"]) : null;
+    const found = await Promise.all(refs.map((r) => r.kind === "bundle" ? bundleLook(e.ctx, r.id).then((b) => ({ r, b, row: null })) : itemRow(e.ctx, `Asset:${r.id}`).then((row) => ({ r, b: null, row }))));
+    for (const { r, b, row } of found) {
+      if (r.kind === "bundle") { if (b) puts.push((d) => setOn(d, b.look) ? d : pressSet(d, b.look, b.kind)); else failed.push(`${r.id} is not a bundle Roblox knows.`); continue; }
+      const t = row ? id(row["assetType"]) : null;
       if (!row || !t) { failed.push(`${r.id} is not an item Roblox knows.`); continue; }
       if (t === EMOTE) { play.push({ emote: r.id }); continue; }
       if (!TYPE[t]) { failed.push(`${text(row["name"]) ?? r.id} can't be worn.`); continue; }

@@ -13,7 +13,6 @@ import type { Get } from "../streamer/parts";
 
 export interface ThemePacksOptions { get: Get; signal: AbortSignal; /** Inside Roblox's page: a pack's own CSS can't be allowed there. */ embedded: boolean }
 
-const MAX_FILE = 1_100_000;
 const CSS = `
 .pp{display:grid;gap:20px}.pp .k-pane{display:grid;gap:20px}
 .pp-now{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;min-height:40px}.pp-now>p{flex:1;min-width:180px}
@@ -21,7 +20,7 @@ const CSS = `
 .pp-grid .k-cd{display:grid;gap:8px;align-content:start}
 .pp-grid header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .pp-sw{display:flex;height:28px;overflow:hidden;border-radius:var(--rx-r1);box-shadow:0 0 0 1px var(--rx-line)}.pp-sw>i{flex:1}
-.pp-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pp-tools{margin-left:-12px}
+.pp-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pp-tools{margin-left:-16px}
 .pp-pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}.pp-pics>div{container-type:inline-size;max-width:560px}
 .pp-look>.k-pane:not(:empty){padding-bottom:20px}
 .pp-paste{display:grid;gap:12px;justify-items:start}.pp-paste>:first-child{width:100%}
@@ -97,8 +96,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
   file.addEventListener("change", (e) => {
     const f = file.files?.[0];
     if (!e.isTrusted || !f) return;
-    if (f.size > MAX_FILE) bad("That file is too big for a theme pack");
-    else f.text().then((t) => check(t, "import"), () => bad("Couldn't read that file"));
+    f.text().then((t) => check(t, "import"), () => bad("Couldn't read that file"));
     file.value = "";
   });
   const json = textField({ label: "Theme pack", placeholder: "{ \"roxtraTheme\": 1, \"name\": \"...\", ... }", rows: 6 });

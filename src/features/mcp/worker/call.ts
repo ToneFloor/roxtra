@@ -16,11 +16,11 @@ const stop = (why: string, name = "AbortError") => { throw new DOMException(why,
 
 /** `fetch` for one call: only while the same login and the same bridge are there, and no new write near the end. */
 function boundFetch(mark: string | null, connected: () => boolean, place?: Place): Fetch {
-  const end = AbortSignal.timeout(END_MS), lastWrite = AbortSignal.timeout(LAST_WRITE_MS);
+  const end = AbortSignal.timeout(END_MS), lastWrite = Date.now() + LAST_WRITE_MS; // by the clock: a timer may still sleep when the computer wakes up
   const one: typeof fetch = async (url, init) => {
     if (mark === null || await loginMark() !== mark) stop("Login unavailable or changed. Check the active account.");
     if (!connected()) stop("Bridge disconnected.");
-    if (lastWrite.aborted && init?.method && init.method !== "GET") stop("ROXTRA reached its time limit before the next request. Check progress before continuing.", "NotSentError");
+    if (Date.now() > lastWrite && init?.method && init.method !== "GET") stop("ROXTRA reached its time limit before the next request. Check progress before continuing.", "NotSentError");
     end.throwIfAborted();
     return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([end, init.signal]) : end });
   };

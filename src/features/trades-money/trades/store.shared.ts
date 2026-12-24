@@ -18,7 +18,7 @@ export { arrow, barSplit, chipLabel, gapsOf, gapWords, itemInfo, itemTitle, know
 export { brief, signed } from "../money/format";
 export { many, number } from "../../../core/format";
 export { robux };
-export { matchRows, partnerNames, tabOfStatus, tabType, type TradeList } from "./reading";
+export type { TradeList } from "./reading";
 export { isAbort, sorry };
 /** What a result is counted by: the same words everywhere. */
 export const countedBy = (basis: Basis): string => (basis === "value" ? "Rolimons Value, or RAP where there is none" : "RAP");
@@ -37,7 +37,7 @@ export const result: { now: Result | null; draw: ((host: HTMLElement) => void) |
 
 /** detail: read on this page. shown: that, or the short copy this tab kept, which is good enough to look at and never to act on. */
 export type Trade = TradeRow & { list: TradeList; detail: TradeDetail | null; shown: TradeDetail | null; failed: boolean; /** The last read's error. */ why?: unknown };
-export type Listing = { rows: Trade[]; cursor: string | null; started: boolean; busy: boolean; error: string; why?: unknown; /** Roblox gave the same page twice. */ looped: boolean };
+export type Listing = { rows: Trade[]; cursor: string | null; started: boolean; busy: boolean; /** Busy with its first page by itself, behind what is shown. */ quiet?: boolean; error: string; why?: unknown; /** Roblox gave the same page twice. */ looped: boolean; /** When its first page last came. */ got?: number };
 /** off: the setting. failed: Rolimons can't be reached and nothing is saved. */
 export type ValueState = "off" | "waiting" | "ok" | "failed";
 
@@ -70,6 +70,8 @@ export const pageLife = (): AbortSignal => stay.signal;
 /** The lists last one visit to the page: when the last of its features stops they are forgotten, so the next visit sees new trades. */
 export function visit({ signal }: Life): void {
   if (signal.aborted || visitors.has(signal)) return;
+  // the visit's, not a window's: closed and opened again, Trade insights has the trades of now
+  if (!visitors.size) back(() => { for (const [list, l] of lists) if (l.started) void more(stay, list, true, true); return true; }, stay.signal);
   visitors.add(signal);
   signal.addEventListener("abort", () => { visitors.delete(signal); if (!visitors.size) { lists.clear(); cursors.clear(); stay.abort(); stay = new AbortController(); } }, { once: true });
 }
@@ -80,12 +82,13 @@ export function listing(list: TradeList): Listing {
 }
 export const tradeOf = (id: number): Trade | null => byId.get(id) ?? null;
 const cursors = new Map<TradeList, Set<string>>(), dropped = new Set<number>();
-/** The next page of a list, names included. Never two at a time. `again`: its first page as it is now; the old rows stay until that is here, those behind it for good. */
-export async function more(ctx: View, list: TradeList, again = false): Promise<void> {
+/** The next page of a list, names included. Never two at a time. `again`: its first page as it is now; the old rows stay until that is here, those behind it for good.
+ *  `quiet`: nobody asked for it, so a lost answer changes nothing: the next return asks again. */
+export async function more(ctx: Life, list: TradeList, again = false, quiet = false): Promise<void> {
   const l = listing(list), cursor = again ? null : l.cursor;
   if (l.busy || (l.started && !cursor && !again)) return;
-  visit(ctx);
-  l.busy = true; l.error = ""; changed();
+  if (!quiet) { visit(ctx); l.error = ""; }
+  l.busy = true; l.quiet = quiet; changed();
   try {
     await who(ctx);
     const p = await tradePage(ctx, list, cursor ?? "", !cursor); // the first page is asked once a visit: an answer kept from the last one may lack a trade
@@ -101,6 +104,8 @@ export async function more(ctx: View, list: TradeList, again = false): Promise<v
       l.cursor = l.looped ? null : p.next;
     }
     l.started = true;
+    if (!cursor) l.got = Date.now();
+    if (!l.cursor) l.error = ""; // a next page that failed is still missing; without one nothing is
     for (const r of p.rows) {
       if (l.rows.some((x) => x.id === r.id) || (dropped.has(r.id) && (list === "Inbound" || list === "Outbound"))) continue; // a page asked for before it was dropped still has it
       const same = was.find((x) => x.id === r.id);
@@ -109,7 +114,7 @@ export async function more(ctx: View, list: TradeList, again = false): Promise<v
       byId.set(r.id, t); l.rows.push(t);
     }
     l.rows.push(...rest);
-  } catch (e) { if (!isAbort(e)) { l.error = sorry(e, "trades"); l.why = e; } } finally { l.busy = false; changed(); }
+  } catch (e) { if (!isAbort(e) && !quiet) { l.error = sorry(e, "trades"); l.why = e; } } finally { l.busy = l.quiet = false; changed(); }
 }
 const unnamed = new Set<number>();
 let naming: AbortController | null = null; // the visit whose names are being asked for
@@ -124,8 +129,8 @@ async function askNames(): Promise<void> {
   changed();
   if (need.some((i) => unnamed.has(i))) throw new Error("Roblox left out some names"); // asked for again like a lost answer
 }
-/** The list waits for one try. A lost answer is asked for again behind it: without the names nobody can say which row of the page is which trade. */
-async function nameAll(ctx: View, rows: TradeRow[]): Promise<void> {
+/** The list waits for one try. A lost answer is asked for again behind it. */
+async function nameAll(ctx: Life, rows: TradeRow[]): Promise<void> {
   for (const id of namelessUsers(rows)) if (!names.has(id)) unnamed.add(id);
   if (naming === stay) await askNames().catch(() => undefined);
   else if (unnamed.size) await new Promise<void>((tried) => { const mine = naming = stay; void askAgain(mine, "trades.names", () => askNames().finally(tried)).then(() => { if (naming === mine) naming = null; }); });

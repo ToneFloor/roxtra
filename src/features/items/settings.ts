@@ -44,7 +44,7 @@ export default [
     keywords: "wear take off put on avatar equip" },
   { id: "items.priceFloor", group: "Items", type: "toggle", default: true, parent: "items.extras", needs: "login", page: "/catalog",
     label: "Price floor",
-    desc: "Roblox's minimum creator price for this kind of item, and whether the item sells at the floor. Logged in only." },
+    desc: "Roblox's minimum creator price for this kind of item, and how far this item's price is above it. Logged in only." },
   { id: "items.fee", group: "Items", type: "toggle", default: true, parent: "items.extras", page: "/catalog",
     label: "What you keep when you resell a Limited",
     desc: "A small box to try any price. You keep 70%, or 50% for a Limited made by the community.",

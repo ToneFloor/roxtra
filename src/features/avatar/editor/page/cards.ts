@@ -28,7 +28,7 @@ function leftOf(when: string): string {
   if (!Number.isFinite(ms)) return "";
   if (ms <= 0) return "Expired";
   const hours = Math.floor(ms / 3_600_000);
-  return hours >= 48 ? `${Math.floor(hours / 24)} days left` : hours >= 1 ? `${hours} hours left` : "Less than an hour left";
+  return hours >= 48 ? `${Math.floor(hours / 24)} days left` : hours >= 1 ? `${hours} hours left` : "Under 1 hour left";
 }
 export type CardOptions = { name: string; line?: string; on?: boolean; pic: HTMLElement; press(): void | Promise<unknown>; menu?: () => readonly (MenuItem | "line")[]; key?: string; hint?: string };
 export function cardEl(e: Editor, o: CardOptions): HTMLElement {

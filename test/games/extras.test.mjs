@@ -83,8 +83,9 @@ assert.deepEqual(m.normalizeFriendsPlayed(null), []); assert.deepEqual(m.normali
 }
 
 // ── avatar type note ──
-assert.equal(m.avatarTypeNote("R6", "R15"), "This game uses R6, so your R15 avatar will change while you play.");
-assert.equal(m.avatarTypeNote("R15", "R6"), "This game uses R15, so your R6 avatar will change while you play.");
+const note = m.avatarTypeNote("R6", "R15"), other = m.avatarTypeNote("R15", "R6"); // the words are free, both types must be named
+for (const text of [note, other]) { assert.match(text, /\bR6\b/); assert.match(text, /\bR15\b/); }
+assert.notEqual(note, other, "says which one is the game's");
 assert.equal(m.avatarTypeNote("R6", "R6"), null, "same type: nothing to say");
 assert.equal(m.avatarTypeNote("PlayerChoice", "R15"), null, "player choice: nothing to say");
 assert.equal(m.avatarTypeNote(null, "R15"), null); assert.equal(m.avatarTypeNote("R6", null), null); assert.equal(m.avatarTypeNote("MorphToR6", "R15"), null, "only the parsed R6/R15 values count");

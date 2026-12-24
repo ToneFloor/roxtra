@@ -1,15 +1,10 @@
 // CSV files and calendar days.
 import { h } from "../../../core";
+import { csvCell } from "../../../core/format";
+
+export { csvCell };
 
 export type Cell = string | number | boolean | null | undefined;
-/** Numbers as they are. Text that a spreadsheet would run as a formula gets a leading ', then quotes where needed. */
-export function csvCell(v: Cell): string {
-  if (v === null || v === undefined) return "";
-  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
-  if (typeof v === "boolean") return String(v);
-  const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-}
 export const csv = (rows: readonly (readonly Cell[])[]): string => rows.map((r) => r.map(csvCell).join(",") + "\r\n").join("");
 
 /** Save text as a file. The mark at the start of a CSV is for Excel; JSON readers refuse it. */

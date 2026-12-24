@@ -96,6 +96,14 @@ const favs = m.normaliseFavorites([
 assert.equal(favs.length, 3); assert.equal(favs[0].price, 20); assert.equal(favs[0].creator, "Roblox");
 assert.equal(favs[1].limited, true); assert.equal(favs[1].price, 400, "limited favorite shows the lowest price");
 assert.equal(favs[2].offSale, true);
+assert.deepEqual(m.normaliseFavorites([{ id: 1 }, { id: 2, itemRestrictions: ["Limited"] }, { id: 3, itemRestrictions: ["Limited"], lowestResalePrice: 0 }, { id: 4, isOffSale: true }]).map((r) => [r.price, r.offSale]),
+  [[null, false], [null, false], [null, true], [null, true]], "off sale only on a real sign, else unknown");
+const dead = { itemRestrictions: ["Limited"], price: 0, lowestPrice: 400, lowestResalePrice: 0 };
+assert.deepEqual(m.normaliseFavorites([
+  { ...dead, priceStatus: "No Resellers" }, dead, { ...dead, lowestPrice: 0 }, { ...dead, lowestResalePrice: null, priceStatus: "No Resellers" }, { ...dead, priceStatus: "Off Sale" },
+  { ...dead, price: 100 }, { ...dead, priceStatus: "Free" }, { ...dead, lowestResalePrice: null }, { ...dead, lowestResalePrice: 640 },
+].map((d, i) => ({ id: i + 1, ...d }))).map((r) => [r.price, r.offSale]),
+  [...Array(5).fill([null, true]), [100, false], [0, false], [400, false], [640, false]], "without resellers the old lowest price is no price; what its maker still sells or gives away keeps its own");
 
 // ── filter ──
 const sample = m.mergeDetails(rows, det);

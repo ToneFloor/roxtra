@@ -24,9 +24,9 @@ export function makeMotion(get: (id: number) => Promise<Moving>, changed: () => 
   const moves = (p: Play, ...any: Move[]) => !!p && "move" in p && any.includes(p.move);
   const pick = (l: [number, number][]): number | null => { let r = Math.random() * l.reduce((s, x) => s + x[1], 0); for (const [id, w] of l) if ((r -= w) <= 0) return id; return l[0]?.[0] ?? null; };
   const top = () => layers.at(-1) ?? null, /** stands as in Roblox's pictures */ posing = (p: Play) => still && !still.at && moves(p, "idle", "pose");
-  /** Starts a movement over the one that plays. The newest call counts. Roblox's pictures show the "pose" of the worn idle, or a figure at rest when it holds something. */
+  /** Starts a movement over the one that plays. The newest call counts. Roblox's pictures show its "pose"; without one (see look.ts) it is at rest. */
   async function start(p: Play, snap = false): Promise<void> {
-    const mine = ++seq, own = posing(p) ? shown?.figure.moves : null, id = p === null ? null : own ? shown!.figure.armed ? null : own["pose"]?.[0]?.[0] ?? null : layers.length ? pick(files(p)) : files(p)[0]?.[0] ?? null;
+    const mine = ++seq, own = posing(p) ? shown?.figure.moves : null, id = p === null ? null : own ? own["pose"]?.[0]?.[0] ?? null : layers.length ? pick(files(p)) : files(p)[0]?.[0] ?? null;
     const m = id === null ? null : await get(id); if (mine !== seq || !shown) return; if (m && !m.clip && !moves(p, "idle")) { if (p === what) { what = IDLE; lost(); } await start(IDLE, snap); return; }
     const next = layer(m?.clip ?? null, snap || !layers.length || still ? 1 : 0), c = next.clip;
     if (still && c) { const mid = own ? 0 : c.long / 2, k = still.at?.keyframe; next.t = clamp(k !== undefined ? c.marks[k] ?? k / FRAMES : (still.at?.seconds ?? mid) % (c.long + 1e-3), 0, c.long); }
@@ -54,7 +54,7 @@ export function makeMotion(get: (id: number) => Promise<Moving>, changed: () => 
   function write(dt: number): void {
     if (!shown) return; const f = shown.figure, n = f.bones.length; pos.fill(0); rot.fill(0); for (let i = 0; i < n; i++) rot[i * 4 + 3] = 1; strength.set(mood);
     for (const l of layers) add(l);
-    if (arm && what && !top()?.clip?.strong) add(arm); // the arm stays up, but most emotes move both; the thing stays in the hand
+    if (arm && what && ("move" in what || !top()?.clip?.strong)) add(arm); // the arm stays up in every movement of its own, whatever its priority, but most emotes move both; the thing stays in the hand
     const face = new Map<number, Float32Array>();
     if (f.face) for (const p of f.face.poses) { let k = 1; for (const c of p.of) k *= strength[c] ?? 0; if (Math.abs(k) < 1e-3) continue; f.face.bones.forEach((b, j) => { if (b < 0) return; let v = face.get(b); if (!v) face.set(b, v = new Float32Array(6)); for (let x = 0; x < 6; x++) v[x] = v[x]! + p.by[j * 6 + x]! * k; }); }
     const world: CF[] = [];

@@ -1,110 +1,186 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. Its avatar page quick actions (main-deferred/chunk-97.js, chunk-118.js). Only the behaviour.
-// Quick tools under Roblox's avatar preview: save or update an outfit, copy ids, R6 / R15, and "Advanced" folded in. Nothing is asked
-// for at page load; what you wear is read when the pointer or the focus first reaches the block.
+// The quick tools under Roblox's preview: save or update an outfit, copy IDs, R6 or R15, the avatar tools, and the Advanced panel folded in.
 import { h, type Feature, type Start } from "../../../core";
-import { button, mount } from "../../../ui";
-import type { ButtonState, Handle } from "../../../ui/api";
+import { button, focused, mount } from "../../../ui";
+import { select } from "../../../ui/float.shared";
 import { collapse, disclosure, segments, swap } from "../../../ui/flow.shared";
 import { textField } from "../../../ui/forms.shared";
-import { select } from "../../../ui/float.shared";
 import { copy } from "../../../ui/toast.shared";
-import { onWorn, outfitPage, setType, viewer, wornNow, type AvatarType, type OutfitRef } from "../api/avatar.shared";
-import { ApiError } from "../net";
-import { checkOutfitName, replaceOutfit, saveOutfit } from "../api/outfits.shared";
+import { MAX_OUTFIT_NAME, onWorn, outfitPage, setType, UnreadableError, viewer, wornNow, type AvatarType, type OutfitRef } from "../api/avatar.shared";
+import { checkOutfitName, replaceOutfit, saveOutfit, type Saved } from "../api/outfits.shared";
 import { assetIdsText } from "../look/text";
 import { VIEW_CSS } from "../view.shared";
 import { advanced, ADVANCED_CSS, reporter } from "./advancedPanel.shared";
-import { redraw, staged, studio, under } from "./page.shared";
+import { onTouched, redraw, staged, studio, under } from "./page.shared";
 
 export const feature: Feature = { on: "avatar.quick", pages: ["avatar"], when: { near: ".redraw-avatar, #avatar-react-container, #horizontal-tabs" } };
 
-const CSS = `${VIEW_CSS}${ADVANCED_CSS}
-.side{display:grid;gap:var(--rx-s2);margin-top:var(--rx-s3);padding-top:var(--rx-s3);border-top:1px solid var(--rx-line);text-align:start}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:var(--rx-s2)}
-.form{display:grid;gap:var(--rx-s2);padding-top:var(--rx-s1)}`;
-const NOT_READ = "Your avatar couldn't be read. Try again.", LOGIN = "Log in to Roblox first.";
+const CSS = `
+.side{display:grid;gap:var(--rx-s2);min-width:0;margin-top:var(--rx-s3);padding-top:var(--rx-s3);border-top:1px solid var(--rx-line)}
+.side>*{min-width:0}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:var(--rx-s2)}
+.form{padding:var(--rx-s1) 0 var(--rx-s2)}
+.form .k-se{max-width:100%}`;
+/** 50 outfits each: 1,000. An end, in case Roblox's token never stops. */
+const MAX_PAGES = 20;
+const SWITCH = ".avatar-type-toggle-scale button[role=switch]", QUESTION = ".foundation-web-dialog-overlay, [role=dialog]";
+/** After a change that Roblox itself makes: it can be a moment behind, and its question takes the user a moment. */
+const LOOKS = [1000, 3000, 7000];
+/** A first read that failed for good is tried again by the next pointer or focus, but not more often than this. */
+const REST_MS = 10_000;
+const LOGIN = "Log in to Roblox first.", UNSAVED = "Save your changes first: an outfit is updated with what you wear.";
+
+type Form = { el: HTMLElement; focus(): void };
 
 export const start: Start = (ctx) => {
-  const host = h("div", { id: "rx-side" }), root = mount(host, { signal: ctx.signal, closed: true, css: CSS }), { el: status, say } = reporter(ctx);
-  const form = h("div", { hidden: true });
-  let busy = false, forms = 0;
-  /** One thing at a time, shown on its button. `work` says how it went. */
-  const run = async (b: Handle<ButtonState> | null, work: () => Promise<void>) => {
-    if (busy) { say("One moment, something else is still running"); return; }
-    busy = true; b?.set({ busy: true });
-    try { await work(); } catch (e) { if (!ctx.signal.aborted) say(e instanceof Error && !(e instanceof ApiError) ? e.message : NOT_READ, "bad"); } finally { busy = false; b?.set({ busy: false }); }
-  };
-  const closeForm = () => { void collapse(form, false); };
-  /** Gives back what closes this form, and none that was opened since. */
-  const openForm = (...kids: HTMLElement[]) => { const mine = ++forms; say(""); void swap(form, h("div", { class: "form" }, kids), { from: "fade" }); void collapse(form, true); return () => { if (mine === forms) closeForm(); }; };
-  const cancel = () => button({ label: "Cancel", kind: "quiet", size: "s", onPress: closeForm }).el;
+  const host = h("div", { id: "rx-side" }), root = mount(host, { signal: ctx.signal, closed: true, css: VIEW_CSS + ADVANCED_CSS + CSS }), { el: status, say } = reporter(ctx);
 
-  // ── save as a new outfit ──
-  const save = button({ label: "Save as outfit", kind: "primary", size: "s", onPress: () => {
-    const name = textField({ label: "Outfit name", size: "s", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => submit() });
-    const go = button({ label: "Save", size: "s", onPress: () => submit() });
-    const submit = () => {
-      const wrong = checkOutfitName(name.input.value);
-      if (wrong) { name.set({ error: wrong }); name.input.focus(); return; }
-      void run(go, async () => {
-        const r = await saveOutfit(ctx, name.input.value);
-        if (r.ok) done();
-        say(r.text, r.ok ? "good" : "bad");
-      });
-    };
-    const done = openForm(name.el, h("div", { class: "row" }, cancel(), go.el));
-    name.input.focus();
-  } });
+  // ── one at a time ──
+  let running = false;
+  const taken = (): boolean => { if (running) say("The last one is still running. Wait a moment."); return running; };
+  /** false: something else is running, so nothing was started. */
+  function only(busy: (on: boolean) => void, go: () => Promise<void>): boolean {
+    if (taken()) return false;
+    running = true; busy(true);
+    void go().catch((e: unknown) => { if (!ctx.signal.aborted) say(e instanceof UnreadableError ? e.message : "Your avatar didn't load. Try again in a moment.", "bad"); }).finally(() => { running = false; busy(false); });
+    return true;
+  }
 
-  // ── put the current look into an outfit you have ──
-  const update = button({ label: "Update outfit", size: "s", onPress: () => { void run(update, async () => {
-    if (staged.dirty?.()) { closeForm(); say("Save your changes first. An outfit is updated with what you wear.", "bad"); return; }
-    const me = viewer(), before = forms;
-    if (!me) { say(LOGIN, "bad"); return; }
-    const all: OutfitRef[] = [];
-    let missing = false;
-    try {
-      for (let page = 0, token = ""; page < 4; page++) { const p = await outfitPage(ctx, me, token); all.push(...p.data); if (!(token = p.next)) break; }
-    } catch { missing = true; }
-    if (ctx.signal.aborted || before !== forms) return; // "Save as outfit" was opened meanwhile
-    if (!all.length) { say(missing ? "Couldn't load your outfits. Try again." : "You have no outfits yet.", "bad"); return; }
-    let picked: OutfitRef | undefined;
-    const pick = select({ label: "Outfit", size: "s", value: "", choices: [{ value: "", label: "Pick one" }, ...all.map((o) => ({ value: String(o.id), label: o.name }))], onChange: (v) => { picked = all.find((o) => String(o.id) === v); go.set({ disabled: !picked }); } });
-    const go = button({ label: "Replace it", size: "s", disabled: true, onPress: () => { const o = picked; if (o) void run(go, async () => {
-      const r = await replaceOutfit(ctx, o);
-      if (r.ok) done();
+  // ── the form ──
+  const room = h("div", { hidden: true });
+  let form: Form | null = null, naming: Form | null = null, opener: HTMLElement | null = null;
+  function open(next: Form, from: HTMLElement, take = true): void {
+    say("");
+    if (form) void swap(room, next.el, { from: "fade" }); else { room.replaceChildren(next.el); void collapse(room, true); }
+    form = next; opener = from; if (take) next.focus();
+  }
+  function close(mine = form): void {
+    if (!form || mine !== form) return;
+    const inside = room.matches(":focus-within");
+    form = null;
+    void collapse(room, false).then(() => { if (!form) room.replaceChildren(); });
+    if (inside) opener?.focus();
+  }
+  /** `field`, "Cancel" and the button that does it, if `check` finds nothing wrong. Cancel rests while that is on its way: it could not stop it any more. */
+  function makeForm(field: HTMLElement, label: string, ready: boolean, focus: () => void, check: () => boolean, go: () => Promise<Saved>): { form: Form; send(): void; ready(): void } {
+    const cancel = button({ label: "Cancel", kind: "quiet", size: "s", onPress: () => close(made) });
+    const main = button({ label, size: "s", disabled: !ready, onPress: () => send() });
+    const send = () => { if (!taken() && check()) only((on) => { main.set({ busy: on }); cancel.set({ disabled: on }); }, async () => {
+      say("");
+      const r = await go();
+      if (r.ok) close(made);
       say(r.text, r.ok ? "good" : "bad");
-    }); } });
-    const done = openForm(pick.el, h("div", { class: "row" }, cancel(), go.el));
-    if (missing) say("Not all of your outfits could be loaded.", "bad");
+    }); };
+    const made: Form = { el: h("div", { class: "stack form" }, field, h("div", { class: "row" }, cancel.el, main.el)), focus };
+    return { form: made, send, ready: () => main.set({ disabled: false }) };
+  }
+
+  // ── save as outfit ──
+  const saveAs = button({ label: "Save as outfit", kind: "primary", size: "s", wide: true, onPress: () => {
+    if (taken()) return;
+    if (form && form === naming) { form.focus(); return; } // the typed name stays
+    const name = textField({ label: "Name", size: "s", maxLength: MAX_OUTFIT_NAME, onInput: () => name.set({ error: null }), onSubmit: () => f.send() });
+    const typed = () => name.input.value.trim(), focus = () => name.input.focus();
+    const refuse = (error: string): false => { name.set({ error }); focus(); return false; };
+    const f = makeForm(name.el, "Save", true, focus, () => { const why = checkOutfitName(typed()); return why === null || refuse(why); }, () => saveOutfit(ctx, typed()));
+    naming = f.form; open(f.form, saveAs.el);
+  } });
+  ctx.each("#rx-aved-left", () => { saveAs.el.hidden = true; close(); return () => { saveAs.el.hidden = false; }; }); // its edits are not worn yet: this would save the old look
+
+  // ── update outfit ──
+  async function outfits(me: number): Promise<{ list: OutfitRef[]; missing: "" | "failed" | "more" }> {
+    const all = new Map<number, OutfitRef>();
+    let token = "", missing: "" | "failed" | "more" = "more";
+    for (let i = 0; i < MAX_PAGES && missing === "more"; i++) {
+      try { const p = await outfitPage(ctx, me, token); for (const o of p.data) all.set(o.id, o); token = p.next; if (!token) missing = ""; } catch { missing = "failed"; }
+    }
+    return { list: [...all.values()], missing };
+  }
+  /** true: said why not. */
+  const unsaved = (): boolean => { if (!staged.dirty?.()) return false; close(); say(UNSAVED); return true; };
+  const update = button({ label: "Update outfit", size: "s", onPress: () => { only((on) => update.set({ busy: on }), async () => {
+    if (unsaved()) return;
+    const me = viewer();
+    if (!me) { say(LOGIN, "bad"); return; }
+    say("");
+    close(); // the new list takes this place soon: nobody should be typing in it then
+    const { list, missing } = await outfits(me);
+    if (ctx.signal.aborted) return;
+    if (!list.length) { if (missing) say("Your outfits couldn't be loaded. Try again.", "bad"); else say("You haven't saved an outfit so far, so there is none to update."); return; }
+    let chosen: OutfitRef | undefined;
+    const byValue = new Map(list.map((o) => [`${o.id}`, o]));
+    const pick = select({ label: "Outfit to update", hideLabel: true, size: "s", value: "", choices: [{ value: "", label: "Which outfit?", disabled: true }, ...Array.from(byValue, ([value, { name }]) => ({ value, label: name }))],
+      onChange: (v) => { chosen = byValue.get(v); f.ready(); } });
+    const f = makeForm(pick.el, "Replace with what you wear", false, () => pick.el.focus(), () => !!chosen && !unsaved(), () => replaceOutfit(ctx, chosen!));
+    const at = document.activeElement;
+    open(f.form, update.el, !at || at === document.body || focused(update.el) === update.el); // whoever types elsewhere by now goes on typing
+    if (missing) say(missing === "failed" ? "Not all of your outfits could be loaded. Some are missing in this list." : `This list shows your first ${list.length} outfits, not all of them.`);
   }); } });
 
-  const ids = button({ label: "Copy IDs", size: "s", onPress: () => { void run(ids, async () => { await copy(assetIdsText(await wornNow(ctx)), ids); say(""); }); } });
+  // ── copy IDs ──
+  const copyIds = button({ label: "Copy IDs", size: "s", onPress: () => { only((on) => copyIds.set({ busy: on }), async () => {
+    say("");
+    const text = assetIdsText(await wornNow(ctx));
+    if (text) await copy(text, copyIds); else say("You wear no items, so there is nothing to copy.");
+  }); } });
 
   // ── R6 / R15 ──
-  let type: AvatarType | null = null, picks = 0;
-  const typeBox = h("div");
-  const switcher = () => segments<AvatarType | "">({ label: "Avatar type", size: "s", value: "", choices: [{ value: "R6", label: "R6" }, { value: "R15", label: "R15" }], onChange: (v) => { const before = type; if (busy) showType(before); void run(null, async () => {
-    const me = viewer();
-    if (!v || v === before) return;
-    if (!me) { say(LOGIN, "bad"); showType(before); return; }
-    picks++;
-    const r = await setType(ctx, me, v);
-    if (r.state === "done") { showType(v); redraw(); say(`You are ${v} now`, "good"); } else { showType(before); say(r.why, "bad"); }
-  }); } });
-  let seg = switcher();
-  typeBox.append(seg.el);
-  /** null: not known, so neither is marked. */
-  const showType = (t: AvatarType | null) => { type = t; if (t) seg.set({ value: t }); else typeBox.replaceChildren((seg = switcher()).el); };
-  const peek = () => { off.abort(); void ctx.again(async () => { const { type: now } = await wornNow(ctx); if (!picks) showType(now); }); }, off = new AbortController();
-  for (const type of ["pointerenter", "focusin"]) ctx.on(host, type, peek, { signal: off.signal });
-  onWorn(ctx, (l) => { if (l.type !== type) showType(l.type); });
+  let type: AvatarType | null = null, switching = false, missed = false, stamp = 0, live = false, asked = -Infinity, asking: Promise<void> | null = null, looks: (() => void)[] = [];
+  const types = h("div");
+  const fresh = () => segments<AvatarType | "">({ label: "Avatar type", value: type ?? "", size: "s", choices: [{ value: "R6", label: "R6" }, { value: "R15", label: "R15" }], onChange: (v) => { if (v) press(v); } });
+  let sides = fresh();
+  types.append(sides.el);
+  function mark(next: AvatarType | null): void {
+    type = next;
+    if (next) { sides.set({ value: next }); return; }
+    const inside = types.matches(":focus-within");
+    sides = fresh(); types.replaceChildren(sides.el); // the kit can't take a mark away
+    if (inside) sides.el.querySelector<HTMLElement>("[role=radio]")?.focus();
+  }
+  async function readType(): Promise<void> {
+    if (switching) { missed = true; return; }
+    const n = ++stamp, l = await wornNow(ctx);
+    if (n === stamp) mark(l.type);
+  }
+  const sure = (): void => { asking ??= ctx.again(readType).finally(() => { asking = null; }); };
+  const stopLooks = () => { for (const stop of looks) stop(); looks = []; };
+  /** Something else may have changed the type: look a few times. Only the last look is asked again when it gets lost. */
+  const follow = () => { stopLooks(); looks = LOOKS.map((ms, i) => ctx.after(ms, () => { if (i === LOOKS.length - 1) sure(); else readType().catch(() => {}); })); };
+  function press(to: AvatarType): void {
+    const went = only((on) => { switching = on; types.ariaBusy = String(on); }, async () => {
+      stamp++; // a read asked before this is old
+      live = true;
+      const me = viewer(), r = me ? await setType(ctx, me, to) : { state: "refused" as const, why: LOGIN };
+      stamp++;
+      if (r.state === "done") { stopLooks(); missed = false; mark(to); redraw(); say(`Your avatar is ${to} now.`, "good"); return; }
+      mark(type); say(r.why, "bad");
+      if (missed) { missed = false; follow(); }
+    });
+    if (!went) mark(type);
+  }
+  onWorn(ctx, (l) => { stamp++; live = true; if (switching) type = l.type; else mark(l.type); });
+  const touch = (e: Event) => {
+    if (!e.isTrusted) return;
+    live = true;
+    if (type || asking || Date.now() - asked < REST_MS) return;
+    asked = Date.now(); sure();
+  };
+  ctx.on(host, "pointerover", touch); ctx.on(host, "focusin", touch);
+  // Roblox's own switch. That it is there, or gets its first value, is no reason to ask: a press is, and what changes after one
+  let pressed = false, last: string | null | undefined;
+  ctx.on(document, "click", (e) => {
+    const at = e.isTrusted && e.target instanceof Element ? e.target : null;
+    if (at?.closest(SWITCH)) pressed = live = true; else if (!pressed || !at?.closest(QUESTION)) return;
+    follow();
+  }, { capture: true });
+  ctx.each(SWITCH, (el) => { const now = el.getAttribute("aria-checked"); if (live && last !== undefined && now !== last) follow(); last = now; }, { attrs: ["aria-checked"] });
+  onTouched(ctx, () => { if (live) follow(); });
+  ctx.back(3000, () => { if (live) sure(); });
 
-  root.box.append(h("div", { class: "side" }, save.el, h("div", { class: "two" }, update.el, ids.el), form,
-    typeBox, status,
-    ctx.get("avatar.tools") ? button({ label: "Open ROXTRA avatar tools", size: "s", onPress: () => { if (studio.show) studio.show(); else say("The ROXTRA avatar tools are still loading. Try again in a moment.", "bad"); } }).el : null,
-    disclosure({ label: "Wear by ID, worn items, adjust", body: () => advanced(ctx, say) }).el));
-  // The staged editor's edits are not worn yet, so this would save the old look. Its own Save has "Save as outfit".
-  ctx.each("#rx-aved-left", () => { save.el.hidden = true; closeForm(); return () => { save.el.hidden = false; }; });
+  // ── the rest ──
+  const tools = button({ label: "Open ROXTRA avatar tools", size: "s", wide: true, onPress: () => { if (studio.show) studio.show(); else say("The avatar tools are still loading. Try again in a moment."); } });
+  const offer = () => { tools.el.hidden = !ctx.get("avatar.tools"); };
+  offer(); ctx.watch(["avatar.tools"], offer);
+  root.box.append(h("div", { class: "side" }, saveAs.el, h("div", { class: "pair" }, update.el, copyIds.el), room, types, status, tools.el,
+    disclosure({ label: "Wear by ID, layers, adjust", body: () => advanced(ctx, say) }).el));
   return under(ctx, host);
 };

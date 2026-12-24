@@ -58,15 +58,16 @@ test("privacy: the first refusal sends nothing more", async () => {
 
 // Breaks if: a half finished privacy change is reported as "nothing changed", or a request without an answer as a refusal.
 test("privacy: the message says what changed, what did not, and what nobody knows", async () => {
-  const { privacyResult, runPrivacy } = await load("features/home-friends/home/privacy-model.ts");
+  const { privacyResult, runPrivacy, settingTitle } = await load("features/home-friends/home/privacy-model.ts");
   const plan = [{ key: "whoCanJoinMeInExperiences", from: "All", to: "Friends" }, { key: "whoCanSeeMyOnlineStatus", from: "AllUsers", to: "Friends" }];
   let n = 0;
   const half = await runPrivacy(plan, async () => { if (++n === 2) throw new Error("no"); });
   assert.deepEqual([half.done.length, half.stopped?.key], [1, "whoCanSeeMyOnlineStatus"]);
   const refused = privacyResult(half, { unclear: false, message: "Roblox said no." }), unknown = privacyResult(half, { unclear: true, message: "" });
   assert.equal(refused.good, false);
-  assert.match(refused.text, /^Changed: Who can join me in games: Friends\. Not changed: Who can see my online status\. Roblox said no\./);
-  assert.match(unknown.text, /may have been saved, Roblox did not answer: Who can see my online status: Friends/);
+  const [join, online] = plan.map((c) => settingTitle(c.key)); assert.notEqual(join, online);
+  assert.ok(refused.text.startsWith(`Changed: ${join}: Friends. Not changed: ${online}. Roblox said no.`), refused.text);
+  assert.ok(unknown.text.includes(`may have been saved, Roblox did not answer: ${online}: Friends`), unknown.text);
   const all = privacyResult(await runPrivacy(plan, async () => {}), null);
   assert.equal(all.good, true); assert.doesNotMatch(all.text, /Not changed|may have/);
 });
@@ -107,7 +108,8 @@ const waiting = (status) => ({ data: [{ id: 42, status }] });
 test("cancel a request: sent only while it is still waiting, so a new friend is never removed (break: trusting the page)", async () => {
   const cancel = (m, life) => m.cancelRequest(life, 10, 42);
   assert.deepEqual(await onProfile(cancel, waiting("RequestSent")), { sent: ["/users/42/unfriend"], out: "sent" });
-  for (const odd of [waiting("Friends"), waiting("RequestReceived"), waiting(2), { data: [{ id: 43, status: "RequestSent" }] }, {}]) assert.deepEqual(await onProfile(cancel, odd), { sent: [], out: "answered" }, JSON.stringify(odd));
+  for (const odd of [waiting("Friends"), waiting("RequestReceived")]) assert.deepEqual(await onProfile(cancel, odd), { sent: [], out: "answered" }, JSON.stringify(odd));
+  for (const odd of [waiting(2), { data: [{ id: 43, status: "RequestSent" }] }, {}]) { const r = await onProfile(cancel, odd); assert.deepEqual([r.sent, r.out instanceof Error], [[], true], `no word about this user: not known, ${JSON.stringify(odd)}`); }
   const blind = await onProfile(cancel, "lost"); assert.deepEqual([blind.sent, blind.out instanceof Error], [[], true], "no answer: nothing is sent, and it is an error");
   const other = await onProfile(cancel, waiting("RequestSent"), { who: 11 });
   assert.deepEqual(other.sent, []); assert.match(other.out.message, /Another account/);

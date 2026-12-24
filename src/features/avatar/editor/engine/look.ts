@@ -45,7 +45,7 @@ export async function makeFigure(look: Look, bg: number | null, files: Kit, have
     if (p.from?.cls === "MeshPart" && (p.name === "Head" || p.skin)) sheets(stuff(p.from)); else if (p.name === "Head") soon(p.tex ?? p.face); else for (const r of R15 ? [p.of ? p.tex : null] : [p.under, p.over]) if (r !== null) void kit.pixels(r);
   };
   const standing = makeBody(look, { model: (id, f) => kit.model(id, f), lost: lose, part }), dyes = clothes(look, kit, lose, who, standing.then((b) => [...b.parts.values()].some(painted), () => false));
-  const moves = movesOf(look, (id) => kit.model(id), lose, (name, id, of) => { if (name === "mood") { mood = [id, of]; feel(); } else if (name === "tool" ? gear : name === move && !(gear && name === "pose")) clip(id, of); });
+  const moves = movesOf(look, (id) => kit.model(id), lose, (name, id, of) => { if (name === "mood") { mood = [id, of]; feel(); } else if (name === "tool" ? gear : name === move && !(gear && name === "pose" && !of)) clip(id, of); });
   const wearing = Promise.all(look.assets.filter((a) => WORN.has(a.assetType.id)).map(async (a) => {
     try {
       const roots = await kit.model(a.id, a.assetType.id === 19 ? "" : ACCESSORY), soft = wrapped(roots), what = soft ? null : unpacked(roots); if (what) for (const r of pictures(what.item)) soon(r, " whole");
@@ -67,10 +67,11 @@ export async function makeFigure(look: Look, bg: number | null, files: Kit, have
   for (const [name, up, c0, c1] of [["HumanoidRootPart", "", ID, ID] as const, ...body.joints.map((j) => [j.child, j.up, j.c0, j.c1] as const)]) { names.set(name, bones.length); bones.push({ name, up: names.get(up) ?? -1, c0, c1, at: body.parts.get(name)!.cf }); }
   const tones = COLOR_KEYS.map((k) => rgb(look.colors?.[k] ?? "A3A2A5"));
   for (const p of body.parts.values()) frames.push({ bone: names.get(p.name)!, at: ID, size: p.size });
+  const frameOf = new Map<Inst, Frame>();
   /** False when a part of it stands nowhere: the picture's camera looks at all of them. */
   const framed = (w: Worn, root: CF): boolean => {
     const all = w.all.map((p) => ({ bone: names.get(w.bone)!, at: mul(w.place, mul(root, list(p, "CFrame", ID))), size: list(p, "Size", [1, 1, 1]).slice(0, 3) as V3 })), ok = all.every((f) => f.at.every(Number.isFinite) && sane(...f.at.slice(0, 3), ...f.size.map((v) => v / 2)));
-    if (ok) frames.push(...all); return ok;
+    if (ok) { frames.push(...all); w.all.forEach((p, i) => frameOf.set(p, all[i]!)); } return ok;
   };
   /** A picture by its key. One that can't be had is left away, and its item is named. */
   const image = (ref: Ref | null, id: number, way: Way = "", uv: Float32Array | null = null): string | null => {
@@ -129,6 +130,8 @@ export async function makeFigure(look: Look, bg: number | null, files: Kit, have
     for (const s of w.solids) {
       const key = typeof s.mesh === "object" ? s.mesh.shape : `m ${s.mesh}`; let m: Mesh; try { m = typeof s.mesh === "object" ? shape(s.mesh.shape) : await kit.mesh(s.mesh, a.id); } catch { lost.add(a.id); continue; }
       const place = mul(mul(w.place, mul(root, list(s.part, "CFrame", ID))), s.fit), b = box(m.pos, mul(at, place)); if (!sane(...b.lo, ...b.hi)) { lost.add(a.id); continue; }
+      // on R15 Roblox turns a hat's old handle into a part as big as its mesh; on R6, and for gear, the handle's own size counts (measured, at rest and posed)
+      if (body.type === "R15" && w.item.cls !== "Tool" && s.part.cls !== "MeshPart" && typeof s.mesh !== "object") { const { lo, hi } = box(m.pos, ID); Object.assign(frameOf.get(s.part)!, { at: [...point(place, (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), ...place.slice(3)], size: hi.map((v, i) => v - lo[i]!) }); }
       if (!have.has(key)) add({ key, pos: m.pos, nor: m.nor, uv: m.uv, idx: m.idx, ...(m.col ? { col: m.col } : {}), ...(m.tan ? { tan: new Float32Array(m.tan).map((v) => v / 127) } : {}) });
       if (!hang || s.part === w.root) hang = { bone, at: [...point(inv(at), (b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2), ...w.at.slice(3)], long: Math.max(1, b.hi.reduce((n, v, i) => n + v - b.lo[i]!, 0) / 3) };
       pieces.push({ id: a.id, geo: key, bone, place, skin: surface(s.stuff, a.id, m.uv) });
@@ -140,7 +143,8 @@ export async function makeFigure(look: Look, bg: number | null, files: Kit, have
   const given = thin(glows), sky = await back, wall = sky && image(sky.image, bg!, " back"); for (const s of given) if ("map" in s && typeof s.map === "number") image(s.map, 0, " whole");
   const drawn = (await Promise.all(images.values())).filter((i) => i !== null);
   const table = await moves; await Promise.race([Promise.allSettled(moving), new Promise((ok) => { setTimeout(ok, PATIENCE); })]); // one that comes later is asked for by the page
-  return { type: body.type, bones, geos: [...geos.values()], images: drawn, pieces, hangs: [...hangs], tones, hip: body.hip, moves: table, face, calm: look.assets.some((a) => a.assetType.id === 79 && a.meta?.["staticFacialAnimation"] === true), armed: look.assets.some((a) => a.assetType.id === 19 && hangs.has(a.id)), frames, clips: [...clips], sparks: given, back: wall && !lost.has(bg!) ? { image: wall, tint: sky!.tint } : null, lost: [...look.assets.flatMap((a) => lost.has(a.id) ? a.id : []), ...(bg !== null && lost.has(bg) ? [bg] : [])], short };
+  const armed = look.assets.some((a) => a.assetType.id === 19 && hangs.has(a.id)); if (armed && !kind(51, 56).length) delete table["pose"]; // in Roblox's pictures who holds something takes the pose of a worn idle, but never Roblox's own
+  return { type: body.type, bones, geos: [...geos.values()], images: drawn, pieces, hangs: [...hangs], tones, hip: body.hip, moves: table, face, calm: look.assets.some((a) => a.assetType.id === 79 && a.meta?.["staticFacialAnimation"] === true), armed, frames, clips: [...clips], sparks: given, back: wall && !lost.has(bg!) ? { image: wall, tint: sky!.tint } : null, lost: [...look.assets.flatMap((a) => lost.has(a.id) ? a.id : []), ...(bg !== null && lost.has(bg) ? [bg] : [])], short };
 }
 
 type Dye = { ref: Ref; id: number } | null;

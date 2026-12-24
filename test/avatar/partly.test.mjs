@@ -7,7 +7,7 @@ const HEX = Object.fromEntries(["head", "torso", "leftArm", "rightArm", "leftLeg
 const RAW = { playerAvatarType: "R15", assets: [], bodyColor3s: HEX, scales: { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 } };
 /** Wears an R6 outfit from the Quick outfits window. `reads`: how often the avatar can be read; `back`: the answer to "Go back?"; `leave`: the feature ends while the first request is
  *  on its way; `shut`: the window is closed while the avatar is "read", or right after the "yes". Gives what the window says. */
-async function wear({ reads = Infinity, back = false, refuseFrom = 2, leave = false, shut = "" }) {
+async function wear({ reads = Infinity, back = false, refuseFrom = 2, no = 400, leave = false, shut = "" }) {
   fakeChrome(); chrome.runtime.sendMessage = async () => ({ ok: true, value: true }); // the worker gives us the turn
   const page = fakePage("https://www.roblox.com/games/5/x"), user = page.el("meta", { name: "user-data" }); user.dataset = { userid: "10" }; page.head.append(user);
   const now = structuredClone(RAW), asked = [], told = globalThis.told = [], end = new AbortController(); let writes = 0, close = () => {};
@@ -16,7 +16,7 @@ async function wear({ reads = Infinity, back = false, refuseFrom = 2, leave = fa
     if (q.method === "GET" && shut === "read" && !q.url.includes("/outfits?")) close();
     if (q.method === "GET") return q.url.includes("/outfits?") ? { json: { data: [{ id: 3, name: "Old me" }] } } : reads-- > 0 ? { json: now } : { status: 500 };
     if (++writes === 1 && leave) end.abort();
-    if (writes >= refuseFrom) return { status: 400, json: { errors: [{ message: "No" }] } };
+    if (writes >= refuseFrom) return { status: no, json: { errors: [{ message: "No" }] } };
     if (q.body.playerAvatarType) now.playerAvatarType = q.body.playerAvatarType === 1 ? "R6" : "R15";
     return { json: { success: true } };
   });
@@ -40,6 +40,9 @@ test("part of it is on, and going back can't be offered: says so", async () => {
   const r = await wear({ reads: 3 }); // the question, the check before the send, the look after it
   assert.equal(r.type, "R6"); assert.equal(r.asked.length, 1);
   assert.match(r.says, /^Only part of it worked\. /);
+});
+test("the last answer is lost and nobody can look: no claim that it is only part", async () => {
+  const r = await wear({ reads: 2, no: 500 }); assert.match(r.says, /^Maybe all of it is on: /);
 });
 test("part of it is on, and the user leaves it so: says so", async () => {
   const r = await wear({ back: false });

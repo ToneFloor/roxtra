@@ -2,6 +2,7 @@
 // All of it is CSS on tags we put on Roblox's sections in the frame it adds them. No element is moved, and no :has(): that froze a tab once.
 import type { Feature, Start } from "../../../core";
 import { afterLoad } from "../../../core/loaded";
+import { whoIs } from "../../../core/net";
 import { homeCss, homeFrom, homePlan, sectionWrap, tagSections, watchLayout } from "../../look/public";
 import { FRIENDS, LABELS, LIST, metaHeight, ROW, TILE } from "./dom";
 import { homeWidth } from "./row-model";
@@ -18,6 +19,7 @@ const ROWS: Readonly<Record<string, string>> = {
 
 export const start: Start = (ctx) => {
   let wrap: HTMLElement | null = null, saved: ReturnType<typeof homeFrom> | null = null, tagged = false;
+  let titled: boolean | undefined; // somebody has a title of yours
   const order = ctx.style(""), page = ctx.style(""), row = ctx.style("");
 
   const orderText = () => homeCss(homePlan(saved, !!saved && ctx.get("home.order"), ctx.get("home.hideEvent")), BOX);
@@ -28,9 +30,11 @@ export const start: Start = (ctx) => {
   // Roblox gives the row a fixed height: our lines or a second row would lie over the next section
   const rowText = () => {
     const shape = ROWS[ctx.get("home.rows")], names = ctx.get("home.usernames"), status = ctx.get("home.status"), tall = metaHeight(names, status);
-    // 4: Roblox's gap above our lines. Its own line of status (12 px and a gap of 2) stands where ours will, and pushes nothing
-    return (shape ? `${ROW} ${LIST}{${shape};height:auto!important;max-height:none!important}` : "") + (shape || tall ? `${ROW}{height:auto}` : "") + (tall ? `${ROW} #friend-tile-button>div:not([data-rx-in]){padding-bottom:${tall + 4}px}` : "")
-      + (status ? `${ROW} ${TILE}:not([data-rx-status]) ${LABELS}>div.content-muted{position:relative;top:${names ? 18 : 2}px;margin-bottom:-14px}` : "");
+    const title = titled && ctx.get("friends.categorize") && ctx.get("friends.titles") ? 20 : 0, keep = (tall && tall + 4) + title;
+    // 4: Roblox's gap above our lines. 20: a title and its gap, kept free on a tile without one too. Roblox's own line of status (12 px and a gap of 2) stands where ours will, and pushes nothing
+    return (shape ? `${ROW} ${LIST}{${shape};height:auto!important;max-height:none!important}` : "") + (shape || keep ? `${ROW}{height:auto}` : "") + (keep ? `${ROW} #friend-tile-button>div:not([data-rx-in]){padding-bottom:${keep}px}` : "")
+      + (title ? `${ROW} .rx-home-meta{margin-bottom:${title}px}${ROW} .rx-hm-title~.rx-home-meta{margin-bottom:0}${ROW} #friend-tile-button>:not([data-rx-in])>.rx-hm-title{margin-bottom:-${title}px}` : "")
+      + (status ? `${ROW} ${TILE}:not([data-rx-status]) ${LABELS}>div.content-muted{position:relative;top:${names ? 18 : 2}px;margin-bottom:-14px}${ROW} ${TILE}[data-rx-titled]:not([data-rx-status]) ${LABELS}>div.content-muted{top:${names ? 38 : 22}px}` : "");
   };
   const tag = () => {
     if (!wrap?.isConnected) wrap = sectionWrap(document.querySelector(FRIENDS));
@@ -54,16 +58,28 @@ export const start: Start = (ctx) => {
     const end = afterLoad(ctx, 10_000, () => { room(""); keep(el); });
     return () => { size.disconnect(); rest(); end(); };
   });
+  // a title moves our status 20 px down, and Roblox's line above it can't know that by CSS alone
+  ctx.each(`${ROW} .rx-hm-title`, (el) => { const tile = el.closest(TILE); tile?.setAttribute("data-rx-titled", ""); return () => tile?.removeAttribute("data-rx-titled"); });
   // a section's name can come later than the section itself
   ctx.each(`${BOX}>*,${BOX} [data-testid="section-header-title-subtitle-container"],${BOX} [data-testid="hero-unit"],${BOX} h2,${BOX} h3`, tag);
 
   const reorder = () => { if (wrap?.isConnected) move(wrap, () => order(orderText())); else order(orderText()); };
   ctx.watch(["home.order", "home.hideEvent"], reorder);
   ctx.watch(["home.hideTitle", "home.width"], () => page(pageText()));
-  ctx.watch(["home.rows", "home.usernames", "home.status"], () => {
+  const reshape = () => {
     const list = document.querySelector<HTMLElement>(`${ROW} ${LIST}`);
     if (list) move(list, () => row(rowText())); else row(rowText());
-  });
+  };
+  ctx.watch(["home.rows", "home.usernames", "home.status", "friends.categorize", "friends.titles"], reshape);
+  void (async () => {
+    await ctx.find('meta[name="user-data"]'); // says who you are, long before Roblox draws the row
+    const me = await whoIs(ctx), { onSaved, readCats } = await import("../data/saved.shared");
+    if (!me || ctx.signal.aborted) return;
+    const any = (cats: { titles?: object }) => !!cats.titles; // never an empty list
+    onSaved(ctx, me, { cats(cats) { if (titled !== any(cats)) { titled = any(cats); reshape(); } } });
+    const now = any(await readCats(me));
+    if (titled === undefined && !ctx.signal.aborted) { titled = now; row(rowText()); } // heard meanwhile: that is newer
+  })().catch(() => {}); // can't be read: no title is drawn either
   ctx.undo(() => { for (const el of document.querySelectorAll("[data-rx-hs],[data-rx-ho]")) { el.removeAttribute("data-rx-hs"); el.removeAttribute("data-rx-ho"); } });
   // Can't read the saved layout: Roblox's own order stays, a guess would hide what the user chose. The editor itself animates its changes.
   watchLayout(ctx, (raw) => { saved = homeFrom(raw); order(orderText()); }).catch(() => {});

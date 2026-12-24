@@ -42,13 +42,13 @@ export async function readAll<T>(life: Life, url: string, parse: (raw: unknown) 
 export const created = async (life: Life, gid: number): Promise<string> => str((await group(life, gid))?.["created"]);
 /** null: Roblox refuses, or sent something else. */
 export const membership = async (life: Life, gid: number, me: number): Promise<Me | null> => orHidden(read(life, `${GROUPS}/groups/${gid}/membership`, { private: true, parse: (r) => parseMe(r, me) }));
-export const roles = (life: Life, gid: number): Promise<Role[]> => read(life, `${GROUPS}/groups/${gid}/roles`, { maxAge: 5 * MINUTE, parse: (r) => { const l = parseRoles(r); if (!l.length) throw new Error("No roles"); return l; } });
+export const roles = (life: Life, gid: number, maxAge = 5 * MINUTE): Promise<Role[]> => read(life, `${GROUPS}/groups/${gid}/roles`, { maxAge, parse: (r) => { const l = parseRoles(r); if (!l.length) throw new Error("No roles"); return l; } });
 export const usersUrl = (gid: number, role = 0): string => `${GROUPS}/groups/${gid}/${role ? `roles/${role}/` : ""}users?limit=100&sortOrder=Desc`;
 export const memberUrl = (gid: number, user: number): string => `${GROUPS}/groups/${gid}/users/${user}`;
 /** What a role may do. null: Roblox does not show it to this viewer, or there was nothing in it. */
 export const permissions = (life: Life, gid: number, role: number): Promise<Perms | null> => orHidden(read(life, `${GROUPS}/groups/${gid}/roles/${role}/permissions`, { private: true, maxAge: 5 * MINUTE, retry: false, parse: flatten })).then((p) => (p && Object.keys(p).length ? p : null));
 /** The audit log, newest first. `type`: one kind of action. */
-export const auditPage = (life: Life, gid: number, type: string, cursor: string): Promise<Page> => readPage(life, `${GROUPS}/groups/${gid}/audit-log?limit=100&sortOrder=Desc${type ? `&actionType=${encodeURIComponent(type)}` : ""}`, cursor, { private: true, retry: false });
+export const auditPage = (life: Life, gid: number, type: string, cursor: string, maxAge = MINUTE): Promise<Page> => readPage(life, `${GROUPS}/groups/${gid}/audit-log?limit=100&sortOrder=Desc${type ? `&actionType=${encodeURIComponent(type)}` : ""}`, cursor, { private: true, retry: false, maxAge });
 /** An answer without a single amount is unreadable, never "R$ 0". */
 const amounts = (r: unknown): Record<string, unknown> => { if (!isObj(r) || !Object.values(r).some(Number.isFinite)) throw new Error("No amounts in the answer"); return r; };
 /** null: this role may not see it. */

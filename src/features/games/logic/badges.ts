@@ -1,5 +1,4 @@
 // Badge lists: reading, sorting, who has what, and the hidden ones. Pure.
-// hiddenBadges derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 import { byName, many, number } from "../../../core/format";
 import { rarityLabel } from "./rarity";
 import { count, dataRows, positiveId, rec, str, time } from "./read";
@@ -84,19 +83,19 @@ export function compactBadgeStat(text: string | null | undefined): { text: strin
   return /^\d{4,15}$/.test(t) ? { text: number(Number(t)), title: t } : null;
 }
 
-/** What the title of games.badgePaging promises. */
+/** The title of `games.badgePaging` names this number. */
 export const PAGE_SIZE = 15;
 export const pageCount = (n: number): number => Math.max(1, Math.ceil(n / PAGE_SIZE));
 
 export type HiddenBadge = { id: number; name: string; enabled: boolean };
-/** Your badges given by one of this game's places that the game's own list does not show. */
+/** Your badges from this game's `places` that its list no longer has. `listed` must be the whole list: with half of it, listed badges would look hidden. */
 export function hiddenBadges(mine: readonly unknown[], listed: readonly unknown[], places: ReadonlySet<number>): HiddenBadge[] {
-  const shown = new Set(listed.map((b) => rec(b)?.id)), out = new Map<number, HiddenBadge>();
+  const passed = new Set(listed.map((raw) => positiveId(rec(raw)?.id))), out: HiddenBadge[] = [];
   for (const raw of mine) {
-    const b = rec(raw), by = rec(b?.awarder), id = positiveId(b?.id), place = positiveId(by?.id);
-    if (!b || !by || !id || !place || out.has(id) || shown.has(id)) continue;
-    if ((by.type !== undefined && by.type !== "Place") || !places.has(place)) continue;
-    out.set(id, { id, name: str(b.displayName) || str(b.name) || `Badge ${id}`, enabled: b.enabled !== false });
+    const b = rec(raw), id = positiveId(b?.id), from = rec(b?.awarder), place = positiveId(from?.id);
+    if (!b || !id || !place || !places.has(place) || (from?.type ?? "Place") !== "Place" || passed.has(id)) continue;
+    passed.add(id);
+    out.push({ id, name: str(b.displayName) || str(b.name) || `Badge ${id}`, enabled: b.enabled !== false });
   }
-  return [...out.values()];
+  return out;
 }

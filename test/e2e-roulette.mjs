@@ -84,7 +84,7 @@ try {
   await p.waitForTimeout(300);
   const opts = [await choices(p, 0), await choices(p, 1)];
   check("chart select lists the game charts", JSON.stringify(opts[0]) === JSON.stringify(["Top Trending", "Up-and-Coming"]), JSON.stringify(opts[0]));
-  check("Top N select: steps below the chart length, then All", JSON.stringify(opts[1]) === JSON.stringify(["Top 10", "Top 25", "All 40"]), JSON.stringify(opts[1]));
+  check("Top N select: steps below the chart length, then All", opts[1][0] === "Top 10" && opts[1].at(-1) === "All 40" && opts[1].slice(0, -1).every((t, i, a) => /^Top \d+$/.test(t) && +t.slice(4) < 40 && (!i || +t.slice(4) > +a[i - 1].slice(4))), JSON.stringify(opts[1]));
   await choose(p, 1, "Top 10");
   const goDisabled = await p.locator("#rx-roul-go").isDisabled();
   check("Open game is disabled before a spin", goDisabled);

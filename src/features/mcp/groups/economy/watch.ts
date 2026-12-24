@@ -70,8 +70,10 @@ export const watch: Tools[string] = {
   async check(p, f) {
     const all = await saved(), now = await look(all, f), changed: Obj[] = [], errors: Obj[] = [], fresh = new Map<string, Obj>(), dryRun = p.dryRun === true;
     for (const [i, w] of all.entries()) {
-      const n = now[i]!; if (failed(n)) { errors.push({ watchId: w.id, code: n.code, error: n.error }); continue; }
-      const changes = Object.fromEntries([...new Set([...Object.keys(w.last), ...Object.keys(n)])].filter((k) => JSON.stringify(w.last[k]) !== JSON.stringify(n[k])).map((k) => [k, { from: w.last[k] ?? null, to: n[k] ?? null }]));
+      const got = now[i]!; if (failed(got)) { errors.push({ watchId: w.id, code: got.code, error: got.error }); continue; }
+      // an asset the catalog left out comes without its price: the one we knew stays, and one we never knew is no change
+      const asset = w.kind === "asset", n = asset ? { ...w.last, ...got } : got;
+      const changes = Object.fromEntries([...new Set([...Object.keys(w.last), ...Object.keys(asset ? {} : n)])].filter((k) => JSON.stringify(w.last[k]) !== JSON.stringify(n[k])).map((k) => [k, { from: w.last[k] ?? null, to: n[k] ?? null }]));
       if (Object.keys(changes).length) changed.push({ watchId: w.id, kind: w.kind, ...(w.targetId ? { targetId: w.targetId } : {}), changes });
       fresh.set(w.id, n);
     }

@@ -9,7 +9,9 @@ export const viewer = (): number | null => { const tag = meta("user-data"); retu
 
 // ── answers kept for the next page of this tab: sessionStorage, which Roblox's scripts can read and change. Public answers only. ──
 const P = "rx.c.", MAX_KEPT = 200, MAX_CHARS = 1_000_000, MAX_ONE = 100_000;
-const reloaded = (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload"; // F5 asks for new answers
+const reloaded = (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+/** F5 asks for new answers: something kept in this tab from before it no longer counts. `at`: when it was kept. */
+export const outdated = (at: number): boolean => reloaded && at < performance.timeOrigin;
 const quiet = <T>(run: () => T): T | null => { try { return run(); } catch { return null; } }; // storage blocked, full, or edited by the page
 const index = (): [string, number][] => {
   const v = quiet(() => JSON.parse(sessionStorage.getItem(P + "idx") ?? "[]"));
@@ -17,9 +19,8 @@ const index = (): [string, number][] => {
 };
 const kept = {
   get(key: string) {
-    if (reloaded) return null;
     const e = quiet(() => JSON.parse(sessionStorage.getItem(`${P}${viewer() ?? 0}.${key}`) ?? "null"));
-    return e && typeof e.at === "number" ? { at: e.at as number, value: e.v as unknown } : null;
+    return e && typeof e.at === "number" && !outdated(e.at) ? { at: e.at as number, value: e.v as unknown } : null;
   },
   set(key: string, at: number, v: unknown) {
     const k = `${P}${viewer() ?? 0}.${key}`, text = JSON.stringify({ at, v }), size = k.length + text.length;

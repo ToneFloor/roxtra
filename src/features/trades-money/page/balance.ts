@@ -1,57 +1,112 @@
-// The top bar's Robux with more digits, when Roblox rounds it. Our number stands right after Roblox's own, which is only hidden, never
-// changed. Asked at most once a minute (a lost answer: again after 15 s), and only when the text no longer fits what we know. No kit here:
-// top.feature.ts loads this on every page.
-// Idea from RoGold (CREDITS.md).
+// The balance in the top bar with the digits the user chose, where Roblox shortens it ("12K+"). Ours stands right after Roblox's number, which is
+// hidden only while ours is there. On every page: nothing from the kit in here.
 import { h, hides, type Ctx } from "../../../core";
 import { grouped } from "../../../core/whole";
-import { viewer, whoIs } from "../net";
+import { statusOf, viewer, whoIs } from "../net";
 import { balance } from "../transactions/api";
-import { fits, formatBalance, isPrecision, needsExact } from "./digits";
+import { fits, formatBalance, isPrecision, needsExact, parseNavText, type Precision } from "./digits";
 
-type Known = { n: number; t: number };
-const MINUTE = 60_000, key = (uid: number) => `roxtra.navbal.${uid}`;
-/** Roblox's scripts can write here too: it is only shown, and only when it fits what Roblox itself shows. */
-function known(uid: number): Known | null {
-  try { const v = JSON.parse(sessionStorage.getItem(key(uid)) ?? "null") as Known | null; return v && Number.isSafeInteger(v.n) && v.n >= 0 && Date.now() - v.t < MINUTE && Date.now() >= v.t ? v : null; } catch { return null; }
+const ID = "rx-navbal", MARK = "data-rx-navbal", MINUTE = 60_000, KEPT = "roxtra.navbal.";
+const CSS = `#nav-robux-amount[${MARK}]:has(+ #${ID}){display:none!important}#${ID}{font-variant-numeric:tabular-nums}`;
+/** `n` null: Roblox said a clear no. `text`: what the bar said when we asked; undefined when it comes from the tab's storage. */
+type Known = { uid: number; n: number | null; t: number; text?: string | null };
+
+const key = (uid: number) => KEPT + uid;
+/** Roblox's scripts can write here too: whole, from the last minute, and `holds` still compares it with the bar. */
+function kept(uid: number): Known | null {
+  try {
+    const { n, t } = JSON.parse(sessionStorage.getItem(key(uid)) ?? "null") as { n: unknown; t: unknown };
+    return Number.isSafeInteger(n) && (n as number) >= 0 && typeof t === "number" && recent(t) ? { uid, n: n as number, t } : null;
+  } catch { return null; }
 }
+/** At once: the page may be left before anything else runs. Where it doesn't say who is signed in, everybody's go: that costs one request at most. */
+function forget(whose?: number): void {
+  try {
+    const uid = whose ?? viewer();
+    for (const k of uid ? [key(uid)] : Object.keys(sessionStorage)) if (k.startsWith(KEPT)) sessionStorage.removeItem(k);
+  } catch { /* blocked: nothing is kept there */ }
+}
+const recent = (t: number) => { const age = Date.now() - t; return age >= 0 && age < MINUTE; };
+/** Goes with what the bar says. A fresh answer does even when Roblox's text lags behind. */
+const holds = (k: Known | null, text: string | null): k is Known => !!k && (k.text === text || (k.n !== null && fits(k.n, text)));
 
 export function barBalance(ctx: Ctx): void {
-  ctx.style(`#nav-robux-amount[data-rx-navbal]{display:none!important}#rx-navbal{font-variant-numeric:tabular-nums}`);
-  const live = new Set<() => void>(), all = () => live.forEach((f) => f());
-  ctx.watch(["ui.robuxPrecision", "streamer.preset", "streamer.p.robux"], all);
-  ctx.back(5_000, all);
-  ctx.each<HTMLElement>("#nav-robux-amount", (own) => {
-    const span = h("span", { id: "rx-navbal" }), life = new AbortController();
-    let turn = 0, asked = { text: "", at: 0, n: 0 };
-    const off = () => { if (own.hasAttribute("data-rx-navbal")) own.removeAttribute("data-rx-navbal"); span.remove(); };
-    const sync = async (mine: number): Promise<void> => {
-      if (mine !== turn) return; // looked again since: that one goes on asking
-      const text = own.textContent?.trim() ?? "", set = ctx.get("ui.robuxPrecision"), p = isPrecision(set) ? set : "default";
-      if (hides("robux") || !needsExact(text, p)) return off();
-      const uid = viewer() ?? await whoIs({ signal: life.signal });
-      if (!uid || mine !== turn) { if (!uid) off(); return; }
-      const kept = known(uid);
-      let n = kept && fits(kept.n, text) ? kept.n : asked.text === text && Date.now() - asked.at < MINUTE ? asked.n : null;
-      if (n === null) {
-        n = await balance({ signal: life.signal }, uid, 0);
-        try { sessionStorage.setItem(key(uid), JSON.stringify({ n, t: Date.now() })); } catch { /* full or blocked */ }
+  const ours = h("span", { id: ID, role: "img" }); // a role that may carry a name: the whole number is read out
+  let own: HTMLElement | null = null, text: string | null = null, known: Known | null = null, turn = 0, outs = 0, last = 0, asking = new AbortController(), running: { uid: number; answer: Promise<number> } | null = null, gone: Promise<unknown> = Promise.resolve();
+  /** Its answer may be from before the change. The core lets go of it a moment later: asked before that, it would hand out the same one. */
+  const drop = () => { asking.abort(); asking = new AbortController(); if (running) gone = running.answer.catch(() => {}); running = null; };
+  /** One request, however many looks wait for it: the core shares none on pages that don't say who is signed in. */
+  const ask = (uid: number): Promise<number> => {
+    if (running?.uid === uid) return running.answer;
+    const { signal } = asking;
+    const mine = running = { uid, answer: gone.then(() => balance({ signal }, uid, 0)).finally(() => { if (running === mine) running = null; }) };
+    return mine.answer;
+  };
+
+  /** A balance that Roblox's text once spoke against is old for good. Lagging behind counts only until the text moves on; a text we can't read says nothing. */
+  const judge = () => {
+    if (!known || known.n === null || known.text === text || !parseNavText(text)) return;
+    if (fits(known.n, text)) known.text = undefined; else { forget(known.uid); known = null; }
+  };
+
+  const clear = () => { ours.remove(); own?.removeAttribute(MARK); };
+  const calm = () => Date.now() - last > 2000;
+  const show = (el: HTMLElement, n: number, p: Precision) => {
+    if (outs > 50 && !calm()) return clear(); // somebody throws it out again and again: stop fighting
+    ours.className = el.className;
+    ours.textContent = formatBalance(n, p);
+    ours.setAttribute("aria-label", `${grouped(n)} Robux`);
+    if (el.nextElementSibling !== ours) el.after(ours);
+    el.setAttribute(MARK, "");
+    changes.observe(el.parentElement!, { childList: true });
+  };
+  // Our own writing changes neither of the two
+  const changes = new MutationObserver(() => { if (own && (own.textContent !== text || (own.hasAttribute(MARK) && own.nextElementSibling !== ours))) look(); });
+
+  function look(): void {
+    const el = own, mine = ++turn, set = ctx.get("ui.robuxPrecision"), p = isPrecision(set) ? set : "default";
+    if (!el) return;
+    if (el.textContent !== text) { text = el.textContent; drop(); const uid = viewer(); if (uid) known ??= kept(uid); judge(); }
+    if (hides("robux") || !needsExact(text, p)) return clear();
+    // The mark without ours beside it: somebody else took ours out. We always take both away
+    if (el.hasAttribute(MARK) && el.nextElementSibling !== ours) { outs = calm() ? 1 : outs + 1; last = Date.now(); }
+    if (!holds(known, text) || el.nextElementSibling !== ours) clear();
+    void ctx.again(async () => {
+      if (mine !== turn) return; // a newer look goes on
+      const uid = viewer() ?? await whoIs(ctx);
+      if (mine !== turn) return;
+      if (!uid) return clear();
+      if (known?.uid !== uid) { clear(); known = kept(uid); judge(); }
+      if (!holds(known, text) || !recent(known.t)) {
+        const { signal } = asking, said = text;
+        try {
+          const n = await ask(uid);
+          if (signal.aborted) return;
+          if (!Number.isSafeInteger(n)) throw new Error("No whole balance");
+          if ((viewer() ?? uid) !== uid) { if (mine === turn) clear(); return; }
+          known = { uid, n, t: Date.now(), text: said };
+          try { sessionStorage.setItem(key(uid), JSON.stringify({ n, t: known.t })); } catch { /* full or blocked: asked again after a reload */ }
+        } catch (e) {
+          const s = statusOf(e);
+          if (s >= 400 && s < 500 && s !== 429 && !signal.aborted) known = { uid, n: null, t: Date.now(), text: said };
+          if (mine === turn) clear();
+          throw e;
+        }
         if (mine !== turn) return;
-        asked = { text, at: Date.now(), n };
       }
-      if (hides("robux") || (viewer() ?? uid) !== uid || !own.isConnected) return off();
-      span.className = own.className; // Roblox's own text style
-      span.textContent = formatBalance(n, p, navigator.language || undefined);
-      span.setAttribute("aria-label", `${grouped(n)} Robux`);
-      if (span.previousElementSibling !== own) own.after(span);
-      own.setAttribute("data-rx-navbal", "");
-    };
-    const go = () => { const mine = ++turn; void ctx.again(() => sync(mine).catch((e: unknown) => { if (mine !== turn) return; off(); throw e; })); }; // no answer: Roblox's own number stays until the next try
-    const seen = new MutationObserver(go);
-    seen.observe(own, { childList: true, characterData: true, subtree: true });
-    live.add(go); go();
-    // something was paid here: the short text can stay the same ("12K+") while the number is another one
-    const paid = () => { asked = { text: "", at: 0, n: 0 }; const uid = viewer(); if (uid) try { sessionStorage.removeItem(key(uid)); } catch { /* blocked */ } go(); };
-    addEventListener("navigation-update-user-currency", paid, { signal: life.signal });
-    return () => { live.delete(go); turn++; life.abort(); seen.disconnect(); off(); };
+      if (known.n === null || hides("robux")) clear(); else show(el, known.n, p);
+    });
+  }
+
+  ctx.style(CSS);
+  ctx.signal.addEventListener("abort", () => asking.abort());
+  ctx.watch(["ui.robuxPrecision", "streamer.preset", "streamer.p.robux"], look);
+  ctx.on(window, "navigation-update-user-currency", () => { known = null; forget(); drop(); look(); });
+  ctx.back(10_000, look); // long enough that switching windows quickly does nothing
+  ctx.each<HTMLElement>("#nav-robux-amount", (el) => {
+    clear(); own = el; outs = 0;
+    changes.observe(el, { childList: true, characterData: true, subtree: true });
+    look();
+    return () => { el.removeAttribute(MARK); if (own === el) { turn++; changes.disconnect(); clear(); own = null; } };
   });
 }

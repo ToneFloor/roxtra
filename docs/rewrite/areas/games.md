@@ -124,7 +124,7 @@ No limit below is a documented number except where it says so. All reads skip th
 - `POST develop/v1/assets/latest-versions`: a read sent as POST.
 - `develop/v1/universes/multiget/permissions?ids=`: `canManage`.
 - `POST apis/core-content/v1/universe-eligibility/batch`: a read sent as POST. **Never seen live.**
-- `apis/music-discovery/v1/experience-songs?universeId=&limit=6`: shape comes from RoGold; tested on a stand-in only.
+- `apis/music-discovery/v1/experience-songs?universeId=&limit=6`: shape never seen live; tested on a stand-in only.
 - `apis/game-passes/v1/universes/{id}/game-passes?pageSize=50&passView=Full`: without `passView=Full` there is no price, owned flag or base price.
 - `apis/developer-products/v2/universes/{id}/developerproducts?limit=400`: PascalCase fields. The id is `ProductId`, not `DeveloperProductId`.
 - `apis/developer-products/v1/developer-products/{id}/details`: one request per product, for the dates.
@@ -427,7 +427,7 @@ No assertion is dropped or loosened. Each change gets confirmed when it happens.
 - `test/unit/gameoverview.test.mjs`: ported. Its last test (`normalizeVipDetails`) goes to servers.
 - `test/unit/gamestore.test.mjs`, `test/unit/updatedago.test.mjs`: ported.
 
-Credits: parts of this area come from RoGold; those files say so. What came from RoValra was written new in December 2026 (`../CLEANROOM.md`).
+Credits: nothing in this area comes from another extension's code since December 2026 (`../CLEANROOM.md`).
 
 ## 9. Status (phase 2)
 

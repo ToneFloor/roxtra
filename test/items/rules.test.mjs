@@ -1,4 +1,4 @@
-// Small rules of the item pages. The bundle id checks are test/unit/bundleids.test.mjs (0.8.0), unchanged.
+// Small rules of the item pages.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
@@ -9,8 +9,9 @@ test("the parts of a bundle: once each, items before outfits, only real ids", as
     { id: 5, type: "UserOutfit", name: "Look" }, { id: 1, type: "Asset", name: " Arm " }, { id: 1, type: "Asset", name: "dup" },
     { id: 0, type: "Asset" }, { id: 2.5, type: "Asset" }, null, { id: 3, type: "Asset" },
   ]);
-  assert.deepEqual(parts.map((p) => [p.id, p.type, p.name]), [[1, "Asset", "Arm"], [3, "Asset", "Asset 3"], [5, "UserOutfit", "Look"]]);
-  assert.equal(m.allIdsText(parts), "1, 3");
+  assert.deepEqual(parts.map((p) => [p.id, p.type]), [[1, "Asset"], [3, "Asset"], [5, "UserOutfit"]]);
+  assert.deepEqual([parts[0].name, parts[2].name], ["Arm", "Look"]); assert.match(parts[1].name, /\b3\b/, "no name: its id stands in");
+  assert.deepEqual(m.allIdsText(parts).match(/\d+/g), ["1", "3"], "assets only");
   assert.deepEqual(m.bundleParts(undefined), []);
 });
 

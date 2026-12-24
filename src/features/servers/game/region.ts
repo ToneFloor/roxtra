@@ -1,6 +1,4 @@
-// Where servers are: a line on every card, "Show regions", "Join closest", and quiet lookups as cards come on screen. Loads only while the
-// setting is on. Each lookup is one request, one at a time, and Roblox's answer is read and dropped: it holds a join ticket.
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (region line and queue place ~9819-9860, the lookup ~8190).
+// The region line of every server card and the bar above the list. It asks Roblox the question the Play button starts with, and never starts a game.
 import { h, watchSettings, type Ctx } from "../../../core";
 import { many } from "../../../core/format";
 import { read, sleep } from "../../../core/net";
@@ -8,137 +6,240 @@ import { button, oops } from "../../../ui";
 import { badge, fill, swap } from "../../../ui/flow.shared";
 import { toast } from "../../../ui/toast.shared";
 import { isFull, pickClosest, type Srv } from "./model.shared";
-import { AutoRegion, describeAnswer, joinProbeBody, lasts, pickRegionBatch, REGION_BATCH_CAP, REGION_BATCH_PAUSE_MS, REGION_KEY, REGION_MOMENT, RegionBook, type AskResult } from "./region.model";
+import { AutoRegion, describeAnswer, joinProbeBody, lasts, pickRegionBatch, REGION_BATCH_CAP, REGION_BATCH_PAUSE_MS, REGION_KEY, RegionBook, type AskResult, type RegionAnswer } from "./region.model";
 import { REGION_JOIN_URL } from "./regionRule";
 import { goTo, type ServerStore } from "./store.shared";
 
-export type RegionPart = { readonly bar: HTMLElement; cell(s: Srv): HTMLElement; /** The cards on the page: what "Show regions" asks about. */ shown(list: readonly Srv[]): void; /** It is taken out: nothing is asked any more. */ end(): void };
-const TIP = "Asks Roblox where this server is. It does not start the game.";
+export type RegionPart = { readonly bar: HTMLElement; cell(s: Srv): HTMLElement; shown(list: readonly Srv[]): void; end(): void };
+type Cell = { id: string; el: HTMLElement; ask: ReturnType<typeof button> | null; /** The answer that is drawn. */ answer: RegionAnswer | null };
+
+/** Automatic lookups wait this long after a lost answer: mostly over by then, and 12 tries last some minutes. */
+const LOST_MS = 20_000;
+const STOPPED = "ROXTRA stopped its automatic lookups: three in a row brought no region. Show region still works.";
+
+// For the whole page load: switching the setting off and on starts none of these over.
+let book: RegionBook | null = null, budget: AutoRegion | null = null, pausedUntil = 0, nextAuto = 0;
+const paused = () => pausedUntil > Date.now();
+const apart = (ms: number) => { nextAuto = Math.max(nextAuto, Date.now() + ms); };
+const openBook = () => new RegionBook({
+  load: () => JSON.parse(sessionStorage.getItem(REGION_KEY) ?? "{}") as Record<string, unknown>,
+  save: (all) => sessionStorage.setItem(REGION_KEY, JSON.stringify(all)),
+});
+
+function answerLine(a: RegionAnswer): HTMLElement {
+  const l = describeAnswer(a), place = l.view?.place, text = place ? `${place.cc} ${l.text}` : l.text;
+  const more = place ? ". Approximate: the big city nearest to the server's address." : l.view ? ". ROXTRA's list of cities doesn't have this server's address." : "";
+  return h("div", { class: "rx-rg-val small", title: text + more, style: { display: "flex", alignItems: "center", gap: "8px", height: "32px" } },
+    h("span", { style: { minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, place ? h("b", null, place.cc) : null, place ? ` ${l.text}` : l.text),
+    l.kind === "region" && l.queue ? badge(`Queue ${l.queue}`) : null);
+}
 
 export function regionPart(page: Ctx, store: ServerStore): RegionPart {
-  const over = new AbortController(), ctx: Ctx = { ...page, signal: AbortSignal.any([page.signal, over.signal]) };
-  const book = new RegionBook({
-    load: () => { try { const v: unknown = JSON.parse(sessionStorage.getItem(REGION_KEY) ?? "{}"); return v && typeof v === "object" ? v as Record<string, unknown> : {}; } catch { return {}; } },
-    save: (all) => sessionStorage.setItem(REGION_KEY, JSON.stringify(all)),
-  });
-  const cells = new Map<string, { el: HTMLElement; was: string }>(), asking = new Set<string>(), auto = new AutoRegion();
-  let until = 0, note = "", rows: readonly Srv[] = [], run: AbortController | null = null, queue: string[] = [], pumping = false;
-  const onScreen = new Set<string>();
-  const wait = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
-  store.region = (id) => { const a = book.get(id), d = a && describeAnswer(a); return d?.kind === "region" && d.view?.known ? d.text : ""; };
-  ctx.signal.addEventListener("abort", () => { store.region = null; eyes.disconnect(); unwatch(); });
+  const known = book ??= openBook(), auto = budget ??= new AutoRegion();
+  const life = new AbortController(), over = () => life.signal.aborted;
+  const cells = new Map<string, Cell>(), asking = new Set<string>();
+  /** On screen, and Roblox has said nothing about them since they came: in the order they came. A no is not asked for again until the card has left and come back. */
+  const waiting = new Set<string>();
+  let rows = new Map<string, Srv>(), note = "", bad = false;
+  let run: AbortController | null = null, limited = false, untold = false; // limited: a 429 ended the run, not the user. untold: the lookups stopped during a run
+  let lookup: AbortController | null = null, turn: (() => void) | null = null, beat: (() => void) | null = null, wasPaused = false;
 
-  // ── one card ──
-  function draw(id: string): void {
-    const c = cells.get(id);
-    if (!c) return;
-    const a = book.get(id), key = a ? "answer" : asking.has(id) ? "asking" : wait() ? "wait" : "ask";
-    if (key === c.was) return;
-    const first = !c.was; c.was = key;
-    let next: HTMLElement;
+  // ── the bar ──
+  const all = button({ label: "Show regions", size: "s", disabled: true, onPress: () => void runAll() });
+  const closest = button({ label: "Join closest", size: "s", onPress: (e) => void joinClosest(e) });
+  const stop = button({ label: "Stop", kind: "quiet", size: "s", onPress() { stop.set({ label: "Stopping…", busy: true }); run?.abort(); } });
+  all.el.id = "rx-rg-all"; closest.el.id = "rx-closest"; stop.el.id = "rx-rg-stop";
+  all.el.title = `Asks Roblox where up to ${REGION_BATCH_CAP} of the servers shown here are, one at a time. No game is started.`;
+  closest.el.title = "Picks the lowest ping among the open servers loaded here. ROXTRA can't see your location, and a low ping usually means a server is near.";
+  stop.el.style.visibility = "hidden"; // keeps its room: nothing moves when a run starts
+  const msg = h("div", { class: "muted small rx-rgmsg", role: "status", style: { flexGrow: "1", width: "0", overflowWrap: "anywhere" } });
+  // Two halves: on a narrow page Stop moves down together with the progress it stops.
+  const half = (flex: string, ...kids: HTMLElement[]) => h("div", { style: { display: "flex", alignItems: "center", gap: "8px", flex } }, ...kids);
+  const bar = h("div", { id: "rx-region-bar", style: { display: "flex", flexWrap: "wrap", gap: "8px 12px" } }, half("none", all.el, closest.el), half("1 1 260px", msg, stop.el));
+
+  const paint = () => {
+    if (over()) return;
+    const text = paused() ? `Roblox is limiting requests. Try again in ${many(Math.ceil((pausedUntil - Date.now()) / 1000), "second")}.` : note;
+    if (msg.textContent !== text) msg.textContent = text;
+    all.set({ disabled: !!run || paused() || !rows.size });
+  };
+  const say = (text: string, isBad = false) => { note = text; bad = isBad; paint(); };
+  const wanted = () => page.get("servers.regionAuto");
+  const quiet = () => say(auto.stopped && wanted() ? STOPPED : "");
+  const tellStop = () => { if (auto.stopped) { if (run) untold = true; else quiet(); } }; // a run needs the line: it tells at its end
+
+  async function joinClosest(e: MouseEvent): Promise<void> {
+    const best = pickClosest(store.all);
+    if (!best) { say("No open server with a known ping is loaded. Load more servers and try again."); return; }
+    try { await goTo(page, store, best.id, e); } catch (err) { oops(err); }
+  }
+
+  // ── the cards ──
+  function draw(c: Cell | undefined, put: typeof fill | typeof swap = swap): void {
+    if (!c || over()) return;
+    const a = known.get(c.id) ?? null;
     if (a) {
-      const d = describeAnswer(a);
-      next = h("span", { class: "rx-rg-val", title: d.kind === "region" ? "Roughly: the nearest big city of the server's address" : d.text, style: { display: "inline-flex", gap: "8px", alignItems: "center", maxWidth: "100%" } },
-        h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, d.view?.place ? `${d.view.place.cc.toUpperCase()} · ${d.text}` : d.text), d.kind === "region" && d.queue > 0 ? badge(`Queue ${d.queue}`) : null);
-    } else {
-      const b = button({ label: key === "asking" ? "Asking Roblox…" : "Show region", kind: "quiet", size: "s", disabled: key !== "ask", onPress() { note = ""; void ask(id).then((r) => { if (r && !r.ok && !ctx.signal.aborted) toast({ text: line.textContent, kind: "bad" }); }); } }); // that line may be far above this card
-      b.el.classList.add("rx-rg-btn"); b.el.title = TIP; b.el.style.marginLeft = "-12px";
-      next = b.el;
+      if (c.answer !== a) { c.answer = a; c.ask = null; void put(c.el, answerLine(a)); }
+      if (!lasts(a)) wake();
+      return;
     }
-    if (first) fill(c.el, next); else void swap(c.el, next, { from: "fade" });
+    const busy = asking.has(c.id), state = { label: busy ? "Asking Roblox…" : "Show region", busy, disabled: paused() };
+    if (c.ask) { c.ask.set(state); return; }
+    c.answer = null;
+    c.ask = button({ ...state, kind: "quiet", size: "s", onPress: () => void press(c.id) });
+    c.ask.el.classList.add("rx-rg-btn");
+    c.ask.el.style.marginInlineStart = "-12px"; // its words start under the lines above
+    c.ask.el.title = "ROXTRA asks Roblox for this server's location. No game is started.";
+    void put(c.el, h("div", { style: { display: "flex", height: "32px" } }, c.ask.el));
   }
-  const drawAll = () => { for (const [id, c] of cells) if (c.el.isConnected || !c.was) draw(id); else cells.delete(id); };
+  const drawAll = () => { for (const c of cells.values()) draw(c); };
+  function drop(c: Cell | undefined): void { if (c) { eyes.unobserve(c.el); cells.delete(c.id); waiting.delete(c.id); } }
 
-  /** null: nothing was sent. */
-  async function ask(id: string): Promise<AskResult | null> {
-    if (book.has(id) || asking.has(id) || wait()) return null;
-    asking.add(id); draw(id); bars();
-    // fresh: the answer holds a join ticket, so no cache may keep it
-    const r = await book.ask(id, () => read(ctx, REGION_JOIN_URL, { body: joinProbeBody(store.placeId, id), fresh: true, retry: false, parse: (v) => v }));
+  /** Once a second, only while something runs out: the pause, or an answer that holds for a minute. */
+  function tick(): void {
+    for (const c of cells.values()) if (c.answer && !known.has(c.id)) draw(c);
+    if (wasPaused && !paused()) { wasPaused = false; drawAll(); }
+    paint();
+    if (!paused() && ![...cells.values()].some((c) => c.answer && !lasts(c.answer))) { beat?.(); beat = null; }
+    lookNext();
+  }
+  function wake(): void { beat ??= page.every(1000, tick); }
+  function hold(seconds: number): void {
+    pausedUntil = Math.max(pausedUntil, Date.now() + seconds * 1000);
+    wasPaused = true;
+    if (run) { limited = true; run.abort(); }
+    quiet(); drawAll(); wake();
+  }
+
+  // ── asking ──
+  /** The one place that sends. null: not sent, or nobody wants the answer any more. `refused`: by a 401 or 403, which is about the account, not the server. */
+  async function look(id: string, signal = life.signal): Promise<{ r: AskResult; refused: boolean } | null> {
+    if (over() || paused() || asking.has(id) || known.has(id)) return null;
+    let refused = false;
+    asking.add(id); draw(cells.get(id));
+    const r = await known.ask(id, async () => {
+      try { return await read({ signal }, REGION_JOIN_URL, { body: joinProbeBody(store.placeId, id), fresh: true, retry: false, parse: (v) => v }); }
+      catch (e) { refused = [401, 403].includes((e as { status?: number }).status ?? 0); throw e; }
+    });
     asking.delete(id);
-    if (ctx.signal.aborted) return r;
-    if (!r.ok) { if (r.reason === "rate-limit") cool(r.retryAfter); else note = r.text; } else if (!lasts(r.answer)) ctx.after(REGION_MOMENT + 1000, () => draw(id)); // then it may be asked again
-    draw(id); bars();
-    return r;
+    if (r.ok || refused) waiting.delete(id);
+    if (over()) return null;
+    const dropped = signal.aborted && !r.ok;
+    if (r.ok) { if (bad) quiet(); }
+    else if (!dropped) { if (r.reason === "rate-limit") hold(r.retryAfter); else say(r.text, true); }
+    draw(cells.get(id));
+    return dropped ? null : { r, refused };
   }
-  function cool(seconds: number): void {
-    until = Date.now() + Math.max(1, seconds) * 1000; drawAll();
-    const stop = ctx.every(1000, () => { if (!wait()) { stop(); drawAll(); void pump(); } bars(); });
-    ctx.signal.addEventListener("abort", stop);
-  }
-
-  // ── cards that come on screen, slowly, and never more than a few ──
-  async function pump(): Promise<void> {
-    if (pumping) return;
-    pumping = true;
-    try {
-      while (queue.length && !ctx.signal.aborted && ctx.get("servers.regionAuto") && auto.left > 0 && !wait() && !run) {
-        const id = queue.shift()!, s = rows.find((x) => x.id === id);
-        if (!cells.get(id)?.el.isConnected || !s || isFull(s) || book.has(id) || asking.has(id)) continue; // gone, full or known: no request
-        auto.take();
-        const r = await ask(id);
-        if (!r?.ok) { if (onScreen.has(id)) queue.unshift(id); break; }
-        auto.record(r.answer);
-        if (auto.stopped) { note = "Roblox is not sharing server regions right now, so automatic lookups stopped. Show region still works on each card."; bars(); break; }
-        await sleep(ctx, REGION_BATCH_PAUSE_MS);
-      }
-    } catch { /* the page is gone */ } finally { pumping = false; }
+  async function press(id: string): Promise<void> {
+    const got = await look(id);
+    if (got && !got.r.ok) toast({ text: got.r.text, kind: "bad" });
+    lookNext();
   }
 
-  // really on screen: ctx.near also counts the row below it, and every lookup is a request about the account. Scrolled past before its turn: not asked
-  const eyes = new IntersectionObserver((list) => {
-    for (const { isIntersecting, target } of list) { const id = (target as HTMLElement).dataset["rid"]!; queue = queue.filter((x) => x !== id); if (isIntersecting) onScreen.add(id); else onScreen.delete(id); if (book.has(id)) eyes.unobserve(target); else if (isIntersecting) queue.push(id); }
-    void pump();
+  /** Shown, not full, no answer yet, not on its way: looked at again right before each request. */
+  const open = (id: string) => { const s = rows.get(id); return !!s && !isFull(s) && !known.has(id) && !asking.has(id); };
+
+  async function runAll(): Promise<void> {
+    if (over() || run || paused()) return;
+    const list = [...rows.values()], ids = pickRegionBatch(list.filter((s) => !asking.has(s.id)), known);
+    if (!ids.length) { say(list.every(isFull) ? "Every server shown here is full." : "Every open server shown here has its answer already."); return; }
+    const mine = run = new AbortController(), ended = () => mine.signal.aborted;
+    let asked = 0, at = 0, failed = false;
+    limited = false;
+    turn?.(); turn = null; // the run comes first: the automatic one is planned anew after it
+    stop.el.style.visibility = ""; stop.set({ busy: false, label: "Stop" });
+    while (at < ids.length) {
+      const id = ids[at++]!;
+      say(`Asking about server ${at} of ${ids.length}…`);
+      if (asked) await sleep(mine, REGION_BATCH_PAUSE_MS).catch(() => { /* stopped */ });
+      if (over()) return;
+      if (ended()) break;
+      if (!open(id)) continue;
+      const got = await look(id);
+      if (over()) return;
+      if (got) asked++;
+      if (got && !got.r.ok) { failed = true; break; }
+    }
+    run = null; apart(REGION_BATCH_PAUSE_MS);
+    if (limited) quiet();
+    else if (!failed) say(ended() && asked < ids.length ? `Stopped after ${asked} of ${many(ids.length, "server")}.` : `Asked about ${many(asked, "server")}.`);
+    if (untold && !limited && wanted()) say(`${note} ${STOPPED}`, bad);
+    untold = false;
+    paint();
+    if ((bar.getRootNode() as Document | ShadowRoot).activeElement === stop.el) all.el.focus({ preventScroll: true });
+    stop.el.style.visibility = "hidden";
+    lookNext();
+  }
+
+  /** The next automatic lookup, if one may go now. Called whenever that may have changed. */
+  function lookNext(): void {
+    if (over() || run || lookup || turn || paused() || !auto.left || !wanted()) return;
+    const id = [...waiting].find(open);
+    if (!id) return;
+    const wait = nextAuto - Date.now();
+    if (wait > 0) { turn = page.after(wait, () => { turn = null; lookNext(); }); return; } // who is next is decided then
+    if (auto.take()) void lookFor(id);
+  }
+  async function lookFor(id: string): Promise<void> {
+    const mine = lookup = new AbortController();
+    waiting.delete(id); waiting.add(id); // to the end: after a lost answer the others go first
+    const got = await look(id, AbortSignal.any([life.signal, mine.signal]));
+    lookup = null;
+    if (over()) return;
+    apart(REGION_BATCH_PAUSE_MS);
+    if (got) {
+      const { r, refused } = got;
+      if (r.ok) auto.record(r.answer, id);
+      else if (refused) auto.record({ hasScript: false });
+      else if (r.reason === "failed") apart(LOST_MS);
+      tellStop();
+    }
+    lookNext();
+  }
+
+  // Half of the line is in the window. `ctx.near` would count what is just below it too.
+  const eyes = new IntersectionObserver((seen) => {
+    for (const e of seen) {
+      const id = (e.target as HTMLElement).dataset["rid"]!;
+      if (cells.get(id)?.el !== e.target) continue; // a card on its way out
+      if (e.intersectionRatio < 0.5) waiting.delete(id);
+      else if (!known.has(id)) waiting.add(id);
+    }
+    lookNext();
+  }, { threshold: 0.5 });
+  const unwatch = watchSettings((changed) => {
+    if (!changed("servers.regionAuto")) return;
+    if (!wanted()) { lookup?.abort(); turn?.(); turn = null; }
+    tellStop();
+    lookNext();
   });
 
-  // ── the buttons above the list ──
-  async function batch(): Promise<void> {
-    if (run) return;
-    const ids = pickRegionBatch(rows, book);
-    if (!ids.length) { note = "Nothing to ask: every shown server is full or already answered"; return bars(); }
-    const me = run = new AbortController(), stopped = AbortSignal.any([me.signal, ctx.signal]);
-    let done = 0, failed = false;
-    for (const [i, id] of ids.entries()) {
-      note = `Asking Roblox, ${i + 1} of ${ids.length}…`; bars();
-      const said = note, r = await ask(id);
-      failed = !!r && !r.ok;
-      if (failed) break;
-      note = said; if (r) done++; // null: answered by now, or Roblox wants a pause
-      if (i + 1 < ids.length) await sleep({ signal: stopped }, REGION_BATCH_PAUSE_MS).catch(() => {});
-      if (stopped.aborted) break;
-    }
-    run = null; stop.set({ label: "Stop", busy: false });
-    if (ctx.signal.aborted) return;
-    note = me.signal.aborted ? `Stopped after ${done} of ${ids.length}` : wait() ? "" : failed ? note : `Done: ${many(done, "server")} asked`;
-    bars(); void pump();
+  const regionOf = (id: string) => { const a = known.get(id), l = a && describeAnswer(a); return l?.view?.known ? l.text : ""; };
+  store.region = regionOf;
+  function end(): void {
+    if (over()) return;
+    life.abort(); run?.abort(); turn?.(); beat?.();
+    eyes.disconnect(); unwatch();
+    if (store.region === regionOf) store.region = null;
   }
-  const all = button({ label: "Show regions", size: "s", onPress: () => void batch() }), stop = button({ label: "Stop", size: "s", onPress() { run?.abort(); stop.set({ label: "Stopping…", busy: true }); } });
-  const closest = button({ label: "Join closest", size: "s", onPress(e) {
-    const s = pickClosest(store.all);
-    if (s) goTo(ctx, store, s.id, e).catch(oops); else { note = "No loaded server has a ping yet. Load more servers first."; bars(); }
-  } });
-  all.el.id = "rx-rg-all"; stop.el.id = "rx-rg-stop"; closest.el.id = "rx-closest";
-  all.el.title = `Asks about up to ${REGION_BATCH_CAP} shown servers, one at a time, with a pause. ${TIP}`;
-  closest.el.title = "Joins the open server with the lowest ping. ROXTRA does not know where you are, so ping is the best sign there is.";
-  const line = h("span", { class: "muted small rx-rgmsg", role: "status" });
-  const bar = h("div", { id: "rx-region-bar", style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" } }, all.el, stop.el, closest.el, line);
-  function bars(): void {
-    all.set({ disabled: !!run || wait() > 0 || !rows.length }); stop.el.hidden = !run;
-    const text = wait() ? `Roblox is limiting requests. Try again in ${many(wait(), "second")}.` : note;
-    if (line.textContent !== text) line.textContent = text;
-  }
-  bars();
-  const unwatch = watchSettings((changed) => { if (changed("servers.regionAuto")) void pump(); });
+  page.undo(end);
+  if (paused()) { wasPaused = true; wake(); }
+  quiet();
 
   return {
-    bar,
+    bar, end,
     cell(s) {
-      const el = h("div", { class: "rx-region", "data-rid": s.id, style: { minHeight: "32px", fontSize: "13px", display: "grid", gridTemplateColumns: "minmax(0,1fr)", alignItems: "center" } }); // never wider than its card
-      cells.set(s.id, { el, was: "" }); draw(s.id);
-      if (!book.has(s.id)) eyes.observe(el);
-      return el;
+      drop(cells.get(s.id));
+      const c: Cell = { id: s.id, el: h("div", { class: "rx-region", "data-rid": s.id, style: { flex: "none", position: "relative", height: "32px", minWidth: "0" } }), ask: null, answer: null };
+      cells.set(s.id, c); draw(c, fill);
+      if (!over()) eyes.observe(c.el);
+      return c.el;
     },
-    shown(list) { rows = list; queue = queue.filter((id) => list.some((s) => s.id === id)); bars(); },
-    end: () => over.abort(),
+    shown(list) {
+      if (over()) return;
+      rows = new Map(list.map((s) => [s.id, s]));
+      for (const c of [...cells.values()]) if (!rows.has(c.id)) drop(c);
+      paint(); lookNext();
+    },
   };
 }

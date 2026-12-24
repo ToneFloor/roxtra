@@ -17,8 +17,8 @@ export const feature: Feature = {
   when: { near: "#avatar-react-container" }, slot: { at: TAB, where: "first", height: 52 },
 };
 
-/** ms of quiet. Cards: Roblox adds a row in a few frames. Filter: between two keys. Fold: the next tab's items are on their way. */
-const CARDS = 100, TYPING = 250, FOLD = 700;
+/** ms of quiet. Cards: Roblox adds a row in a few frames. Filter: between two keys. Fold: the next tab's items are on their way. First: a slow page has shown no items at all yet. */
+const CARDS = 100, TYPING = 250, FOLD = 700, FIRST = 10_000;
 const CSS = `.bar{display:flex;gap:var(--rx-s2)}.bar>:first-child{flex:1;min-width:0}.note{min-height:16px;margin-top:4px;color:var(--rx-text-muted);font-size:12px;line-height:16px}`;
 
 type Key = `${"Asset" | "Bundle"}:${number}`;
@@ -33,7 +33,7 @@ export const start: Start = (ctx) => {
   const slot = ctx.slot;
   if (!slot) return;
   const cards = new Set<HTMLElement>(), facts = new Map<Key, Facts | null>();
-  let words = "", filter: Filter = NONE, broken: HTMLElement | null = null, turn = 0, folding: (() => void) | null = null, open = true, cancel = () => {};
+  let words = "", filter: Filter = NONE, broken: HTMLElement | null = null, turn = 0, folding: (() => void) | null = null, open = true, seen = false, cancel = () => {};
   const filtering = () => inUse(filter) > 0 && !broken;
 
   const btn = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(btn.el, filter, use); }) });
@@ -64,7 +64,7 @@ export const start: Start = (ctx) => {
     if (!tab) return;
     if (!tab.checkVisibility()) { cancel = ctx.near(tab, () => { void look(); }); return; } // behind the full editor: rest until Roblox's items are back
     if (cards.size) { folding?.(); folding = null; if (!open) { open = true; void collapse(slot!, true); } }
-    else folding ??= ctx.after(FOLD, () => { folding = null; if (!cards.size) { open = false; void collapse(slot!, false); } });
+    else folding ??= ctx.after(seen ? FOLD : FIRST, () => { folding = null; if (!cards.size) { open = false; void collapse(slot!, false); } });
     draw();
     const ask = filtering() ? new Set([...cards].filter((c) => shows(c) === null).map((c) => keyOf(c)!)) : [];
     let why: unknown;
@@ -85,7 +85,7 @@ export const start: Start = (ctx) => {
 
   ctx.style(`[${OUT}]{display:none!important}`);
   ctx.each(CARD, (card) => {
-    cards.add(card);
+    cards.add(card); seen = true;
     card.toggleAttribute(OUT, shows(card) !== true); // before it is painted. Not known yet: it comes when it may
     soon(CARDS);
     return () => { cards.delete(card); if (!ctx.signal.aborted) soon(CARDS); };

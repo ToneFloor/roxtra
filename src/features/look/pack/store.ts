@@ -21,7 +21,7 @@ export async function wear(seen: Worn | null, next: Worn | null): Promise<void> 
 
 /** After an update the pack somebody wears is checked and turned into CSS again, once, so a new safety rule reaches it too. */
 export async function renew(): Promise<void> {
-  const worn = await readWorn(), { pack } = worn ? validatePack(worn.pack) : { pack: null };
+  const worn = await readWorn(), { pack } = worn ? validatePack(worn.pack, { worn: true }) : { pack: null };
   if (!worn || !pack) return;
   const css = storedCss(pack, worn.allowCss === true);
   await update([PACK_KEY, PACK_CSS_KEY], (have) => {

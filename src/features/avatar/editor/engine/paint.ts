@@ -23,9 +23,9 @@ function half({ w: W, h: H, data: s }: Pixels): Pixels {
   }
   return { w, h, data: d };
 }
-/** Lays one point of a picture (in its dots) over a dot of the canvas, mixed from the four around it. */
-function dab(d: Uint8ClampedArray, o: number, { w, h, data: s }: Pixels, u: number, v: number): void {
-  u = u < 0 ? 0 : u > w - 1 ? w - 1 : u; v = v < 0 ? 0 : v > h - 1 ? h - 1 : v; const i = u | 0, j = v | 0, x = u - i, y = v - j, a = (j * w + i) * 4, b = i + 1 < w ? a + 4 : a, down = j + 1 < h ? w * 4 : 0, c = a + down, e = b + down;
+/** Lays one point of a picture (in its dots) over a dot of the canvas, mixed from the four around it. The last four: how far it may reach. */
+function dab(d: Uint8ClampedArray, o: number, { w, h, data: s }: Pixels, u: number, v: number, u1 = 0, u2 = w - 1, v1 = 0, v2 = h - 1): void {
+  u = u < u1 ? u1 : u > u2 ? u2 : u; v = v < v1 ? v1 : v > v2 ? v2 : v; const i = u | 0, j = v | 0, x = u - i, y = v - j, a = (j * w + i) * 4, b = i + 1 < w ? a + 4 : a, down = j + 1 < h ? w * 4 : 0, c = a + down, e = b + down;
   const p = (1 - x) * (1 - y) * s[a + 3]!, q = x * (1 - y) * s[b + 3]!, r = (1 - x) * y * s[c + 3]!, t = x * y * s[e + 3]!, al = p + q + r + t; if (al < 0.5) return; const rest = 1 - al / 255;
   d[o] = d[o]! * rest + (p * s[a]! + q * s[b]! + r * s[c]! + t * s[e]!) / 255; d[o + 1] = d[o + 1]! * rest + (p * s[a + 1]! + q * s[b + 1]! + r * s[c + 1]! + t * s[e + 1]!) / 255;
   d[o + 2] = d[o + 2]! * rest + (p * s[a + 2]! + q * s[b + 2]! + r * s[c + 2]! + t * s[e + 2]!) / 255; d[o + 3] = d[o + 3]! * rest + al;
@@ -43,16 +43,19 @@ function rows([x0, y0, x1, y1, x2, y2]: number[], clip: Area, row: (y: number, f
   }
   return Math.max(0, right - left) * Math.max(0, bottom - top);
 }
-/** Three corners: place on the canvas (dots) and in the picture (0 to 1). */
-function triangle(c: Canvas, p: Pixels, P: number[], U: number[], clip: Area): void {
+/** Three corners: place on the canvas (dots) and in the picture (0 to 1). `inset`: stay this many dots away from the edge of the picture's piece. */
+function triangle(c: Canvas, p: Pixels, P: number[], U: number[], clip: Area, inset = 0): void {
   const [x0, y0, x1, y1, x2, y2] = P as [number, number, number, number, number, number], det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0), way = (k: 0 | 1, n: number) => { const b = (U[2 + k]! - U[k]!) * n / det, g = (U[4 + k]! - U[k]!) * n / det, x = b * (y2 - y0) - g * (y1 - y0), y = g * (x1 - x0) - b * (x2 - x0); return [x, y, U[k]! * n - 0.5 + (0.5 - x0) * x + (0.5 - y0) * y] as const; };
-  const [ux, uy, u0] = way(0, p.w), [vx, vy, v0] = way(1, p.h), d = c.data; rows(P, clip, (y, from, to) => { const u = u0 + uy * y, v = v0 + vy * y; for (let x = from, o = (y * c.w + x) * 4; x <= to; x++, o += 4) dab(d, o, p, u + ux * x, v + vx * x); });
+  const [ux, uy, u0] = way(0, p.w), [vx, vy, v0] = way(1, p.h), d = c.data;
+  const ends = (k: 0 | 1, n: number, step: number) => { const a = U[k]! * n - 0.5, b = U[2 + k]! * n - 0.5, e = U[4 + k]! * n - 0.5; return inset ? [Math.max(0, Math.min(a, b, e) + step * inset), Math.min(n - 1, Math.max(a, b, e) - step * inset)] as const : [0, n - 1] as const; }, [u1, u2] = ends(0, p.w, Math.abs(ux) + Math.abs(uy)), [v1, v2] = ends(1, p.h, Math.abs(vx) + Math.abs(vy));
+  rows(P, clip, (y, from, to) => { const u = u0 + uy * y, v = v0 + vy * y; for (let x = from, o = (y * c.w + x) * 4; x <= to; x++, o += 4) dab(d, o, p, u + ux * x, v + vx * x, u1, u2, v1, v2); });
 }
 /** Lays a picture over an area by a helper mesh: its places are dots from the bottom left of the area. */
 export function lay(c: Canvas, area: Area, m: Mesh, p: Pixels): void {
   const [ax, ay, w, h] = area.map((v) => v * c.scale) as Area, k = c.scale;
   while (p.w > 585 * 2 * k && p.h > 1) p = half(p);
-  for (let i = 0; i < m.idx.length; i += 3) { const v = [m.idx[i]!, m.idx[i + 1]!, m.idx[i + 2]!]; triangle(c, p, v.flatMap((n) => [ax + m.pos[n * 3]! * k, ay + h - m.pos[n * 3 + 1]! * k]), v.flatMap((n) => [m.uv[n * 2]!, m.uv[n * 2 + 1]!]), [ax, ay, w, h]); }
+  // the templates have dark lines around their pieces: a finer canvas would reach into them where Roblox, with one dot for two of ours, does not
+  for (let i = 0; i < m.idx.length; i += 3) { const v = [m.idx[i]!, m.idx[i + 1]!, m.idx[i + 2]!]; triangle(c, p, v.flatMap((n) => [ax + m.pos[n * 3]! * k, ay + h - m.pos[n * 3 + 1]! * k]), v.flatMap((n) => [m.uv[n * 2]!, m.uv[n * 2 + 1]!]), [ax, ay, w, h], k > 1 ? k / 2 : 0); }
 }
 /** Lays a picture over a rectangle. `turned`: a quarter turn, as R6 has its torso. */
 export function sheet(c: Canvas, area: Area, p: Pixels, turned = false): void {

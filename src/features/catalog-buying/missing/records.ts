@@ -2,9 +2,16 @@
 import { robux } from "../../../core/format";
 import { posInt, row } from "../buy/offer";
 
-const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
-const day = (v: unknown): string | null => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : null);
-const count = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+function str(v: unknown): string {
+  if (typeof v !== "string") return "";
+  return v.trim();
+}
+const day = (v: unknown): string | null => (Number.isNaN(Date.parse(str(v))) ? null : str(v));
+/** 0 is an answer: free, or no visits. */
+function count(v: unknown): number | null {
+  if (typeof v !== "number") return null;
+  return v >= 0 && v < Infinity ? v : null; // NaN fails both
+}
 /** "BodyParts" to "Body Parts". */
 const split = (s: string): string => s.replace(/([a-z\d])([A-Z])/g, "$1 $2");
 
@@ -48,9 +55,13 @@ export function priceInfo(it: HiddenItem, rap: number | null): { label: string; 
 }
 
 export type Thumb = { url: string | null; note: string | null };
-export function thumbState(v: unknown): Thumb {
-  const o = row(v), url = str(o?.["imageUrl"]);
-  return { url: o?.["state"] === "Completed" && /^https:\/\/(?:[a-z0-9-]+\.)*rbxcdn\.com\//i.test(url) ? url : null, note: o?.["state"] === "Blocked" ? "Roblox removed this item's image (usually moderation)." : null };
+/** Only a finished picture on Roblox's own file servers is ever shown. */
+export function thumbState(answer: unknown): Thumb {
+  const o = row(answer), state = o?.["state"], at = str(o?.["imageUrl"]), u = state === "Completed" && URL.canParse(at) ? new URL(at) : null;
+  return {
+    url: u?.protocol === "https:" && /^(?:[^.]+\.)*rbxcdn\.com$/.test(u.hostname) ? u.href : null,
+    note: state === "Blocked" ? "Roblox took this item's picture away, mostly a decision of its moderators." : null,
+  };
 }
 
 export type RestrictedGame = { id: number; name: string; creator: Creator | null; created: string | null; updated: string | null; visits: number | null; playing: number | null; rootPlaceId: number | null; maxPlayers: number | null; price: number | null; genre: string | null };
@@ -71,4 +82,10 @@ export function playabilityOf(v: unknown, universeId: number): { status: string 
   const o = row(Array.isArray(v) ? v.find((r) => row(r)?.["universeId"] === universeId) : null);
   return { status: humanizeStatus(o?.["playabilityStatus"]), text: str(o?.["unplayableDisplayText"]) || null };
 }
-export const gamePathPlaceId = (pathname: string): number | null => posInt(Number(/^(?:\/[a-z]{2}(?:-[a-z]{2,4})?)?\/games\/(\d{1,16})(?:\/|$)/i.exec(pathname)?.[1]));
+/** `/my/` is a part of Roblox's site, not a language. */
+export function gamePathPlaceId(path: string): number | null {
+  const [start, ...parts] = path.toLowerCase().split("/");
+  if (parts[0] !== "my" && /^[a-z]{2}(-[a-z]{2})?$/.test(parts[0] ?? "")) parts.shift();
+  const [page, id = ""] = parts;
+  return start === "" && page === "games" && !/\D/.test(id) ? posInt(Number(id)) : null;
+}

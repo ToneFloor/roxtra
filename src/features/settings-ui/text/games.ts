@@ -24,7 +24,7 @@ export default {
   "servers.privatePage": { title: "Private server summary", short: "Show status, renewal date and price together on the server configuration page." },
   "servers.privateManage": { title: "Edit from the server summary", short: "Rename your server, change access or remove players without leaving the summary.", does: "Can remove players" },
   "playtime.track": { title: "Record what I play", short: "Check what you play every minute and save your history on this device." },
-  "playtime.chip": { title: "Playtime on game pages", short: "Show this week’s hours beside the title. If Roblox has no figure, use your total logged on this device." },
+  "playtime.chip": { title: "Playtime beside the game title", short: "Show this week’s hours. If Roblox has no figure, use your total logged on this device." },
   "games.paidPrice": { title: "Access prices on game cards", short: "Show the Robux cost of entry before you open a paid game." },
   "games.restricted": { title: "Details for unavailable games", short: "Show public information about games you can’t join. Access stays the same." },
   "games.subplaces": { title: "Subplaces tab", short: "Add a tab to browse a game’s individual places and version numbers." },

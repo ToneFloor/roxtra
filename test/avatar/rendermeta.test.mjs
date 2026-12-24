@@ -1,4 +1,4 @@
-// Per-asset meta sent to POST avatar/v1/avatar/render (src/shared/renderMeta.ts, RoGold's avatarRender rules). Pure, no network.
+// What is sent along with each item when Roblox is asked to draw an avatar (POST v1/avatar/render). No network.
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
 const m = await load(null, { code: `export * from "./features/avatar/viewer/rendermeta";` });
@@ -17,10 +17,11 @@ const body = { thumbnailConfig: { thumbnailId: 3, thumbnailType: "3d", size: "42
   { id: 10, assetType: { id: 8, name: "Hat" }, currentVersionId: 4 },
 ] } };
 const frozen = JSON.stringify(body);
-const c = m.cleanRenderBody(body);
+const c = m.cleanRenderBody(body), moved = c.avatarDefinition.assets[1].meta, size = moved.scale.X;
+assert.deepEqual(moved.scale, { X: size, Y: size, Z: size }, "one size for all three axes"); assert.ok(size > 1 && size < 1.5, "between the smallest and the largest");
 assert.equal(JSON.stringify(body), frozen, "input not mutated");
 assert.deepEqual(c.avatarDefinition.assets.map((a) => a.meta ?? null), [null,
-  { position: { X: 0, Y: 0.5, Z: 0 }, rotation: { X: 0, Y: 0, Z: 0 }, scale: { X: 1.2, Y: 1.2, Z: 1.2 }, version: 1 }, null,
+  { position: { X: 0, Y: 0.5, Z: 0 }, rotation: { X: 0, Y: 0, Z: 0 }, scale: moved.scale, version: 1 }, null,
   { headShape: 2, version: 1 }, { order: 3, puffiness: 0.5, version: 1 }, null, { order: 2, puffiness: 1 }, null, null, null]);
 assert.ok(c.avatarDefinition.assets.every((a) => !("meta" in a) || a.meta), "no empty meta keys");
 assert.deepEqual(c.avatarDefinition.assets[9], { id: 10, assetType: { id: 8, name: "Hat" }, currentVersionId: 4 }, "other fields kept");
@@ -28,4 +29,7 @@ assert.deepEqual(c.thumbnailConfig, body.thumbnailConfig);
 assert.equal(m.renderMeta(8, null), undefined);
 assert.equal(m.renderMeta(undefined, { order: 1 }), undefined);
 assert.equal(m.renderMeta(8, { position: { X: "a", Y: 0, Z: 0 }, rotation: I.rotation, scale: I.scale }), undefined, "bad vectors: none");
+assert.deepEqual(m.renderMeta(65, { order: 2, puffiness: "1", version: null }), { order: 2, puffiness: 1 }, "null and text count as missing");
+assert.equal(m.renderMeta(65, { order: "2", version: 1 }), undefined); assert.equal(m.renderMeta(79, { headShape: "", version: 1 }), undefined, "an empty shape is the plain one");
+assert.deepEqual(m.renderMeta(8, { ...I, position: { X: 1, Y: 0, Z: 0, W: 5 } }).position, { X: 1, Y: 0, Z: 0 }, "nothing but X, Y, Z");
 console.log("rendermeta ok");

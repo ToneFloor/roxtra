@@ -14,7 +14,7 @@ import { outfitsFoot } from "./desk";
 import type { Pane } from "./panel";
 
 export const pane: Pane = (ctx, d) => {
-  const own = d.outfits, state = h("p", { role: "status", "data-rx": "rot-status" }), count = h("span", { class: "small muted" }), tiles = h("div", { class: "slots", role: "group", "aria-label": "Outfits to rotate" });
+  const own = d.outfits, state = h("p", { role: "status", "data-rx": "rot-status" }), count = h("span", { class: "small muted" }), tiles = h("div", { class: "slots", role: "group", "aria-label": "Outfits that take turns" });
   let s: RotatorState | null = null;
   const bad = (e: unknown) => { draw(); d.say(e instanceof Error ? e.message : "Couldn't save this. Try again.", "bad"); };
   const save = (change: (now: RotatorState) => Partial<RotatorState> | null) => changeRotator(d.uid, change).then((n) => { s = n; draw(); });
@@ -31,7 +31,7 @@ export const pane: Pane = (ctx, d) => {
     if (own.next === "") return; // the list is not here yet
     // picked ones stay in the list, also when their page is not loaded
     const rows = [...own.rows, ...now.outfitIds.filter((id) => !own.rows.some((o) => o.id === id)).map((id) => ({ id, name: own.name(id) }))];
-    tiles.replaceChildren(...(rows.length ? rows.map((o) => h("div", { class: "slot", "data-outfit": o.id }, picture(ctx, "users/outfits", o.id), button({ label: o.name, size: "s", wide: true, pressed: now.outfitIds.includes(o.id), disabled: on, onPress: () => { save((x) => (isRotationActive(x) ? null : { outfitIds: toggleRotationOutfit(x, o.id).outfitIds })).catch(bad); } }).el)) : [emptyState({ title: "No outfits yet", text: "Save two or more outfits to rotate between them." })]));
+    tiles.replaceChildren(...(rows.length ? rows.map((o) => h("div", { class: "slot", "data-outfit": o.id }, picture(ctx, "users/outfits", o.id), button({ label: o.name, size: "s", wide: true, pressed: now.outfitIds.includes(o.id), disabled: on, onPress: () => { save((x) => (isRotationActive(x) ? null : { outfitIds: toggleRotationOutfit(x, o.id).outfitIds })).catch(bad); } }).el)) : [emptyState({ title: "No outfits yet", text: "Save at least two first: they take turns." })]));
   }
   async function begin(): Promise<void> {
     if (!s) return;

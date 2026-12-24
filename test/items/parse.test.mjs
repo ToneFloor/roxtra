@@ -193,6 +193,10 @@ test("an inventory answer we can't read is an error, not an empty inventory", ()
 });
 test("links", () => {
   assert.equal(m.itemHref({ type: "Bundle", id: 3 }, "A & B!"), "/bundles/3/A-B");
-  assert.equal(m.itemHref({ type: "Asset", id: 3 }, "帽子"), "/catalog/3/item");
+  assert.match(m.itemHref({ type: "Asset", id: 3 }, "帽子"), /^\/catalog\/3\/[\w-]+$/, "never an empty name part");
   assert.equal(m.cardItem("https://x.example/catalog/5/x")?.id, 5); // only the path counts: the link we draw is always relative
+});
+test("an id is a safe whole number above 0, or 1 to 20 digits as text", () => {
+  for (const v of [5, "5", "0".repeat(19) + "5"]) assert.equal(m.posId(v), 5);
+  for (const v of ["", "+5", "5 ", "1e3", "5.0", "0", "0".repeat(20) + "5", "9".repeat(20), 0, -5, 1.5, 2 ** 53, NaN, null, true, [5]]) assert.equal(m.posId(v), null, String(v));
 });

@@ -97,6 +97,40 @@ test("an answer from before a purchase doesn't take its tick away", async () => 
   f.want("Asset:1", "owned"); await run(100); t += 10; f.bought("Asset:1"); late(rows()([{ itemType: "Asset", id: 1 }])); await tick();
   assert.equal(f.get("Asset:1").owned, true);
 });
+test("Roblox leaves `owned` out for some of the items: only those are asked one by one", async () => { // breaks if one answered item counts for all: "Hide owned" then shows what you own
+  answer = (items) => { const got = rows()(items); delete got.get("Asset:3").owned; return got; };
+  for (const id of [1, 2, 3]) f.want(`Asset:${id}`, "owned");
+  await run(100);
+  assert.deepEqual([singles, f.get("Asset:1").owned, f.get("Asset:3").owned], [["Asset:3"], false, true]);
+});
+// Asset:1 is answered in the list, the others are left out of it
+const mixed = (owns) => { answer = (items) => { const got = rows({ owned: true })(items); for (const [k, v] of got) if (k !== "Asset:1") delete v.owned; return got; }; const x = m.createFacts({ ask: async (items) => { asks.push(items); return answer(items); }, owns: (_, k) => { singles.push(k); return owns(k); }, now: () => t, after: (ms, r) => timers.push({ at: t + ms, run: r }), store: { get: () => store, set: (v) => { store = v; } } }, () => {}); x.user(10); return x; };
+const lost = (status = 0) => Promise.reject(Object.assign(new Error("lost"), { status }));
+test("a single answer that got lost: asked again by itself, and at the next look when that was in vain", async () => {
+  let down = true; f = mixed(() => down ? lost() : Promise.resolve(true));
+  for (const id of [1, 2, 3, 4]) f.want(`Asset:${id}`, "owned");
+  await run(100); assert.equal(singles.length, 1); down = false; await run(15_100);
+  assert.deepEqual([2, 3, 4].map((id) => f.get(`Asset:${id}`).owned), [true, true, true]); assert.equal(singles.length, 4);
+  down = true; f.want("Asset:5", "owned"); f.want("Asset:6", "owned"); await run(100); for (let i = 0; i < 20; i++) await run(61_000);
+  assert.equal(singles.length, 7, "three times at most"); down = false;
+  f.want("Asset:5", "owned", true); f.want("Asset:6", "owned", true); await run(100); assert.deepEqual([f.get("Asset:5").owned, f.get("Asset:6").owned], [true, true]);
+  down = true; for (let i = 0; i < 200; i++) { f.want("Asset:7", "owned", true); await run(61_000); }
+  assert.equal(singles.length, 60, "still 60 at most"); const n = asks.length; f.want("Asset:7", "owned", true); await run(100); assert.equal(asks.length, n, "and then no list for it either");
+});
+test("one by one refused: the rest is not asked, and not again", async () => {
+  f = mixed(() => lost(403)); for (const id of [1, 2, 3]) f.want(`Asset:${id}`, "owned");
+  await run(100); for (let i = 0; i < 5; i++) { f.want("Asset:3", "owned", true); await run(61_000); }
+  assert.deepEqual([singles, asks.length], [["Asset:2"], 1]);
+});
+test("a \"no\" from the single request is renewed after a minute too", async () => {
+  let yes = false; f = mixed(() => Promise.resolve(yes)); f.want("Asset:1", "owned"); f.want("Asset:2", "owned"); await run(100); assert.equal(f.get("Asset:2").owned, false);
+  yes = true; await run(61_000); f.want("Asset:2", "owned", true); await run(100); assert.deepEqual([f.get("Asset:2").owned, singles.length], [true, 2]);
+});
+test("a silent single request does not hold up the next cards, and only one runs at a time", async () => {
+  f = mixed(() => new Promise(() => {})); f.want("Asset:1", "owned"); f.want("Asset:2", "owned"); await run(100);
+  f.want("Asset:9", "left"); f.want("Asset:3", "owned"); await run(5000);
+  assert.deepEqual([asks.length, "left" in f.get("Asset:9"), singles], [2, true, ["Asset:2"]]);
+});
 test("an answer that comes after another account signed in is not that account's", async () => {
   let answer; const x = m.createFacts({ ask: async (items) => rows({ owned: undefined })(items), owns: () => new Promise((ok) => { answer = ok; }), now: () => t, after: (ms, r) => timers.push({ at: t + ms, run: r }), store: { get: () => store, set: (v) => { store = v; } } }, () => {});
   x.user(10); x.want("Asset:1", "owned"); await run(100); x.user(11); answer(true); await run(100);

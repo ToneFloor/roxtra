@@ -1,254 +1,247 @@
-// When pending Robux clear. The hold is learnt from the user's own history: the youngest released sale caps it, the oldest pending
-// sale floors it. Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
-// No DOM and no requests here: pages, clock and waits are passed in.
-import { clock, date, dateTime, robux } from "../../../core/format";
+// When pending Robux arrive: what to read, the sums and the words. No page elements and no requests of its own.
+import { passes, wait } from "../../../core/again";
+import { clock, date, dateTime, many, robux } from "../../../core/format";
 import { firstTransaction, type RawTx } from "./parse";
 
-const HOUR = 3_600_000, DAY = 24 * HOUR;
-export const MAX_PAGES = 25;
-/** A hold range narrower than this counts as one exact value. */
+const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+const PAYOUT = "GroupPayout", PAYOUT_MIN = 3 * DAY, PAYOUT_MAX = 10 * DAY;
+/** Two ends of a span this close are one moment. */
 export const HOLD_BAND_MS = 2 * HOUR;
-/** After this, later pages are left out and the rest is worked out from the rate. */
-export const READ_TIMEOUT_MS = 60_000;
-/** Community payouts are held 3 to 10 days, whatever the sales say. */
-export const PAYOUT_TYPE = "GroupPayout", PAYOUT_MIN_HOLD_MS = 3 * DAY, HOLD_CAP_MS = 10 * DAY;
-export const WINDOW_MS = DAY;
-export const MIN_GAP_MS = 650, BACKOFF_RETRIES = 8;
-const SOON_MS = 300_000;
+/** A sale from a minute ago must not make a speed of thousands a day. */
+const LEAST_AGE = HOUR;
+const SOON = 5 * MINUTE, KEEP = 20 * MINUTE;
+const MAX_PAGES = 20, TIME_LIMIT = 2 * MINUTE;
+const WAITS = [10_000, 20_000, 40_000, 80_000], LONGEST_NAMED = 2 * MINUTE, ALL_WAITS = 290_000;
 
-/** Types that bring Robux in, with the flags of `transaction-types` that say a user has any. */
-export const INCOMING: { type: string; flags: string[] }[] = `Sale AffiliateSale AffiliatePayout GroupPayout CurrencyPurchase TradeRobux PremiumStipend
-EngagementPayout:EngagementPayout,CreatorRewardsPayout GroupEngagementPayout:GroupEngagementPayout,CreatorRewardsPayout CSAdjustment AdsRevsharePayout
-GroupAdsRevsharePayout SubscriptionsRevsharePayout GroupSubscriptionsRevsharePayout PublishingAdvanceRebates LicensingPayment CurrencyTransfer:Transfer
-PrivateServerEngagementPayout`.split(/\s+/).map((t) => { const [type = "", flags = type] = t.split(":"); return { type, flags: flags.split(",").map((f) => `Has${f}`) }; });
+const kind = (type: string, ...flags: string[]) => ({ type, flags: flags.length ? flags : [`Has${type}`] });
+/** The kinds that bring Robux in, with the flags that say whether a user has any. */
+export const INCOMING: { type: string; flags: string[] }[] = [
+  kind("Sale"), kind(PAYOUT), kind("EngagementPayout", "HasEngagementPayout", "HasCreatorRewardsPayout"), kind("GroupEngagementPayout", "HasGroupEngagementPayout", "HasCreatorRewardsPayout"),
+  kind("AffiliateSale"), kind("AffiliatePayout"), kind("PremiumStipend"), kind("CurrencyPurchase"), kind("TradeRobux"), kind("CurrencyTransfer", "HasTransfer"),
+  kind("SubscriptionsRevsharePayout"), kind("GroupSubscriptionsRevsharePayout"), kind("AdsRevsharePayout"), kind("GroupAdsRevsharePayout"),
+  kind("PrivateServerEngagementPayout"), kind("LicensingPayment"), kind("PublishingAdvanceRebates"), kind("CSAdjustment"),
+];
+type Flags = Readonly<Record<string, unknown>> | null | undefined;
+/** Only a clear "no" for every flag leaves a kind out. */
+export const relevantTypes = (flags: Flags): string[] => INCOMING.filter((k) => !k.flags.every((f) => flags?.[f] === false)).map((k) => k.type);
 
-/** A type is left out only when Roblox says no for every one of its flags. */
-export const relevantTypes = (flags: Record<string, boolean> | null | undefined): string[] =>
-  INCOMING.filter((t) => t.flags.some((f) => flags?.[f] !== false)).map((t) => t.type);
-
-/** truncated: there was more, and we stopped. */
+/** `complete`: read to the end. `truncated`: there was more, and nobody knows what. Neither: the rest is known to be released. */
 export type History = { type: string; rows: RawTx[]; complete: boolean; truncated?: boolean };
-type Row = { at: number; n: number };
-type Reading = { pending: Row[]; sum: number; released: number | null; oldestPending: number; oldest: number };
-type Hold = { min: number; max: number };
 export type Arrival = { earliestAt: number; latestAt: number };
-
-function reading(rows: readonly RawTx[], now: number): Reading {
-  const r: Reading = { pending: [], sum: 0, released: null, oldestPending: 0, oldest: 0 };
-  for (const row of rows) {
-    const n = row.currency?.amount, at = Date.parse(row.created), age = now - at;
-    if (row.currency?.type !== "Robux" || typeof n !== "number" || !(n > 0) || !Number.isFinite(age)) continue;
-    r.oldest = Math.max(r.oldest, age);
-    if (row.isPending) { r.pending.push({ at, n }); r.sum += n; r.oldestPending = Math.max(r.oldestPending, age); }
-    else if (row.isPending === false && (r.released === null || age < r.released)) r.released = age;
-  }
-  return r;
-}
-const payoutHold = (r: Reading): Hold => ({ min: Math.min(r.released ?? Infinity, PAYOUT_MIN_HOLD_MS), max: HOLD_CAP_MS });
-/** null: nothing was released yet, so the hold can't be learnt. */
-const saleHold = (r: Reading): Hold | null => (r.released === null ? null : { max: r.released, min: Math.min(r.oldestPending, r.released) });
-const clears = (r: Reading, hold: number, now: number): number => r.pending.reduce((s, p) => s + (now - p.at + WINDOW_MS >= hold ? p.n : 0), 0);
-
-/** The first window, never in the past. */
-function soonest(list: readonly Arrival[], now: number): Arrival | null {
-  if (!list.length) return null;
-  const earliestAt = Math.max(Math.min(...list.map((a) => a.earliestAt)), now);
-  return { earliestAt, latestAt: Math.max(Math.min(...list.map((a) => a.latestAt)), earliestAt) };
-}
-/** Robux a day at the rate pending Robux came in, for a history too long to read. */
-function dailyRate(list: readonly Reading[], cap: number): number | null {
-  const perMs = list.reduce((s, r) => s + (r.sum ? r.sum / Math.max(r.oldestPending, HOUR) : 0), 0);
-  return perMs > 0 ? Math.min(Math.round(perMs * WINDOW_MS), Math.max(cap, 0)) : null;
-}
-
 export type Ready = {
-  status: "ready"; low: number; high: number; pendingCount: number; pendingTotal: number; hold: { minMs: number; maxMs: number } | null; payoutHold: boolean;
-  /** Part of it comes from a rate. */
-  extrapolated: boolean;
-  /** Some history was too long to read. */
-  partial: boolean;
-  nextArrival: Arrival | null; payoutArrival: Arrival | null;
+  status: "ready"; low: number; high: number; pendingCount: number; pendingTotal: number; hold: { minMs: number; maxMs: number } | null;
+  payoutHold: boolean; extrapolated: boolean; partial: boolean; nextArrival: Arrival | null; payoutArrival: Arrival | null;
 };
 export type Estimate = { status: "none" | "insufficient" | "too-many" } | Ready;
 
-/** One history per type. `pendingTotal` is Roblox's own figure for the year, needed only when a history was cut short. */
+// ── the sums ──
+type Row = { at: number; age: number; amount: number; pending: boolean | null };
+const sum = (rows: readonly { amount: number }[]) => rows.reduce((n, r) => n + r.amount, 0);
+const oldest = (rows: readonly Row[]) => Math.max(...rows.map((r) => r.age));
+
+function usable(rows: readonly RawTx[], now: number, seen: Set<string | number>): Row[] {
+  return rows.flatMap((r) => {
+    const at = Date.parse(r.created), amount = r.currency?.amount;
+    if (r.currency?.type !== "Robux" || typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(at) || !firstTransaction(r, seen)) return [];
+    return [{ at, age: Math.max(0, now - at), amount, pending: typeof r.isPending === "boolean" ? r.isPending : null }];
+  });
+}
+/** How long this kind stays pending, at least and at most. null: nothing to learn it from. */
+function holdOf(payout: boolean, pending: Row[], released: Row[]): { min: number; max: number } | null {
+  const youngest = Math.min(...released.map((r) => r.age)); // Infinity without any
+  if (!payout && (!pending.length || !released.length)) return null;
+  const max = payout ? PAYOUT_MAX : youngest, min = payout ? Math.min(PAYOUT_MIN, youngest) : Math.min(oldest(pending), max);
+  return { min: max - min <= HOLD_BAND_MS ? max : min, max };
+}
+/** When the first of all these can come. */
+function firstDue(list: Arrival[], now: number): Arrival | null {
+  let from = Infinity, by = Infinity;
+  for (const a of list) { from = Math.min(from, a.earliestAt); by = Math.min(by, a.latestAt); }
+  from = Math.max(from, now);
+  return list.length ? { earliestAt: from, latestAt: Math.max(from, by) } : null;
+}
+
+/** What arrives within a day. One history per kind; `pendingTotal` is Roblox's own sum, needed only when a history was cut short. */
 export function estimate(histories: readonly History[], now: number, pendingTotal: number | null = null): Estimate {
-  const all = histories.map((h) => ({ h, r: reading(h.rows, now), payout: h.type === PAYOUT_TYPE }));
-  const cut = all.filter((c) => c.h.truncated), cutSales = cut.filter((c) => !c.payout), cutPayouts = cut.filter((c) => c.payout);
-  const usable = all.filter((c) => c.r.pending.length && (c.payout || !c.h.truncated));
-  if (!usable.length && !cut.length) return { status: all.some((c) => c.h.complete || c.r.released !== null) ? "none" : "insufficient" };
+  const seen = new Set<string | number>();
+  const kinds = histories.map((h) => {
+    const rows = usable(h.rows, now, seen), pending = rows.filter((r) => r.pending === true), released = rows.filter((r) => r.pending === false), payout = h.type === PAYOUT;
+    return { rows, pending, released, payout, complete: h.complete, cut: !!h.truncated, hold: holdOf(payout, pending, released) };
+  });
+  const all = kinds.flatMap((k) => k.pending), read = sum(all), cut = kinds.some((k) => k.cut);
+  if (!cut && !all.length) return { status: !kinds.length || kinds.some((k) => k.complete || k.released.length) ? "none" : "insufficient" };
+  if (kinds.some((k) => k.pending.length && !k.cut && !k.hold)) return { status: "insufficient" };
+  const total = pendingTotal !== null && pendingTotal >= 0 ? Math.max(pendingTotal, read) : null;
+  if (cut && total === null) return { status: "too-many" };
+  if (!all.length && total === 0) return { status: "none" };
 
-  let low = 0, high = 0, count = 0, minMs = Infinity, maxMs = 0, exact = true, payoutSeen = false;
-  const next: Arrival[] = [], payouts: Arrival[] = [];
-  for (const c of usable) {
-    const hold = c.payout ? payoutHold(c.r) : saleHold(c.r);
-    if (!hold) return { status: "insufficient" };
-    const sure = clears(c.r, hold.max, now), narrow = hold.max - hold.min <= HOLD_BAND_MS;
-    low += sure; high += narrow ? sure : clears(c.r, hold.min, now);
-    exact &&= narrow;
-    count += c.r.pending.length;
-    const windows = c.r.pending.map((p) => ({ earliestAt: p.at + hold.min, latestAt: p.at + hold.max }));
-    next.push(...windows);
-    if (c.payout) { payouts.push(...windows); payoutSeen = true; } else { minMs = Math.min(minMs, hold.min); maxMs = Math.max(maxMs, hold.max); }
+  const cutPayouts = kinds.find((k) => k.cut && k.payout), cutOthers = kinds.filter((k) => k.cut && !k.payout), paced = cutOthers.filter((k) => k.pending.length);
+  const unread = cut ? Math.max(0, total! - read) : 0;
+  if (unread && !paced.length && !cutPayouts) return { status: "too-many" };
+
+  let low = 0, high = 0;
+  const spans: Arrival[] = [], payoutSpans: Arrival[] = [];
+  for (const k of kinds) {
+    if (!k.hold || (k.cut && !k.payout)) continue;
+    for (const r of k.pending) {
+      if (r.age + DAY >= k.hold.max) low += r.amount;
+      if (r.age + DAY >= k.hold.min) high += r.amount;
+      (k.payout ? payoutSpans : spans).push({ earliestAt: r.at + k.hold.min, latestAt: r.at + k.hold.max });
+    }
   }
+  // cut kinds that are no payouts: by their speed, within what Roblox's sum leaves for them
+  const readCut = sum(paced.flatMap((k) => k.pending)), pool = paced.length ? Math.max(0, total! - (read - readCut)) : 0;
+  const pace = Math.min(pool, Math.round(paced.reduce((n, k) => n + sum(k.pending) / Math.max(LEAST_AGE, oldest(k.pending)) * DAY, 0)));
+  high += pace;
+  low += cutPayouts ? Math.min(pace, readCut) : pace; // both cut: the unread sum may be all payouts
+  if (pool) for (const { pending } of paced) {
+    const first = oldest(pending), last = Math.min(...pending.map((r) => r.age)), step = (first - last) / Math.max(1, pending.length - 1);
+    const oneGo = step < LEAST_AGE && last >= first - last; // sold together and quiet since: the distance says nothing, the quiet time does
+    spans.push({ earliestAt: now, latestAt: now + (oneGo ? Math.max(LEAST_AGE, last) : step) });
+  }
+  if (cutPayouts && unread) {
+    const age = cutPayouts.rows.length ? oldest(cutPayouts.rows) : 0; // the unread ones are older than this
+    high += paced.length ? Math.min(unread, pool - pace) : unread;
+    if (!cutOthers.length && age >= PAYOUT_MAX - DAY) low += unread;
+    (cutOthers.length ? spans : payoutSpans).push({ earliestAt: now, latestAt: now + Math.max(0, PAYOUT_MAX - age) });
+  }
+  const holds = kinds.flatMap((k) => (k.hold && !k.payout ? [k.hold] : []));
+  return {
+    status: "ready", low, high, pendingCount: all.length, pendingTotal: read + unread,
+    hold: holds.length ? { minMs: Math.min(...holds.map((x) => x.min)), maxMs: Math.max(...holds.map((x) => x.max)) } : null,
+    payoutHold: kinds.some((k) => k.payout && k.pending.length) || (!!cutPayouts && unread > 0), extrapolated: paced.length > 0, partial: cut,
+    nextArrival: firstDue([...spans, ...payoutSpans], now), payoutArrival: firstDue(payoutSpans, now),
+  };
+}
 
-  const sum = (list: typeof all) => list.reduce((s, c) => s + c.r.sum, 0), read = sum(all);
-  let extrapolated = false, unread = 0;
-  if (cut.length) {
-    if (pendingTotal === null) return { status: "too-many" };
-    unread = Math.max(pendingTotal - read, 0);
-    if (!read && !unread) return { status: "none" };
-    const unreadSales = Math.max(pendingTotal - (read - sum(cutSales)), 0), gap = cutPayouts.length > 0 && unread > 0;
-    let rate = 0;
-    if (cutSales.length) {
-      const r = dailyRate(cutSales.map((c) => c.r), unreadSales);
-      if (r === null && unread > 0 && !cutPayouts.length) return { status: "too-many" };
-      extrapolated = r !== null;
-      rate = r ?? 0;
-      const sure = gap ? Math.min(rate, sum(cutSales)) : rate;
-      exact &&= sure === rate;
-      low += sure; high += rate;
-      for (const { r } of cutSales) {
-        count += r.pending.length;
-        if (rate > 0 && r.pending.length) next.push({ earliestAt: now, latestAt: now + Math.max(r.oldestPending, HOUR) / r.pending.length });
+// ── the words ──
+type Write = (ms: number, dateOnly: boolean) => string;
+/** The day is left out when it is today. */
+function plain(now: number): Write {
+  const midnight = new Date(now).setHours(0, 0, 0, 0), next = new Date(now).setHours(24, 0, 0, 0);
+  return (ms, dateOnly) => {
+    if (dateOnly) return date(ms);
+    return ms >= midnight && ms < next ? clock(ms) : dateTime(ms);
+  };
+}
+function when({ earliestAt, latestAt }: Arrival, now: number, fmt: Write): string {
+  const long = latestAt - earliestAt;
+  if (latestAt - now <= SOON) return "any time now";
+  const end = fmt(latestAt, long >= DAY);
+  if (long < DAY && earliestAt - now <= SOON) return `by ${end}`;
+  return long <= HOLD_BAND_MS ? `around ${end}` : `between ${fmt(earliestAt, long >= DAY)} and ${end}`;
+}
+const inDays = (ms: number) => Math.round(ms / DAY * 10) / 10;
+function holdText({ minMs, maxMs }: { minMs: number; maxMs: number }): string {
+  const min = inDays(minMs), max = inDays(maxMs);
+  return maxMs < DAY ? "less than a day" : maxMs - minMs <= HOLD_BAND_MS || min === max ? `about ${many(max, "day")}` : min ? `between ${min} and ${many(max, "day")}` : `up to ${many(max, "day")}`;
+}
+export function describeEstimate(ready: Ready, now: number, fmt?: Write): { headline: string; lines: string[]; notes: string; pending: string; count: number } {
+  const write = fmt ?? plain(now), low = robux(ready.low), high = robux(ready.high), next = ready.nextArrival, payout = ready.payoutArrival, lines: string[] = [], notes: string[] = [];
+  if (next && !(payout && next.earliestAt === payout.earliestAt && next.latestAt === payout.latestAt)) lines.push(`Next Robux: probably ${when(next, now, write)}.`);
+  if (payout) lines.push(`Next community payout: probably ${when(payout, now, write)}.`);
+  if (ready.hold) notes.push(`Your sales seem to stay pending for ${holdText(ready.hold)}.`);
+  if (ready.payoutHold) notes.push("Community payouts take 3 to 10 days, larger ones longer.");
+  if (ready.partial) notes.push(`Not all of your history could be read. ${ready.extrapolated ? "Part of this estimate comes from how fast your latest sales came in." : "The estimate rests on the transactions that were read and on Roblox's own pending sum."}`);
+  return { headline: `${ready.extrapolated ? "About " : ""}${low === high ? low : `${low} to ${high}`} in the next 24 hours`, lines, notes: notes.join(" "), pending: robux(ready.pendingTotal), count: ready.pendingCount };
+}
+
+// ── the reading ──
+/** Runs what it is handed one after another, the starts at least `gap` ms apart: Roblox limits these records strictly. */
+export function makeGate(gap = 700, now: () => number = Date.now, sleep: (ms: number) => Promise<unknown> = wait): <T>(go: () => Promise<T>) => Promise<T> {
+  let line: Promise<unknown> = Promise.resolve(), last = -Infinity;
+  return (go) => {
+    const mine = line.then(async () => {
+      const left = Math.min(gap, last + gap - now()); // never more than the gap, also when the computer's clock was set back
+      if (left > 0) await sleep(left);
+      last = now();
+      return go();
+    });
+    line = mine.catch(() => {});
+    return mine;
+  };
+}
+
+export type Deps = {
+  getTypes(): Promise<Flags>; getPage(type: string, cursor: string): Promise<{ data: RawTx[]; nextPageCursor?: string | null }>; getPendingTotal(): Promise<number | null>;
+  now?(): number; sleep?(ms: number, signal?: AbortSignal): Promise<unknown>; onProgress?(text: string): void; cancel?: AbortSignal; maxPages?: number;
+};
+/** `error`: why the first page did not come. */
+export type Failed = { status: "failed"; error?: unknown };
+type Run = { stop: AbortController; result: Promise<Estimate | Failed>; /** When it was finished. */ at: number | null; tell: Deps["onProgress"]; text: string };
+const runs = new Map<string, Run>();
+const READING = "Looking up which sales have not paid out yet. Allow a minute or so.";
+
+async function readAll(deps: Deps, run: Run): Promise<Estimate> {
+  const { signal } = run.stop, now = deps.now ?? Date.now, sleep = deps.sleep ?? wait, max = deps.maxPages ?? MAX_PAGES;
+  let limit = -Infinity; // starts with the records. Until then nothing is waited for: the flags get one try
+  const gone = new Promise<never>((_, no) => signal.addEventListener("abort", () => no(signal.reason), { once: true }));
+  gone.catch(() => {});
+  let doing = "";
+  const say = (text: string) => { run.text = text; run.tell?.(text); };
+  /** Asks, and asks again after a passing failure. `free`: the time limit does not count. */
+  const ask = async <T>(go: () => Promise<T>, free = false): Promise<T> => {
+    for (let n = 0, last = 0, waited = 0; ; n++) {
+      signal.throwIfAborted();
+      say(doing);
+      try { return await Promise.race([go(), gone]); } catch (e) {
+        signal.throwIfAborted();
+        const { status, retryAfter } = (e ?? {}) as { status?: number; retryAfter?: number | null }, named = (retryAfter ?? 0) * 1000;
+        const ms = Math.max(WAITS[n] ?? Infinity, named, last + 5000);
+        if (!passes(e ?? {}) || named > LONGEST_NAMED || waited + ms > ALL_WAITS || (!free && now() + ms > limit)) throw e;
+        say(`${status === 429 ? "Roblox is limiting requests." : "Roblox gave no usable answer."} Trying again in ${many(Math.ceil(ms / 1000), "second")}.`);
+        await Promise.race([sleep(ms, signal), gone]);
+        last = ms; waited += ms;
       }
     }
-    if (gap) {
-      const oldest = Math.min(...cutPayouts.map((c) => c.r.oldest)), sure = !cutSales.length && oldest + WINDOW_MS >= HOLD_CAP_MS;
-      if (sure) low += unread;
-      high += cutSales.length ? Math.min(unread, Math.max(unreadSales - rate, 0)) : unread;
-      exact &&= sure;
-      payoutSeen = true;
-      const window = { earliestAt: now, latestAt: now + Math.max(HOLD_CAP_MS - oldest, 0) };
-      next.push(window);
-      if (!cutSales.length) payouts.push(window);
+  };
+  /** The same for what we can do without. */
+  const maybe = <T>(go: () => Promise<T>) => ask(go).catch(() => { signal.throwIfAborted(); return null; });
+
+  doing = READING;
+  const types = relevantTypes(await maybe(() => deps.getTypes())), histories: History[] = [];
+  limit = now() + TIME_LIMIT;
+  for (const type of types) {
+    const h: History = { type, rows: [], complete: false }, asked = new Set<string>(), veryFirst = !histories.length;
+    histories.push(h);
+    for (let cursor = "", n = 0; ; n++) {
+      if (n >= max || asked.has(cursor) || (n && now() > limit)) { h.truncated = true; break; }
+      asked.add(cursor);
+      doing = `${READING}${types.length > 1 ? ` Kind ${histories.length} of ${types.length}.` : ""}${n ? ` Page ${n + 1}.` : ""}`;
+      let page: Awaited<ReturnType<Deps["getPage"]>>;
+      try { page = await ask(() => deps.getPage(type, cursor), veryFirst && !n); } catch (e) {
+        if (signal.aborted || (veryFirst && !n)) throw e;
+        h.truncated = true; break;
+      }
+      h.rows.push(...page.data);
+      if (!page.nextPageCursor) { h.complete = true; break; }
+      // newest first: after a page without a pending row everything is released. A large payout can still be pending behind smaller ones, up to its longest hold.
+      if (page.data.length && !page.data.some((r) => r.isPending === true) && (type !== PAYOUT || page.data.some((r) => now() - Date.parse(r.created) > PAYOUT_MAX))) break;
+      cursor = page.nextPageCursor;
     }
   }
-  return {
-    status: "ready", low, high: exact ? low : high, pendingCount: count, pendingTotal: read + unread, hold: minMs <= maxMs ? { minMs, maxMs } : null,
-    payoutHold: payoutSeen, extrapolated, partial: cut.length > 0, nextArrival: soonest(next, now), payoutArrival: soonest(payouts, now),
-  };
+  const total = histories.some((h) => h.truncated) ? await maybe(() => deps.getPendingTotal()) : null;
+  return estimate(histories, now(), total);
 }
 
-// The words. The clock format is passed in so that tests don't depend on the machine.
-export type TimeFmt = (ms: number, dateOnly: boolean) => string;
-const when: TimeFmt = (ms, dateOnly) => (dateOnly ? date(ms) : new Date(ms).toDateString() === new Date().toDateString() ? clock(ms) : dateTime(ms));
-const days = (ms: number) => String(Math.round((ms / DAY) * 10) / 10);
-
-export function describeEstimate(e: Ready, now: number, fmt: TimeFmt = when) {
-  const notes: string[] = [];
-  if (e.hold) notes.push(`Estimated from your sales history: sales stay pending for ${e.hold.maxMs - e.hold.minMs <= HOLD_BAND_MS
-    ? `about ${days(e.hold.maxMs)}` : `between ${days(e.hold.minMs)} and ${days(e.hold.maxMs)}`} days.`);
-  if (e.payoutHold) notes.push(`Community payouts can stay pending for between ${days(PAYOUT_MIN_HOLD_MS)} and ${days(HOLD_CAP_MS)} days, longer for larger payouts.`);
-  if (e.partial) notes.push(`History is incomplete. ${e.extrapolated ? "Part of this is estimated from how quickly Robux has been arriving." : "Counts include only the rows loaded."}`);
-  const line = (a: Arrival, who: string) => {
-    const wide = a.latestAt - a.earliestAt;
-    if (a.latestAt - now <= SOON_MS) return `${who} any time now`;
-    if (wide <= HOLD_BAND_MS) return `${who} around ${fmt(a.latestAt, false)}`;
-    return `${who} between ${fmt(a.earliestAt, wide >= DAY)} and ${fmt(a.latestAt, wide >= DAY)}`;
-  };
-  const a = e.nextArrival, p = e.payoutArrival, same = a && p && a.earliestAt === p.earliestAt && a.latestAt === p.latestAt;
-  const lines = [a && !same && line(a, "Next Robux"), p && line(p, "Next community payout")].filter((x): x is string => !!x);
-  return {
-    headline: e.low === e.high ? `${e.extrapolated ? "About " : ""}${robux(e.low)} clears in the next 24 hours` : `${robux(e.low)} to ${robux(e.high)} may clear in the next 24 hours`,
-    notes: notes.join(" "), lines: lines.length ? [`Estimated: ${lines[0]}`, ...lines.slice(1)] : ["Estimated"], pending: robux(e.pendingTotal), count: e.pendingCount,
-  };
-}
-
-// Reading the histories.
-export type Page = { data: RawTx[]; nextPageCursor?: string | null };
-export type Deps = {
-  /** null: not known, so every type is read. */
-  getTypes(): Promise<Record<string, boolean> | null>;
-  /** Throws on failure. `.status` 401 and 403 are final; on 429 it waits `.retryAfter` seconds or longer. */
-  getPage(type: string, cursor: string): Promise<Page>;
-  getPendingTotal(): Promise<number | null>;
-  now?: () => number; sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; onProgress?: (msg: string) => void;
-  /** The view was closed. */
-  cancel?: AbortSignal;
-  readTimeoutMs?: number; maxPages?: number;
-};
-export const sleepAbortable = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((done) => {
-  if (signal?.aborted) return done();
-  const end = () => { clearTimeout(t); signal?.removeEventListener("abort", end); done(); }, t = setTimeout(end, ms);
-  signal?.addEventListener("abort", end);
-});
-export const backoffMs = (n: number, retryAfterS = 0): number => Math.max(Math.min(Math.round(35_000 * 1.6 ** n), 180_000), retryAfterS * 1000);
-
-/** A page without a pending row: everything older was released. Payouts need a row older than the longest hold. */
-export function stopReading(type: string, rows: readonly RawTx[], now: number): boolean {
-  if (!rows.length || rows.some((r) => r.isPending)) return false;
-  return type !== PAYOUT_TYPE || rows.some((r) => now - Date.parse(r.created) > HOLD_CAP_MS);
-}
-
-/** null: gave up. */
-export async function fetchWithBackoff<T>(call: () => Promise<T>, signal: AbortSignal | undefined, sleep: NonNullable<Deps["sleep"]>, onProgress?: (m: string) => void): Promise<T | null> {
-  for (let n = 0; ; n++) {
-    try { return await call(); } catch (e) {
-      const { status, retryAfter } = (e ?? {}) as { status?: number; retryAfter?: number };
-      if (status === 401 || status === 403 || signal?.aborted || n === BACKOFF_RETRIES) return null;
-      const wait = backoffMs(n, retryAfter);
-      onProgress?.(`${status === 429 ? "Roblox is limiting requests." : "Roblox didn't answer."} Going on in ${Math.round(wait / 1000)} s…`);
-      await sleep(wait, signal);
-      if (signal?.aborted) return null;
-    }
+/** The estimate for this account: the running or the kept one, else a new reading. The latest caller hears the progress: that is the view on screen. */
+export function runEstimate(key: string, deps: Deps): Promise<Estimate | Failed> {
+  const now = deps.now ?? Date.now, old = runs.get(key);
+  if (old && (old.at === null ? !old.stop.signal.aborted : now() - old.at < KEEP)) {
+    if (deps.onProgress && old.at === null) { old.tell = deps.onProgress; if (old.text) old.tell(old.text); }
+    return old.result;
   }
+  const stop = new AbortController(), run = { stop, at: null, tell: deps.onProgress, text: "" } as unknown as Run;
+  if (deps.cancel?.aborted) stop.abort();
+  else deps.cancel?.addEventListener("abort", () => stop.abort(), { once: true });
+  runs.set(key, run);
+  return run.result = readAll(deps, run).then((r) => { run.at = now(); return r; }, (error: unknown) => {
+    if (runs.get(key) === run) runs.delete(key); // a newer one stays
+    return { status: "failed", error };
+  });
 }
-/** One call at a time, their starts at least `gap` apart. */
-export function makeGate(gap = MIN_GAP_MS, now: () => number = Date.now, sleep: (ms: number) => Promise<void> = sleepAbortable) {
-  let chain: Promise<unknown> = Promise.resolve(), last = 0;
-  return <T>(fn: () => Promise<T>): Promise<T> => {
-    const run = chain.then(async () => {
-      const wait = last + gap - now();
-      if (wait > 0) await sleep(wait);
-      last = now();
-      return fn();
-    });
-    chain = run.catch(() => undefined);
-    return run;
-  };
-}
-
-type Outcome = Estimate | { status: "failed" };
-const running = new Map<string, Promise<Outcome>>(), finished = new Map<string, Map<string, History>>();
-/** Forget what was read, for Refresh and after a stop. */
-export function resetEstimate(key: string): void { running.delete(key); finished.delete(key); }
-
-/** One run per account at a time. A failed run keeps the types it finished, so trying again goes on from there. */
-export function runEstimate(key: string, d: Deps): Promise<Outcome> {
-  let p = running.get(key);
-  if (p) return p;
-  running.set(key, p = run(key, d));
-  const mine = p, drop = () => { if (running.get(key) === mine) running.delete(key); };
-  p.then((r) => { if (r.status === "failed" || d.cancel?.aborted) drop(); else finished.delete(key); }, drop);
-  return p;
-}
-async function run(key: string, d: Deps): Promise<Outcome> {
-  const now = d.now ?? Date.now, timeout = AbortSignal.timeout(d.readTimeoutMs ?? READ_TIMEOUT_MS), done = finished.get(key) ?? new Map<string, History>(), list: History[] = [];
-  finished.set(key, done);
-  for (const type of relevantTypes(await d.getTypes().catch(() => null))) {
-    const h = done.get(type) ?? await readType(type, !list.length, timeout, d, now);
-    if (!h || d.cancel?.aborted) return { status: "failed" };
-    done.set(type, h);
-    list.push(h);
-  }
-  return estimate(list, now(), list.some((h) => h.truncated) ? await d.getPendingTotal().catch(() => null) : null);
-}
-/** Newest first. The very first request must work, there is nothing to work from without it; it has no time limit. null: it failed. */
-async function readType(type: string, first: boolean, timeout: AbortSignal, d: Deps, now: () => number): Promise<History | null> {
-  const seen = new Set<string | number>(), cursors = new Set<string>(), rows: RawTx[] = [], cut: History = { type, rows, complete: false, truncated: true };
-  let cursor = "";
-  for (let n = 0; n < (d.maxPages ?? MAX_PAGES); n++) {
-    const must = n === 0 && first, stop = must ? d.cancel : d.cancel ? AbortSignal.any([timeout, d.cancel]) : timeout;
-    if (d.cancel?.aborted || (n > 0 && timeout.aborted)) return must ? null : cut;
-    d.onProgress?.(`Reading ${type}, page ${n + 1}…`);
-    const page = await fetchWithBackoff(() => d.getPage(type, cursor), stop, d.sleep ?? sleepAbortable, d.onProgress);
-    if (!Array.isArray(page?.data)) return must ? null : cut;
-    rows.push(...page.data.filter((r) => r && firstTransaction(r, seen)));
-    if (!page.nextPageCursor) return { type, rows, complete: true };
-    if (stopReading(type, page.data, now())) return { type, rows, complete: false };
-    if (cursors.has(page.nextPageCursor)) return cut;
-    cursors.add(cursor = page.nextPageCursor);
-  }
-  return cut;
+/** Forget what is kept, and stop what is running. */
+export function resetEstimate(key: string): void {
+  runs.get(key)?.stop.abort();
+  runs.delete(key);
 }

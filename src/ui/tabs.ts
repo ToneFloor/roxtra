@@ -57,7 +57,7 @@ export const segments: Segments = <V extends string>(o: { label: string; value: 
     return { value: c.value, el };
   });
   const bar = h("div", { class: o.size ? "k-sg s" : "k-sg", role: "radiogroup", "aria-label": o.label }, mark, ...all.map((c) => c.el));
-  const draw = () => { for (const c of all) { const on = c.value === value; attr(c.el, "aria-checked", String(on)); c.el.tabIndex = on ? 0 : -1; if (on && c.el.offsetWidth) glide(mark, c.el); } };
+  const draw = () => { const stop = all.find((c) => c.value === value) ?? all.find((c) => !c.el.disabled); for (const c of all) { const on = c.value === value; attr(c.el, "aria-checked", String(on)); c.el.tabIndex = c === stop ? 0 : -1; if (on && c.el.offsetWidth) glide(mark, c.el); } };
   const pick = (v: V, tell: boolean) => { if (v === value) return; value = v; draw(); if (tell) o.onChange(v); };
   bar.addEventListener("keydown", (e) => {
     const on = all.filter((c) => !c.el.disabled), i = on.findIndex((c) => c.value === value), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];

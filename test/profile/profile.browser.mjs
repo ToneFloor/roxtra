@@ -191,7 +191,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   // private, and unreadable, are two different things
   const shut = await b.page(PROFILE, profilePage(), profileRoutes([], { [`https://inventory.roblox.com/v1/users/${THEM}/can-view-inventory`]: { canView: false } }));
   await shut.locator("#rx-pinv").scrollIntoViewIfNeeded();
-  await shut.getByText("This inventory is private.").waitFor(); await shut.close();
+  await shut.getByText("Their inventory is private.").waitFor(); await shut.close();
   let tries = 0; const down = await b.page(PROFILE, profilePage(), profileRoutes([], { [`https://inventory.roblox.com/v2/users/${THEM}/inventory*`]: () => { tries++; return { status: 500 }; } }));
   await down.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await down.getByText("Couldn't load this list.").waitFor(); const before = tries; await still(down, "#rx-pinv-body"); await down.getByRole("button", { name: "Try again" }).click(); await until(down, "Try again asks again", async () => tries > before); await down.close();

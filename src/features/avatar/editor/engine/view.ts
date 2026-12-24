@@ -11,11 +11,12 @@ const mix = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (
 const middle = (b: Box): V3 => mix(b.lo, b.hi, 0.5), size = (b: Box): V3 => add(b.hi, b.lo, -1);
 
 /** Where the profile picture is taken from; `mid` is the middle of the bare head. The body is measured (MEASURED.md): Roblox's own camera exactly, the own settings for people without an emote; with one the height at rest fits best (1 to 3% off).
- *  Roblox's own headshot was fitted on 20 pictures: what stands above the head pushes the camera away (5% off on average, 11% at most), and a little up. A higher turn goes to the viewer's right. */
-export function poseShot(p: Pose, all: Box, head: Box, mid: V3, tall: number, r6: boolean): Shot {
+ *  Roblox's own headshot (measured on 9 pictures, lens within 1.5 degrees): the camera always stands 3 studs in front of the middle of the head. What is worn on the head only opens the lens, from 30 to 100 degrees,
+ *  and lifts the aim; `reach` is how far that goes up and to the side (figure.ts). A higher turn goes to the viewer's right. */
+export function poseShot(p: Pose, all: Box, head: Box, mid: V3, tall: number, reach: number): Shot {
   const box = p.kind === "head" ? head : all, at = middle(box), s = size(box);
   if (p.old && p.kind === "body") return { at, eye: add(at, [-0.4056, 0.4056, -0.8192], Math.hypot(...s) / 2 / Math.sin(35 * RAD)), fov: 70 };
-  if (p.old) { const top = Math.max(0.6, head.hi[1] - mid[1]), far = clamp(2.22 + 1.8 * top + 1.14 * (top - 0.6) ** 2 - (r6 ? 0.42 : 0), 3, 30), to: V3 = [mid[0], mid[1] + 0.21 * top - 0.146, mid[2]]; return { at: to, eye: add(to, [0, 0, -1], far), fov: 30 }; }
+  if (p.old) { const open = Math.min(1, reach / 3) ** 2; return { at: [mid[0], mid[1] + open / 2, mid[2]], eye: add(mid, [0, 0, -3]), fov: 30 + 70 * open }; }
   const t = p.turn * RAD, k = 15 * RAD, dir: V3 = p.kind === "body" ? [-Math.sin(t), Math.sin(k) * Math.cos(t), -Math.cos(k) * Math.cos(t)] : [-Math.sin(t), 0, -Math.cos(t)], far = 1.1 * (p.kind === "body" ? tall : s[1]) / 2 / Math.tan(p.fov * RAD / 2) * (p.kind === "head" ? p.distance : 1);
   return { at, eye: add(at, dir, far), fov: p.fov };
 }

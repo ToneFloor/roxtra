@@ -1,7 +1,7 @@
 // Everything a person's Limiteds list needs: the copies (100 a page, 1,000 at most), whether Roblox gave them all, and the 10 minute copy in
 // this tab. Reads only. A list that stopped because of an error is never kept, and never called complete.
 import { statusOf, isAbort, read, viewer, type Life } from "../net";
-import { pages } from "../../../core/net";
+import { outdated, pages } from "../../../core/net";
 import { canViewUrl, collectiblesUrl } from "./categories";
 import { parseCollectibles, slim, unslim, type Collectible, type SlimRow } from "./values";
 
@@ -30,7 +30,7 @@ function keep(uid: number, l: Limiteds): void {
 /** `ask`: first ask whether the inventory is private (about one call a minute). `onPage`: how many so far. Rejects when Roblox gave nothing at all. */
 export async function limiteds(life: Life, uid: number, o: { ask?: boolean; onPage?(count: number): void } = {}): Promise<Limiteds> {
   const old = kept(KEY + uid);
-  if (old) return { rows: old.rows.map(unslim), complete: old.complete, private: old.private, at: old.at };
+  if (old && !outdated(old.at)) return { rows: old.rows.map(unslim), complete: old.complete, private: old.private, at: old.at };
   const hidden = (): Limiteds => { const l = { rows: [], complete: true, private: true, at: Date.now() }; keep(uid, l); return l; };
   if (o.ask && await canView(life, uid) === false) return hidden();
   let n = 0;

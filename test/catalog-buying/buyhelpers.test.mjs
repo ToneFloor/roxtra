@@ -138,7 +138,7 @@ test("0.8.0's checks", () => {
   // thumbnails: Blocked = removed image; only rbxcdn https images are used
   assert.deepEqual(m.thumbState({ state: "Completed", imageUrl: "https://tr.rbxcdn.com/abc/420/420/Mesh/Webp/noFilter" }), { url: "https://tr.rbxcdn.com/abc/420/420/Mesh/Webp/noFilter", note: null });
   assert.equal(m.thumbState({ state: "Blocked", imageUrl: null }).url, null);
-  assert.match(m.thumbState({ state: "Blocked" }).note, /removed/i);
+  assert.ok(m.thumbState({ state: "Blocked" }).note); assert.equal(m.thumbState({ state: "Pending" }).note, null);
   assert.equal(m.thumbState({ state: "Completed", imageUrl: "https://evil.example/x.png" }).url, null);
   assert.equal(m.thumbState({ state: "Completed", imageUrl: "http://tr.rbxcdn.com/x" }).url, null);
   assert.equal(m.thumbState({ state: "Pending" }).url, null);

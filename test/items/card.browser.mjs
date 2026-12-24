@@ -68,7 +68,7 @@ await run("card", {}, async (b, check, part) => {
 
   const bundle = { id: 7, itemType: "Bundle", name: "Look", bundleType: 1, price: 250, lowestPrice: 250, bundledItems: [{ id: 1, type: "Asset", name: "Arm", assetType: 28 }, { id: 2, type: "UserOutfit", name: "Look" }] };
   const p3 = await b.page("/bundles/7/Look", itemPage(), routes(bundle)), c3 = p3.locator("#rx-item");
-  await c3.getByRole("button", { name: "Items in this bundle (2)" }).click();
+  const partsHead = c3.locator(".split .k-ds > button"); check("bundle: the heading counts its items", /\b2\b/.test(await partsHead.innerText())); await partsHead.click();
   check("bundle: its items with their ids", await c3.getByRole("link", { name: "Arm" }).getAttribute("href") === "/catalog/1");
   check("bundle: no file row", !(await rows(p3)).includes("File"), await rows(p3));
 

@@ -57,6 +57,17 @@ test("avatar tools: what is changed while a plan or a body is saved is not sent,
   const sent = all.edit(look); assert.deepEqual([sent.scales.height, sent.scales.head, sent.colors], [1.02, 0.97, null]); all.done(); await later(); assert.deepEqual([draft.scales, draft.colors], [{ height: "1.04" }, { head: "#FF0000" }]);
 });
 
+test("owned items: what the plan leaves out is named with the reason; the way out only when there is no room", async () => {
+  const hat = (id, typeId = 8) => ({ id, name: `Hat ${id}`, typeId, typeName: "Hat" }), it = globalThis.it = { chips: {}, worn: { assets: [{ id: 1, name: "Hat 1", assetType: { id: 8, name: "Hat" } }] } }, life = { signal: new AbortController().signal, get: (k) => k === "avatar.accessoryCap" ? 2 : true, again }, said = [];
+  const { makeDesk, pane } = await load(null, { code: `export { makeDesk } from "./${AV}/tools/desk"; export { pane } from "./${AV}/tools/pane-items";`, stub: {
+    [`${AV}/api/avatar.shared`]: `export * from "./${AV}/look/plan"; export const onWorn = () => {}, getOutfit = 0, outfitPage = 0, wornNow = async () => it.worn, getRules = async () => ({ wearableAssetTypes: [{ id: 8, name: "Hat", maxNumber: 3 }] });`, [`${AV}/classic/page.shared`]: "export const onTouched = () => {};", [`${AV}/view.shared`]: "export const failed = 0, picture = 0, toPrice = 0;", [`${AV}/tools/preview`]: "export const preview = () => null;", [`${AV}/tools/ownedPage`]: "export const ownedPage = 0;",
+    "ui": `${EL} const button = () => ({ el: el(), set() {} });`, "ui/flow.shared": `${EL} const chip = (o) => { it.chips[o.label] = o.onPress; return { el: el() }; }, noMatch = el, skeleton = el;`, "ui/forms.shared": `${EL} const searchField = () => ({ el: el() });`, "ui/float.shared": `${EL} const select = () => ({ el: el() });`, "ui/list.shared": `${EL} const list = () => ({ el: el(), items() {}, refresh() {} });` } });
+  const desk = makeDesk(life, 5, (text) => said.push(text)); await desk.load(); desk.recent.push(hat(2), hat(3), hat(4, 99)); pane(life, desk);
+  for (const id of [2, 3, 4]) it.chips[`Hat ${id}`]();
+  assert.equal(said[0], ""); assert.match(said[1], /Hat 3: .+Take something off/); assert.match(said[2], /Hat 4: /); assert.doesNotMatch(said[2], /Take something off/);
+  desk.recent.push({ ...hat(6, 99), name: "Hat 3" }); desk.changed(); it.chips["Hat 3"](); assert.match(said[3], /Hat 3: this kind/, "another item of the same name was left out for want of room");
+});
+
 test("Advanced: a press while another one is saved waits its turn, and a layer moved twice ends where it was put", async () => {
   const item = (id, type = 8, order) => ({ id, name: `n${id}`, assetType: { id: type, name: "x" }, ...(order ? { meta: { version: 1, order } } : {}) }), adv = globalThis.adv = { now: { type: "R15", assets: [item(1), item(2), item(3, 65, 10), item(4, 65, 11), item(5, 65, 12)], colors: null, scales: null }, press: {}, running: 0, most: 0, did: 0 };
   const { advanced } = await load(`${AV}/classic/advancedPanel.shared.ts`, { stub: { [`${AV}/api/avatar.shared`]: `export * from "./${AV}/look/plan"; export * from "./${AV}/look/diff"; export const onWorn = () => {}, wornNow = async () => adv.now, getRules = async () => ({});`, [`${AV}/api/items.shared`]: "export const findPasted = 0;", [`${AV}/classic/page.shared`]: "export const onTouched = () => {}, redraw = () => {};", [`${AV}/view.shared`]: "export const failed = 0;",

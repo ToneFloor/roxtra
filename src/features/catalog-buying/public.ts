@@ -28,8 +28,8 @@ export const payments = async (ctx: Pick<Ctx, "signal">): Promise<Gate> => (awai
 
 export { onPurchase } from "./buy/bought";
 
-/** For worker code (MCP): the same record of payments, `through`, `spendOf`, and the jobs of uploads. Everything in buy/record.ts.
- *  Every spend must pass to `ledger.reserve`, and `through` does the second and third by itself:
+/** For worker code (MCP): the same record of payments, `spendOf`, and the jobs of uploads. Everything in buy/record.ts.
+ *  Every spend must pass to `ledger.reserve`:
  *    payer    "group:<id>" when a group's Robux pay, also to `ledger.open`. All managers of the group then share one record. Kind "payout" is always
  *             keyed by its target, the group.
  *    uid      who pays; 0 for what belongs to the target whoever asks (a community's item, role or name): one record for all its managers.

@@ -543,6 +543,14 @@ test("private server renewal: an unclear answer is settled by the live state; an
   const x = await run("eco.private_servers", { ...on, active: false }, [["/vip-servers/13", { ...PS, subscription: { active: true } }]]);
   assert.equal(x.r.code, "price_unknown"); assert.equal(x.writes.length, 0);
 });
+test("private server renewal: a server that still shows as expired right after it was renewed is not paid again", async () => { // breaks if only open payments are looked at
+  const on = { action: "subscription", privateServerId: 15, active: true, expectedPrice: 100 }, ask = (active, expired, more) => run("eco.private_servers", { ...on, ...more }, [["/vip-servers/15", { ...PS, subscription: { ...PS.subscription, active, expired } }]]);
+  assert.equal((await ask(false, true)).writes.length, 1);
+  await new Promise((r) => setTimeout(r, 5)); // a call of its own, not one that was reading meanwhile
+  for (const more of [{}, { force: true }]) { const { r, writes } = await ask(true, true, more); assert.deepEqual([r.code, writes.length], ["paid_meanwhile", 0]); }
+  assert.equal((await ask(false, false)).writes.length, 1, "not expired: not affected");
+  later(); assert.equal((await ask(false, true)).writes.length, 1, "10 minutes later it is believed");
+});
 test("private server create answers a 2-step challenge with twoStepCode", async () => {
   let n = 0;
   const meta = btoa(JSON.stringify({ userId: ME, challengeId: "inner", actionType: "Generic" }));
@@ -697,6 +705,17 @@ test("watch: only half of it could be read: it says why, and what was there stay
   store["eco.watches"] = structuredClone(was);
   const { r } = await run("eco.watch", { action: "check" }, [["Inbound/count", { count: 2 }], ["Inbound?", () => json({}, 500)], ["get-asset-details", [{ assetId: 5, status: "Ok", name: "Hat" }]], ["/catalog/items/details", () => json({}, 500)]]);
   assert.deepEqual([okData(r).changed, r.data.errors.map((x) => x.watchId)], [[], ["t", "a"]]); assert.deepEqual(store["eco.watches"], was); store["eco.watches"] = [];
+});
+
+// Break: a price the catalog left out is stored as none, so two checks tell changes that never happened. Or a real "no price" is kept quiet.
+test("watch: an asset the catalog leaves out keeps its price, and one that really has none any more is told", async () => {
+  let sold = [];
+  const routes = [["get-asset-details", [{ assetId: 5, status: "Ok", name: "Hat" }]], ["/catalog/items/details", () => json({ data: sold })]], changes = async () => okData((await run("eco.watch", { action: "check" }, routes)).r).changed.map((c) => c.changes);
+  store["eco.watches"] = [{ id: "a", kind: "asset", targetId: 5, at: 1, last: { status: "Ok", name: "Hat", price: 50, priceStatus: null } }, { id: "b", kind: "asset", targetId: 5, at: 1, last: { status: "Ok", name: "Hat" } }];
+  assert.deepEqual(await changes(), []); assert.equal(store["eco.watches"][0].last.price, 50);
+  sold = [{ id: 5, itemType: "Asset", price: 50 }]; assert.deepEqual(await changes(), []); assert.equal(store["eco.watches"][1].last.price, 50, "learned, without a word");
+  sold = [{ id: 5, itemType: "Asset", priceStatus: "Off Sale" }]; const off = { price: { from: 50, to: null }, priceStatus: { from: null, to: "Off Sale" } };
+  assert.deepEqual(await changes(), [off, off]); store["eco.watches"] = [];
 });
 
 // ── Node side (scripts/tools/economy.mjs) ──

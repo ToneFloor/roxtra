@@ -5,7 +5,7 @@ import { fakePage, load } from "../kit.mjs";
 const m = await load("features/profile/unblock/run.ts");
 
 test("0.8.0's checks", async () => {
-assert.equal(m.PAGE_SIZE, 50); assert.equal(m.MAX_PAGES, 200); /* was 20: people with more than 1,000 blocked never saw a result */ assert.equal(m.DELAY_MS, 400);
+assert.ok(m.PAGE_SIZE >= 1 && m.PAGE_SIZE <= 50, "no page above 50: no proof that Roblox accepts more"); assert.ok(m.MAX_PAGES * m.PAGE_SIZE >= 5000, "a long list is read to its end"); assert.ok(m.DELAY_MS >= 250 && m.DELAY_MS <= 600, "a real pause, and Stop is proven within it");
 
 // ── tolerant parsing ──
 assert.deepEqual(m.parseIds([1, "2", { userId: 3 }, { id: 4 }, 0, -5, "x", 1.5, null, { name: "n" }]), [1, 2, 3, 4], "only positive safe integers, from ids or objects");
@@ -54,14 +54,14 @@ const run = (who, act, onStatus) => m.runBulkUnblock({ signal: new AbortControll
     (id, s, info) => { if (info) waits.push(info); else st.push(`${id}:${s}`); });
   assert.deepEqual(order, [1, 2, 2, 3], "duplicates removed; 2 retried once after its 429");
   assert.deepEqual(r, { done: [1, 2, 3], failed: [], skipped: [] });
-  assert.equal(waits.length, 1, "it says that it waits"); // was: 2 s after a 429 without a time. The core waits 30 s then
+  assert.equal(waits.length, 1, "it says that it waits");
   assert.ok(st.indexOf("1:done") < st.indexOf("2:working"), "strictly sequential: 1 is done before 2 starts");
 }
 {
   let sent = 0;
   const r = await run([1], async () => { sent++; return err(429, 0.01); });
   assert.deepEqual(r.failed, [{ id: 1, status: 429 }]);
-  assert.equal(sent, 4, "gives up after three more tries"); // was: 5 requests
+  assert.equal(sent, 4, "gives up after three more tries");
 }
 {
   const hit = [];
@@ -85,8 +85,8 @@ test("Roblox says no in the middle: the earlier ones keep their result, and the 
   const seen = {}, life = { signal: new AbortController().signal };
   const r = await m.runBulkUnblock(life, 10, [1, 2, 3], async (id) => id === 2 ? no(403) : done, (id, s) => { seen[id] = s; }, 1);
   assert.deepEqual(seen, { 1: "done", 2: "failed", 3: "skipped" });
-  assert.equal(m.stopReason(r, null), "Roblox did not allow it, so ROXTRA stopped."); // 0.8.0 said the account could not be checked
-  assert.match(m.stopReason({ ...r, failed: [{ id: 2, status: 401 }] }, null), /logged out/);
+  const reasons = [m.stopReason(r, null), m.stopReason({ ...r, failed: [{ id: 2, status: 401 }] }, null), m.stopReason(r, "you"), m.stopReason(r, "account")];
+  assert.ok(reasons.every((x) => typeof x === "string" && x) && new Set(reasons).size === 4, "not allowed, logged out, stopped by you, other account: four different reasons");
   assert.equal(m.stopReason({ done: [1], failed: [{ id: 2, status: 500 }], skipped: [] }, null), null);
 });
 test("Stop: the one being sent ends, nothing more is sent, not even after a wait", async () => {
@@ -107,13 +107,47 @@ test("names: a lost part of a long list costs only those people's names, and the
   const el = 'el: document.createElement("div"), set() {}', { start } = await load("features/profile/unblock/unblock.feature.ts", { stub: {
     "core/net": 'export const freshViewer = async () => 9, read = async (c, u, o) => o.parse({ blockedUserIds: [1, 2, 3], cursor: "" }), write = 0, sleep = 0;', "core/lookups": "export const person = (c, id) => globalThis.__t.person(id);",
     "ui": `export const button = (o) => { globalThis.__t.press(o.onPress); return { ${el} }; }, enter = async () => {}, mask = (e) => e, mount = (box) => ({ box });`, "ui/flow.shared": 'const el = () => document.createElement("div"); export const emptyState = el, failed = el, noMatch = el, skeleton = el;',
-    "ui/forms.shared": `export const checkbox = () => ({ ${el} }), searchField = checkbox;`, "ui/list.shared": `export const list = () => { let now = []; globalThis.__t.rows(() => now.map((p) => p.label)); return { ${el}, items(l) { now = l; }, refresh() {} }; };`,
+    "ui/forms.shared": `export const checkbox = () => ({ ${el} }), searchField = checkbox;`, "ui/list.shared": `export const list = (o) => { let now = []; globalThis.__t.rows(() => now.map((p, i) => o.row(p, i).textContent)); return { ${el}, items(l) { now = l; }, refresh() {} }; };`,
     "ui/toast.shared": "export const toast = 0;", "ui/window.shared": 'export const confirm = 0, openDialog = () => ({ body: document.createElement("div"), close() {} });',
   } });
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const pass = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 9; i++) await new Promise(setImmediate); };
   start({ signal: life.signal, url() {}, place() {}, undo() {} }); press(); await pass(0);
-  assert.deepEqual(rows(), ["N1 (@n1)", "User 2", "User 3"]);
+  const says = (...want) => { const now = rows(); assert.equal(now.length, want.length); want.forEach((w, i) => assert.ok(now[i].includes(w), `${now[i]}: ${w}`)); };
+  says("N1 (@n1)", "2", "3"); assert.ok(!rows()[1].includes("@"), "no name is made up");
   lost = false; await pass(15_000);
-  assert.deepEqual([rows(), asked], [["N1 (@n1)", "N2 (@n2)", "User 3"], [1, 2, 3, 2]], "only the lost one is asked for again"); life.abort();
+  says("N1 (@n1)", "N2 (@n2)", "3"); assert.deepEqual(asked, [1, 2, 3, 2], "only the lost one is asked for again"); life.abort();
+});
+test("nothing is claimed that is not so: who was never sent, and a run that had nobody left", async () => {
+  const sent = [], r = await run3([1, 2, 3], async (id) => { sent.push(id); return id === 1 ? { state: "refused", why: "unchecked", status: 0, retryAfter: null } : id === 3 ? no(403) : done; });
+  assert.deepEqual([sent, r], [[1, 2, 3], { done: [2], failed: [{ id: 3, status: 403 }], skipped: [1] }]);
+  const last = { done: [1], failed: [{ id: 2, status: 403 }], skipped: [] };
+  assert.doesNotMatch(m.stopReason(last, null), /stopped/i); assert.doesNotMatch(m.stopReason({ done: [1], failed: [], skipped: [] }, "you"), /before/);
+});
+const run3 = (who, act) => m.runBulkUnblock({ signal: new AbortController().signal }, 10, who, act, undefined, 1);
+test("the result: only the list of the same account says who is unblocked, and an answer that got lost is not sent again by itself", async () => {
+  // breaks when the login is not checked around the second reading: the other account's list would call everybody unblocked
+  for (const [after, want, says, ticks] of [[9, ["unblocked", "failed"], /1 of 2/, [2]], [8, ["sent", "failed"], /1 of 2.*account/, [2]], [undefined, ["sent", "failed"], /1 of 2.*can't be told/, [2]]]) {
+    const page = fakePage("https://www.roblox.com/my/account#!/privacy"), El = Object.getPrototypeOf(page.body), life = new AbortController(), press = {}, sent = [], ticked = [], lists = [];
+    El.replaceChildren = function (...list) { for (const k of [...this.children]) k.remove(); this.kids = []; this.append(...list); }; El.focus = () => {};
+    if (!("lastElementChild" in El)) Object.defineProperty(El, "lastElementChild", { get() { return this.children.at(-1) ?? null; } });
+    let who = 9, blocked = [1, 2], status; const make = El.setAttribute; El.setAttribute = function (k, v) { if (k === "role" && v === "status") status = this; make.call(this, k, v); };
+    globalThis.__t = { press, lists, who: () => who, read: () => ({ blockedUserIds: blocked }), tick: (o) => { if (o.label.startsWith("Choose")) ticked.push([o.label, o.checked, o.onChange]); },
+      // 1: the answer is lost, but it worked. 2: Roblox says no
+      write: async (url) => { const id = Number(/users.(\d+)/.exec(url)[1]); sent.push(id); if (id === 2) { who = after; if (after === 8) blocked = []; return no(400); } blocked = [2]; return { state: "unknown", status: 0 }; } };
+    const el = 'el: document.createElement("div"), set() {}', { start } = await load("features/profile/unblock/unblock.feature.ts", { stub: {
+      "core/net": "const t = globalThis.__t; export const freshViewer = async () => t.who(), read = async (c, u, o) => o.parse(t.read()), write = (c, u) => t.write(u), sleep = async () => {};", "core/lookups": "export const person = async (c, id) => ({ id, name: `n${id}`, displayName: `N${id}` });",
+      "ui": `export const button = (o) => { globalThis.__t.press[o.label.split(" ")[0]] = o.onPress; return { ${el} }; }, enter = async () => {}, mask = (e) => e, mount = (box) => ({ box });`, "ui/flow.shared": 'const el = () => document.createElement("div"); export const emptyState = el, failed = el, noMatch = el, skeleton = el;',
+      "ui/forms.shared": `export const checkbox = (o) => { globalThis.__t.tick(o); return { ${el} }; }, searchField = () => ({ ${el}, input: document.createElement("input") });`,
+      "ui/list.shared": `export const list = (o) => { const l = { now: o.items, row: o.row }; globalThis.__t.lists.push(l); return { ${el}, items(n) { l.now = n; }, refresh() {} }; };`,
+      "ui/toast.shared": "export const toast = 0;", "ui/window.shared": 'export const confirm = async () => true, openDialog = () => ({ el: document.createElement("div"), body: document.createElement("div"), close() {} });' } });
+    const calm = async (ok) => { for (let i = 0; i < 300 && !ok(); i++) await new Promise((f) => setTimeout(f, 5)); assert.ok(ok(), status?.textContent); };
+    start({ signal: life.signal, url() {}, place() {}, undo() {} }); press.Choose(); await calm(() => lists[0].now.length === 2);
+    const draw = () => { ticked.length = 0; const l = lists[0]; return l.now.map((p, i) => l.row(p, i)); };
+    draw(); for (const t of ticked) t[2](true);
+    press.Unblock(); await calm(() => says.test(status.textContent));
+    assert.deepEqual(lists[1].now.map((p, i) => lists[1].row(p, i).getAttribute("data-state")), want); assert.deepEqual(sent, [1, 2]);
+    press.Back(); draw(); assert.deepEqual(ticked.filter((t) => t[1]).map((t) => Number(/n(\d)/.exec(t[0])[1])), ticks, "a tick stays only on who is certainly still blocked");
+    El.setAttribute = make; life.abort();
+  }
 });

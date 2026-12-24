@@ -15,7 +15,7 @@ const AGAIN = [2000, 4000, 8000], LONGEST = 10_000, LATE = 30;
 function reason(x: unknown): string {
   if (x instanceof UnreadableError) return x.message;
   const status = Number((x as { status?: unknown } | null)?.status) || 0;
-  return waitText(x).trim() || (status === 401 ? "Roblox says you are not logged in." : status ? `Roblox answered with an error (${status}).` : "Roblox did not answer.");
+  return waitText(x).trim() || (status === 401 ? "Log in to Roblox first." : status ? `Roblox sent back error ${status}.` : "Nothing came back from Roblox.");
 }
 /** A Save reads for itself. */
 export function reader(life: Life, me: number, store: Store, host: (s: Say) => void) {

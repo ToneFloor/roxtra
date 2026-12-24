@@ -3,7 +3,7 @@ export function audit() {
   const up = (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host ?? null;
   const all = (root = document.body) => { const out = []; const go = (r) => { for (const e of r.children) { if (e.matches("script,style,link,template,noscript")) continue; out.push(e); if (e.shadowRoot) go(e.shadowRoot); go(e); } }; go(root); return out; };
   // what the stand-in pages' own scripts draw later (a menu, a dialog, a list) has no mark
-  const DRAWN = "#menu,.foundation-web-dialog-content,.add-to-cart-btn-container,.catalog-results,ul.avatar-cards", OURS = "[class^='rx'],[class*=' rx-'],[id^='rx-'],[id^='roxtra'],[data-rx],[data-rx-slot],[data-rx-row]";
+  const DRAWN = "#menu,.foundation-web-dialog-content,.add-to-cart-btn-container,.catalog-results,ul.avatar-cards,.trades-react", OURS = "[class^='rx'],[class*=' rx-'],[id^='rx-'],[id^='roxtra'],[data-rx],[data-rx-slot],[data-rx-row]";
   const isNative = (e) => e.getRootNode() === document && (e.hasAttribute("data-native") || !!e.closest(DRAWN) && !e.closest(OURS));
   /** Roblox's own dialog or menu that lies over the page, with all that stands in it. */
   const dialog = (e) => { for (let x = e; x; x = up(x)) if (x.matches("#menu,.foundation-web-dialog-content")) return x; return null; };

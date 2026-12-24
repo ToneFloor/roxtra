@@ -1,6 +1,7 @@
 // The row of social links under a player's bio. Loaded only for somebody who has some (social.feature.ts).
 import { h, type Ctx } from "../../core";
-import { enter, MORE, pageCss, PILL, PILLS } from "./page.shared";
+import { enter, MORE, pageCss } from "./page.shared";
+import { PILL, PILLS } from "./pill.shared";
 import { obj, text, type Obj } from "./parse.shared";
 
 type SocialLink = { url: string; label: string; icon: string };

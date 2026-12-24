@@ -5,7 +5,7 @@ import { row } from "./offer";
 import type { End, Job, Ledger, Payment, Reserved, Spend } from "./types";
 
 const KEY = "mcp.jobs", RUN = "rx.buyRun", FLYING = "rx.buySent", TTL = 7 * 86_400_000, MAX = 200, RUN_MS = 90_000;
-/** Longer than one try can take: pay.ts starts no request after 60 s, and one request ends after 30. */
+/** Longer than one try can take: gate.ts starts no request after 60 s, and one request ends after 30. */
 const FLY_MS = 120_000;
 /** How long Roblox can still say "not owned" about an item that was paid for. Our guess: no official figure found.
  *  shortcut: a clock that is changed by hand makes this wait shorter or longer; it needs a second clock if that ever matters. */
@@ -30,8 +30,8 @@ const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const spentBy = (jobs: Jobs, name: string): number => Object.values(jobs).reduce((n, j) => n + (row(j) && j.guest?.name === name && j.state !== "failed" && day(j.at) === day(Date.now()) ? j.guest.robux : 0), 0);
 export const guestSpent = (name: string): Promise<number> => locked(async () => spentBy(await readJobs(), name));
 
-/** Bought so short ago that "not owned" may be an old answer. Private servers and resale copies can be paid for again on purpose. */
-const justPaid = (j: Job, from: number): boolean => (j.kind === "buy" || j.kind === "buy_resale") && j.state === "done" && Number(j.ids?.["ended"]) > from - LATE_MS;
+/** Bought so short ago that "not owned" or "expired" may be an old answer. `reserve` refuses only "buy" for it: the others can be paid for again on purpose. */
+const justPaid = (j: Job, from: number): boolean => ["buy", "buy_resale", "ps_renew"].includes(j.kind) && j.state === "done" && Number(j.ids?.["ended"]) > from - LATE_MS;
 /** Open payments outlive the 7 days and the cap: forgetting one would allow a second charge. So do purchases that just ended, and a guest's payments of today: they count for the limit. */
 async function write(jobs: Jobs): Promise<void> {
   const now = Date.now(), all = Object.values(jobs), keep = (j: Job): boolean => isOpen(j) || justPaid(j, now) || ((j.guest?.robux ?? 0) > 0 && day(j.at) === day(now)), open = all.filter(keep);

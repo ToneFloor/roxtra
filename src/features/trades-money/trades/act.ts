@@ -3,7 +3,7 @@
 import { sleep, viewer, write, type Life, type Outcome } from "../../../core/net";
 import { sidesOf, type TradeDetail } from "../money/sum";
 import { trade } from "./api";
-import { auditFor, backoffMs, DECLINE_MAX_RETRIES, DECLINE_PACE_MS, doneOutcome, isOpenTrade, type AuditEntry, type Decision, type Direction } from "./rules";
+import { auditFor, backoffMs, DECLINE_MAX_RETRIES, DECLINE_PACE_MS, doneOutcome, isOpenTrade, type AuditEntry, type AuditOutcome, type Decision, type Direction } from "./rules";
 
 /** done: Roblox said yes. refused: it said no, nothing changed. limited: too many requests, nothing changed. unknown: no answer, it may have worked.
  *  account: someone else is signed in, or that could not be checked. stopped: the view closed first. In both nothing was sent. */
@@ -38,7 +38,7 @@ export type Agreed = { decision: Decision; seen: TradeDetail };
 /** Why nothing was sent about a trade, as the log says it. */
 const LEFT = { unread: "Couldn't read the trade again, so it was left alone", closed: "It is not open any more", changed: "It is not the trade you looked at, so it was left alone" } as const;
 export type Step = { tradeId: number; what: "done" | "failed" | "unknown" | keyof typeof LEFT };
-export type Run = { done: number; /** Changed or closed since. */ skipped: number; /** Nobody knows whether it did. */ unread: number; failed: number; /** Not touched, because the run ended early. */ left: number; why: "" | "stopped" | "account" | "limited" | "unknown" | "log" };
+export type Run = { done: number; /** Changed or closed since. */ skipped: number; /** Nobody knows whether it did. */ unread: number; failed: number; /** Not touched, because the run ended early. */ left: number; why: "" | "stopped" | "account" | "limited" | "unknown" | "log" | /** Both: no answer, and no record of it. */ "unknown, log" };
 
 /** The same people, items and Robux? A trade can't be edited, but an id that now shows something else must not be declined. */
 export function sameTrade(a: TradeDetail, b: TradeDetail, me: number): boolean {
@@ -73,7 +73,7 @@ export async function declineAll(list: readonly Agreed[], direction: Direction, 
     const why = skip ? LEFT[skip] : what === "unknown" ? "No answer from Roblox: it may have worked. Check it before you try again" : answer?.kind === "limited" ? "Roblox is limiting requests" : `Roblox refused (${answer?.status ?? "?"})`;
     run[what === "done" || what === "unread" ? what : skip ? "skipped" : "failed"]++;
     on({ tradeId: d.tradeId, what });
-    try { await io.log(what === "done" ? auditFor(d, "live", doneOutcome(direction)) : auditFor(d, "live", "failed", undefined, why)); } catch { return end("log"); } // never act without a record
+    try { await io.log(what === "done" ? auditFor(d, "live", doneOutcome(direction)) : auditFor(d, "live", what === "unknown" ? what : "failed", undefined, why)); } catch { return end(what === "unknown" ? "unknown, log" : "log"); } // never act without a record
     if (what === "unknown") return end("unknown");
     if (answer?.kind === "limited") return end("limited");
   }
@@ -87,7 +87,7 @@ export async function blockTrader(o: { seen: TradeDetail; decision: Decision; al
   if (!them || await io.viewer().catch(() => null) !== me) return { blocked: "account", declined: "" };
   const answer = await io.block(them.id, me).catch((): Answer => ({ kind: "unknown" }));
   const entry: AuditEntry = { at: new Date().toISOString(), tradeId: o.seen.id, userId: them.id, userName: them.displayName || them.name, mode: "live", outcome: "blocked", reasons: ["Blocked from the trade panel"], direction: "inbound" };
-  if (answer.kind === "unknown") await io.log({ ...entry, outcome: "failed", error: "No answer from Roblox: the block may have worked. Check it before you try again" }).catch(() => undefined);
+  if (answer.kind === "unknown") await io.log({ ...entry, outcome: "unknown", error: "No answer from Roblox: the block may have worked. Check it before you try again" }).catch(() => undefined);
   if (answer.kind !== "done") return { blocked: answer.kind, declined: "" };
   await io.log(entry).catch(() => undefined);
   if (!o.alsoDecline) return { blocked: "done", declined: "" };

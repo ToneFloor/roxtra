@@ -36,7 +36,9 @@ export function event() {
 }
 /** chrome.* with working storage. `local`: what is stored. Set `chrome.runtime.sendMessage` yourself to answer messages. */
 export function fakeChrome({ local = {}, session = {} } = {}) {
-  const onChanged = event(), copy = (v) => v === undefined ? undefined : structuredClone(v);
+  // like Chrome: a stored object comes back with its keys in alphabetical order, whatever order it was saved in
+  const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+  const onChanged = event(), copy = (v) => v === undefined ? undefined : sorted(structuredClone(v));
   const area = (data, name) => ({
     data,
     async get(k) { const keys = k == null ? Object.keys(data) : typeof k === "object" && !Array.isArray(k) ? Object.keys(k) : [].concat(k); return Object.fromEntries(keys.filter((x) => x in data).map((x) => [x, copy(data[x])])); },

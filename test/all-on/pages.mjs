@@ -9,6 +9,7 @@ import { barPage } from "../look/bar.mjs";
 import { ME as PME, profilePage, profileRoutes, THEM } from "../profile/mocks.mjs";
 import { roblox } from "../servers/mock.mjs";
 import { ACCOUNT } from "../settings-ui/account.mock.mjs";
+import { CSS as TRADES, tradesPage } from "../trades-money/tradespage.mjs";
 import { html as tradesHtml, ME, usual, v2 } from "../trades-money/world.mjs";
 
 const DAY = 86_400_000, at = (days) => new Date(Date.now() + days * DAY).toISOString(), options = (l) => l.map((optionValue) => ({ option: { optionValue } }));
@@ -52,7 +53,7 @@ const common = {
 /** First match answers: the page's own, then the common ones, "https://*" last. */
 const mix = (...lists) => { const out = {}; for (const l of [...lists, common]) for (const [k, v] of Object.entries(l)) if (!(k in out)) out[k] = v; return out; };
 const page = (name, address, html, routes, more = {}) => ({ name, at: address, html: shell(html, more), routes: mix(routes), ...more });
-const click = (sel) => async (p) => { await p.locator(sel).first().click(); }, hover = (sel) => async (p) => { await p.locator(sel).first().hover(); };
+const click = (sel) => async (p) => { await p.locator(sel).first().click(); }, hover = (sel) => async (p) => { await p.locator(sel).first().hover({ force: true }); }; // force: streamer mode lets no pointer through to what it covers
 
 // ── game ──
 const pass = (id, name, price, over = {}) => ({ id, name, displayName: name, displayDescription: "", displayIconImageAssetId: 0, isForSale: price !== null, price, isOwned: false, ...over });
@@ -86,11 +87,7 @@ const bundle = { id: 22, itemType: "Bundle", name: "Winter", bundleType: 1, pric
 const me = { id: ME, name: "me", displayName: "me" }, asset = (n, rap) => ({ id: 700 + n, assetId: n, name: `Item ${n}`, serialNumber: 12, recentAveragePrice: rap, originalPrice: 0, assetStock: 0 });
 const deal = (id, uid, name, mine, theirs) => ({ id, status: "Open", created: "2026-12-01T00:00:00Z", offers: [{ user: me, userAssets: mine, robux: 0 }, { user: { id: uid, name, displayName: name }, userAssets: theirs, robux: 0 }] });
 const T = { 1: deal(1, 21, "Loser", [asset(1, 1100)], [asset(2, 900)]), 2: deal(2, 22, "Winner", [asset(2, 900)], [asset(4, 1000)]) };
-const tcard = (a) => `<li><a href="https://www.roblox.com/catalog/${a.assetId}/x"><img width="92" height="92" alt=""></a><div>${a.name}</div><div><span class="icon-robux-16x16"></span><span>${a.recentAveragePrice}</span></div></li>`;
-const side = (title, o) => `<section class="x-side"><h3>${title}</h3><ul class="x-cards">${o.userAssets.map(tcard).join("")}</ul><div><span>Total Value</span><span class="icon-robux-16x16"></span><span>${o.userAssets.reduce((s, a) => s + a.recentAveragePrice, 0)}</span></div></section>`;
-const trow = (t) => { const u = t.offers[1].user; return `<div class="x-row" data-id="${t.id}"><a href="https://www.roblox.com/users/${u.id}/profile"><img width="40" height="40" alt=""></a><div><span>${u.displayName}</span><span>Pending</span></div><span>Dec 1, 2026</span></div>`; };
-const trades = tradesHtml(`<h1>Trades</h1><div class="x-wrap"><div class="x-left"><div role="tablist">${["Inbound", "Outbound", "Completed", "Inactive"].map((t, i) => `<button role="tab" aria-selected="${!i}">${t}</button>`).join("")}</div><div>${Object.values(T).map(trow).join("")}</div></div><div>${side("Items you will give", T[1].offers[0])}${side("Items you will receive", T[1].offers[1])}</div></div>`,
-  { css: ".x-wrap{display:flex;gap:24px}.x-left{width:340px;flex:none}.x-row{display:flex;gap:8px;padding:8px}.x-cards{display:flex;gap:12px;list-style:none;padding:0}.x-cards li{width:112px;min-height:150px}" });
+const trades = tradesHtml(tradesPage({ Inbound: Object.values(T) }), { css: TRADES });
 const tradeRoutes = { "https://trades.roblox.com/v1/trades/Inbound?*": { data: Object.values(T).map((t) => ({ id: t.id, user: t.offers[1].user, created: t.created, status: "Open" })), nextPageCursor: null },
   "https://trades.roblox.com/v1/trades/*?*": { data: [], nextPageCursor: null }, "https://trades.roblox.com/v2/trades/*": (q) => { const t = T[Number(q.url().split("/").at(-1))]; return { json: t ? v2(t) : {} }; } };
 
@@ -109,7 +106,7 @@ const worn = (html) => html.replace(/(<div class="profile-currently-wearing">)(<
 const people = { [`https://users.roblox.com/v1/users/${THEM}`]: { id: THEM, name: "target", description: "I like cats\ns:building stuff", created: "2020-03-01T00:00:00Z" }, [`https://users.roblox.com/v1/users/${PME}`]: { id: PME, name: "me", description: "Hi\ns:old one" }, [`https://avatar.roblox.com/v1/users/${PME}/avatar`]: { assets: [] }, "https://users.roblox.com/v1/description": { description: "Hi\ns:old one" },
   [`https://trades.roblox.com/v1/users/${THEM}/can-trade-with`]: { canTrade: true, status: "CanTrade" } };
 
-const NO3D = /^console: \[ROXTRA\] items\/view c: render error/; // no model is served here: said once, and the picture stays
+const NO3D = /^console: \[ROXTRA\] items\/view \w+: render error/; // no model is served here: said once, and the picture stays
 const rows = (html) => html.replace(/style="display:flex;padding:8px"/g, "").replace("</style>", ".groups-list-item{display:flex;padding:8px}</style>");
 
 /** The switches that hide or replace what others draw. */
@@ -125,7 +122,7 @@ export const pages = [
   page("own profile", `/users/${PME}/profile`, worn(header(profilePage({ friends: true }))), profileRoutes([], people)),
   page("friends", "/users/friends", tabbedPage(), { ...homeRoutes(), ...friendRoutes() }, { states: [["", null], ["requests", (p) => p.evaluate(() => { location.hash = "#!/friend-requests"; })]], back: (p) => p.evaluate(() => { location.hash = ""; }) }),
   page("inventory", `/users/${ME}/inventory`, tradesHtml(`<h1>me's Inventory</h1><p id="own">Roblox's list</p>`), inventoryRoutes),
-  page("trades", "/trades", trades, tradeRoutes, { states: [["", null], ["row", hover('.x-row[data-id="2"] > span')]] }),
+  page("trades", "/trades", trades, tradeRoutes, { states: [["", null], ["row", hover('.trade-row[data-id="2"] .trade-sent-date')]] }),
   page("community", "/communities/609/x", rows(communityPage), groupRoutes(), { nav: false, known: [TWO] }),
   page("communities list", "/communities/609/x", rows(listPage), groupRoutes(), { nav: false,
     known: [TWO, /^stays after switching off: html: data-rx-cab/] }), // the first paint marks <html>; what takes the mark off waits for the community's header, which this page has not

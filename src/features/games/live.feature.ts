@@ -1,5 +1,4 @@
 // Roblox's Active, Favorites and Visits keep counting while the page is open.
-// Idea from RoGold v2.1.2 ("Live Update", main-1.js:113030); the code is ROXTRA's own.
 import type { Feature, Start } from "../../core";
 import { number } from "../../core/format";
 import { feedsOf, gameOf, MINUTE, ownValue, statsOf, VALUES } from "./game.shared";

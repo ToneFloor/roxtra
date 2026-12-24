@@ -11,6 +11,8 @@ export const inbox = (): Inbox => ({ all, complete: next === null, full });
 
 /** From the top again: requests came in, or were answered. A page that is still on its way belongs to the old list. */
 export const again = (): void => { all = []; next = ""; full = false; running = null; turn++; };
+/** The same for a window that opens or an empty list: a first page that is still on its way is new enough. */
+export const anew = (): void => { if (!running || next !== "") again(); };
 
 type Page = { rows: FriendRequest[]; next: string | null };
 /** 100 requests. A cursor names the request before the page, so it gives the same page also after others were answered. */

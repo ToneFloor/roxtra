@@ -47,7 +47,7 @@ await run("cards", {}, async (b, check) => {
   await q.evaluate(() => document.querySelector("#results").insertAdjacentHTML("beforebegin", "<div>Recently viewed</div>")); // something else that also wants to be right above the list
   await b.set({ "catalog.hideOwned": false }); await until("it goes", async () => await q.locator("#rx-hide-owned").count() === 0); await b.set({ "catalog.hideOwned": true }); await until("it is back", () => placed(false, q)); await q.waitForTimeout(500);
   const [first, second] = (await ours(q)).sort((m, n) => m.x - n.x);
-  check("Hide owned stands first, also when it comes last, in line with the list", first.id === "rx-hide-owned" && first.y === second.y && Math.abs(first.x - await q.locator("#results").evaluate((e) => e.getBoundingClientRect().left)) < 1, { first, second });
+  check("Hide owned stands first, also when it comes last, as far in as Roblox's cards (9 px)", first.id === "rx-hide-owned" && first.y === second.y && Math.abs(first.x - 9 - await q.locator("#results").evaluate((e) => e.getBoundingClientRect().left)) < 1, { first, second });
   await q.setViewportSize({ width: 1600, height: 900 }); await q.waitForTimeout(300); // the resize is handled first, so that the row has to be noticed by itself
   await q.evaluate(() => document.querySelector("#results").insertAdjacentHTML("beforebegin", '<div class="catalog-search-options-filters" style="display:flex"><button>Sort</button></div>'));
   await until("both move into it", () => placed(true, q)); check("a row that comes later takes them in", true); await q.close(); await p.bringToFront();

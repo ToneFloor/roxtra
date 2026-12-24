@@ -15,7 +15,7 @@ const CSS = `
 .bar{display:flex;gap:2px;height:8px;margin:12px 0;border-radius:var(--rx-pill);overflow:hidden}.bar i{flex:1;position:relative;overflow:hidden;background:var(--rx-surface-3)}
 .bar i::before{content:"";position:absolute;inset:0;background:var(--rx-text-muted);scale:var(--w,0) 1;transform-origin:100% 50%;transition:scale var(--rx-dur-3) var(--rx-ease)}
 .bar i+i::before{transform-origin:0 50%;background:var(--rx-text)}[data-verdict=win] .bar i+i::before{background:var(--rx-pos)}[data-verdict=loss] .bar i+i::before{background:var(--rx-neg)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two>div+div{text-align:end}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two>div+div{text-align:end}.two b{white-space:nowrap}
 .warn{margin-top:12px;padding:8px 12px;border-radius:var(--rx-r2);background:var(--rx-neg-soft);color:var(--rx-neg);font-weight:600}
 .items{display:grid;gap:4px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rx-line)}.items>div{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto auto;gap:8px;align-items:center;min-height:24px}
 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.items a,td a{color:var(--rx-text-strong);text-decoration:none}a:hover{text-decoration:underline}
@@ -69,7 +69,7 @@ export const start: Start = (ctx) => {
     const level = ctx.get("trades.level"), serials = ctx.get("trades.showSerials"), mode = ctx.get("limiteds.usd"), checked = level !== "beginner" && ctx.get("trades.check"), risky = level !== "beginner" && r.open && ctx.get("trades.risk") && got > 0 && got === r.sums.get.items, next = JSON.stringify([r, level, serials, mode, checked, risky, values.at, values.stale]), { out, items } = r;
     if (next === last) return;
     last = next;
-    const usd = (n: number | null) => { const t = usdText(n, mode); return t && h("span", { class: "usd small muted", title: usdTitle(mode) }, ` ${t}`); }, code = (i: ResultItem) => { const a = rowOf(i)?.acronym; return a && h("span", { class: "muted", title: "Short name" }, ` ${a}`); };
+    const usd = (n: number | null) => { const t = usdText(n, mode); return t && [" ", h("span", { class: "usd small muted", title: usdTitle(mode) }, t)]; }, code = (i: ResultItem) => { const a = rowOf(i)?.acronym; return a && h("span", { class: "muted", title: "Short name" }, ` ${a}`); };
     host.style.minHeight = "";
     box.dataset.verdict = out.verdict; word.textContent = VERDICT[out.verdict];
     big.hidden = out.verdict === "unknown"; big.textContent = signed(out.diff, out.pct);

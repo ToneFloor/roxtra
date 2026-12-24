@@ -55,24 +55,27 @@ export const normaliseInventory = (list: readonly RawInv[], limited = false, sta
   };
 });
 
-/** What nobody sells comes back with price 0, so the flag decides. An off-sale Limited can still be resold. */
-function priceOf(d: Detail, limited: boolean): number | null {
+/** What nobody sells comes back with price 0, so the flag decides. An off-sale Limited can still be resold; without resellers its lowest price is an old one, or 0. */
+function priceOf(d: Detail, limited: boolean): Pick<Row, "price" | "offSale"> {
   const off = d.isOffSale === true || /off\s*sale|no\s*resellers/i.test(d.priceStatus ?? "");
-  const resale = limited ? above0(d.lowestResalePrice) ?? above0(d.lowestPrice) : null;
-  return resale ?? (off ? null : num(d.price) ?? (limited ? null : num(d.lowestPrice)));
+  const none = limited && (d.lowestResalePrice === 0 || /no\s*resellers/i.test(d.priceStatus ?? ""));
+  const resale = limited ? above0(d.lowestResalePrice) ?? (none ? null : above0(d.lowestPrice)) : null;
+  const gone = off || (none && !above0(d.price) && !/^free$/i.test(d.priceStatus ?? ""));
+  const price = resale ?? (gone ? null : num(d.price) ?? (limited ? null : num(d.lowestPrice)));
+  return { price, offSale: price === null && (off || none) };
 }
 export const normaliseFavorites = (list: readonly RawFav[], start = 0): Row[] => unique(list, start, (r) => {
   const assetId = above0(r?.id);
   if (assetId === null) return null;
-  const limited = isLimitedFlags(r.itemRestrictions), price = priceOf(r, limited);
-  return { key: `a${assetId}`, assetId, userAssetId: null, name: named(r.name, assetId), at: time(r.itemCreatedUtc), serial: null, stock: null, rap: null, price, offSale: price === null, limited, held: false, creator: r.creatorName ?? "" };
+  const limited = isLimitedFlags(r.itemRestrictions);
+  return { key: `a${assetId}`, assetId, userAssetId: null, name: named(r.name, assetId), at: time(r.itemCreatedUtc), serial: null, stock: null, rap: null, ...priceOf(r, limited), limited, held: false, creator: r.creatorName ?? "" };
 });
-/** New rows. Without an answer from the catalog a row stays as it is: unknown, not "off sale". */
+/** New rows. Where the catalog says nothing about the price, a row keeps what it had: unknown, not "off sale". */
 export const mergeDetails = (rows: readonly Row[], details: ReadonlyMap<number, Detail>): Row[] => rows.map((r) => {
   const d = details.get(r.assetId);
   if (!d) return r;
-  const limited = r.limited || isLimitedFlags(d.itemRestrictions), price = priceOf(d, limited);
-  return { ...r, limited, price, offSale: price === null, creator: r.creator || (d.creatorName ?? "") };
+  const limited = r.limited || isLimitedFlags(d.itemRestrictions), now = priceOf(d, limited);
+  return { ...r, limited, ...(now.price !== null || now.offSale ? now : {}), creator: r.creator || (d.creatorName ?? "") };
 });
 
 /** Every word must be in the name, creator, id or serial. */

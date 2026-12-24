@@ -72,7 +72,7 @@ test("a member whose rank is not known is never touched (break: unknown read as 
   const me = { userId: ME, rank: 200, owner: false, changeRank: true, remove: true, viewAudit: false, money: false };
   const odd = mem.parseMembers({ data: [{ user: { userId: 30, username: "x" } }, { user: { userId: 31, username: "y" }, role: { id: 2, name: "Member", rank: 1 } }] });
   const p = mem.planBulk(odd, me, { kind: "exile" });
-  assert.deepEqual(p.ok.map((m) => m.userId), [31]); assert.equal(p.skipped[0].why, "rank not known");
+  assert.deepEqual(p.ok.map((m) => m.userId), [31]); assert.equal(p.skipped[0].m.userId, 30); assert.ok(p.skipped[0].why);
 });
 
 test("no rank and no owner in the answer: maybe yours, so not offered (break: unknown read as 'not the owner')", () => {

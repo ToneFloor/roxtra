@@ -4,41 +4,72 @@ import { h, type Ctx } from "../../../core";
 import { AGAIN } from "../../../core/again";
 import { viewer as me } from "../net";
 import { mapParts, renderAssets } from "../look/draft";
-import { apply, applyGizmo, axisDelta, axisDir, basisFrom, deltaMatrix, IDENT, ringPlane, ringSign, scaleRatio, sweep, type Axis, type Basis, type M4, type Mode, type V3 } from "../look/gizmo";
+import { apply, applyGizmo, axisDelta, axisDir, basisFrom, deltaMatrix, IDENT, ringPlane, ringSign, scaleRatio, sweep, type Basis, type M4, type Mode, type V3 } from "../look/gizmo";
 import { lookToV2 } from "../look/groups";
-import { AXES, canRefine, refineBounds, refineOf, REFINE_DEFAULT, type Refine } from "../look/refine";
+import { AXES, canRefine, refineBounds, refineOf, type Axis, type Bounds, type Refine } from "../look/refine";
 import { defaultCam, previewCamera } from "../look/thumbcam";
+import type { WAsset } from "../look/types";
 import { loadViewer } from "../public";
 import { away, picture } from "../view.shared";
 import { asAvatar3dError, definitionKey, plainNote, renderBody } from "../viewer/model.shared";
 import type { PartInfo, ViewerHandle } from "../viewer/types";
 import type { Stage } from "./state";
 
-type P2 = [number, number];
-const SAVED = "This is what is saved. Changes show in 3D.", LOADING = "Loading the 3D preview…";
-const COLOR: Record<Axis, string> = { X: "#e5484d", Y: "#30a46c", Z: "#3e7bfa" }, WAIT = 700;
+const SAVED = "This is what is saved. Changes show in 3D.", LOADING = "Loading the 3D preview…", WAIT = 700;
+const UPDATING = "Loading the new look in 3D…";
+/** The feet stand a little below the edge of the floor. The note is on the floor then, so it takes the stronger text color. */
+const SCENE_CSS = `.stage.scene{background:color-mix(in srgb,var(--rx-surface-3) 96%,var(--rx-text))}
+.stage.scene::before{content:"";position:absolute;inset:80% 0 0;border-top:1px solid var(--rx-line);background:color-mix(in srgb,var(--rx-surface-3) 88%,var(--rx-text))}.stage.scene .note{color:var(--rx-text)}`;
 export const MODEL_CSS = `.stage{position:relative;width:100%;aspect-ratio:1/1.08;min-height:240px;max-height:560px;border-radius:var(--rx-r3);overflow:hidden;background:var(--rx-surface-3)}
 .stage:fullscreen{aspect-ratio:auto;max-height:none;border-radius:0}
-.stage.scene{background:color-mix(in srgb,var(--rx-surface-3) 72%,#d8c7a8)}.stage.scene::before{content:"";position:absolute;inset:66% 0 0;background:color-mix(in srgb,var(--rx-surface-3) 84%,#000)}
+${SCENE_CSS}
 .stage>.v,.stage>.pic{position:absolute;inset:0;aspect-ratio:auto;background:none}.stage>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .stage svg [data-axis]{pointer-events:stroke;cursor:grab;touch-action:none}.stage svg rect[data-axis]{pointer-events:all}
 .stage .note{position:absolute;inset:auto 8px 8px;margin:0;text-align:center;font-size:12px;color:var(--rx-text-muted);pointer-events:none}`;
-const svgEl = (tag: string, attrs: Record<string, string | number>): SVGElement => { const el = document.createElementNS("http://www.w3.org/2000/svg", tag) as SVGElement; for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); return el; };
 
+/** As the setting says: X red, Y green, Z blue. Mid tones, seen on light and dark. */
+const COLOR: Readonly<Record<Axis, string>> = { X: "#e5383b", Y: "#2b9a4b", Z: "#3b7bf0" };
+/** Px from the middle to the end of the longest handle: inside the smallest model box (240 px), and apart enough for a finger. */
+const REACH = 64;
+/** Px of the arrowhead, its length and half its width. The tip stays inside the round end (12 px) of the wide line that is grabbed. */
+const TIP = 11, WING = 7;
+type P2 = [number, number];
+type Built = { part: PartInfo; was: Refine };
 export type Tool = { mode: Mode; snap: boolean };
 export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
-  const svg = svgEl("svg", { "aria-hidden": "true" }), note = h("p", { class: "note", role: "status" }), el = h("div", { class: "stage", "data-rx": "aved-stage" }, svg, note);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), note = h("p", { class: "note", role: "status" }), el = h("div", { class: "stage", "data-rx": "aved-stage" }, svg, note);
+  svg.setAttribute("aria-hidden", "true");
   let v: ViewerHandle | null = null, box: HTMLElement | null = null, key = "", want = "", timer: (() => void) | null = null, flat: HTMLElement | null = null, chosen = false /* the flat one, by the user */, framed = false, lost = 0;
-  let partOf = new Map<number, string>(), parts = new Map<string, PartInfo>(), shown = new Map<number, Refine>(), basis: Basis = basisFrom([0, 0, 0]), built = () => {}, cancel = () => {};
-  const find = (id: number) => s.draft.find((a) => a.id === id), partFor = (id: number) => parts.get(partOf.get(id) ?? "");
+  let built = () => {}, cancel = () => {};
 
   // ── the model ──
   const body = () => { const assets = renderAssets(s.draft, s.base.assets); return { assets, body: renderBody(lookToV2({ ...s.base, assets })) }; };
-  const delta = (id: number): M4 => { const a = find(id), p = partFor(id); return a && p ? deltaMatrix(p.center, basis, shown.get(id) ?? REFINE_DEFAULT, refineOf(a)) : IDENT; };
+  let basis: Basis = basisFrom([0, 0, 0]);
+  /** Item id to its own part and the placement that was built. Items without a part are not in it. */
+  const own = new Map<number, Built>();
+  function adopt(assets: readonly WAsset[]): void {
+    const all = v?.parts() ?? [], names = mapParts(all.map((p) => p.name), assets);
+    own.clear();
+    for (const a of assets) {
+      const part = all.find((p) => p.name === names.get(a.id));
+      if (part) own.set(a.id, { part, was: refineOf(a) });
+    }
+    const halfway = (i: 0 | 1 | 2): number => { const walls = all.flatMap((p) => [p.min[i], p.max[i]]).sort((a, b) => a - b); return ((walls[0] ?? 0) + (walls.at(-1) ?? 0)) / 2; };
+    basis = basisFrom([halfway(0), halfway(1), halfway(2)], v?.cameraPos());
+    el.dataset["parts"] = String(own.size);
+  }
+  const canMove = (id: number): boolean => own.has(id);
+  /** From where the part was built to where the draft wants it. null: the same place. */
+  function shift(id: number): M4 | null {
+    const mine = own.get(id), item = mine && s.draft.find((a) => a.id === id);
+    if (!item) return null;
+    const { part, was } = mine, want = refineOf(item);
+    return JSON.stringify(want) === JSON.stringify(was) ? null : deltaMatrix(part.center, basis, was, want);
+  }
   function place(): void {
     if (!v) return;
-    for (const [id, name] of partOf) { const a = find(id), same = !a || JSON.stringify(refineOf(a)) === JSON.stringify(shown.get(id) ?? REFINE_DEFAULT); v.setPartMatrix(name, same ? null : delta(id)); }
-    v.setHighlight(partOf.get(s.sel) ?? null);
+    for (const [id, { part }] of own) v.setPartMatrix(part.name, shift(id));
+    v.setHighlight(own.get(s.sel)?.part.name ?? null);
     handles();
   }
   function draw(): void {
@@ -53,7 +84,7 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
     const next = h("div", { class: "v" }), first = !v;
     let made: ViewerHandle | null = null;
     cancel = () => { made?.destroy(); next.remove(); };
-    note.textContent = first ? LOADING : "Updating the 3D preview…";
+    note.textContent = first ? LOADING : UPDATING;
     try {
       const api = await loadViewer();
       if (mine !== key || ctx.signal.aborted) return;
@@ -77,11 +108,7 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
     if (first && !chosen) flatten(false); else note.textContent = flat ? SAVED : "";
     away(next, !!flat);
     if (framed) v.setCamera(previewCamera("fullBody", defaultCam()));
-    const all = v.parts();
-    parts = new Map(all.map((p) => [p.name, p])); partOf = mapParts(all.map((p) => p.name), b.assets); shown = new Map(b.assets.map((a) => [a.id, refineOf(a)]));
-    const mid = (k: 0 | 1 | 2) => (all.length ? (Math.min(...all.map((p) => p.min[k])) + Math.max(...all.map((p) => p.max[k]))) / 2 : 0);
-    basis = basisFrom([mid(0), mid(1), mid(2)], v.cameraPos());
-    el.dataset["parts"] = String(partOf.size); // for the browser checks
+    adopt(b.assets);
     v.onDraw = handles; v.onTap = pick;
     draw(); built();
   }
@@ -96,66 +123,79 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
     if (!on && !v) void build(); // it could not be built before
   }
   const saved = (uid: number) => picture(ctx, "users/avatar", uid, "420x420", "Your saved avatar");
-  /** The accessory under the pointer: the smallest box on screen that holds the point. */
+  /** The smallest one under the pointer: small things sit in front of big ones. */
   function pick(x: number, y: number): void {
-    let best = 0, area = Infinity;
-    for (const id of partOf.keys()) {
-      const p = partFor(id), a = find(id);
-      if (!v || !p || !a || !canRefine(s.rules, a.assetType.id)) continue;
-      const m = delta(id), pts = Array.from({ length: 8 }, (_, i) => v!.project(...apply(m, [i & 1 ? p.max[0] : p.min[0], i & 2 ? p.max[1] : p.min[1], i & 4 ? p.max[2] : p.min[2]]))).filter((q) => !!q);
-      const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && (x1 - x0) * (y1 - y0) < area) { area = (x1 - x0) * (y1 - y0); best = id; }
+    let best = 0, least = Infinity;
+    for (const [id, { part: p }] of own) {
+      const a = s.draft.find((i) => i.id === id);
+      if (!a || !canRefine(s.rules, a.assetType.id)) continue;
+      const m = shift(id) ?? IDENT, at = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((n) => { const c = v?.project(...apply(m, [(n & 1 ? p.max : p.min)[0], (n & 2 ? p.max : p.min)[1], (n & 4 ? p.max : p.min)[2]])); return c ? [c] : []; });
+      const xs = at.map((c) => c[0]), ys = at.map((c) => c[1]), l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys), size = (r - l) * (b - t);
+      if (x >= l && x <= r && y >= t && y <= b && size < least) { best = id; least = size; }
     }
     s.select(best);
   }
 
   // ── handles ──
-  type Drag = { id: number; axis: Axis; mode: Mode; start: Refine; from: P2; mid: P2; stud: P2; sign: number };
-  let drag: Drag | null = null, mid: P2 = [0, 0];
-  const lines = new Map<Axis, { stud: P2; sign: number }>();
+  /** The chosen accessory's middle on the screen, and how far a stud goes there in any direction. null: no handles. */
+  function grip() {
+    const a = s.draft.find((x) => x.id === s.sel), p = own.get(s.sel)?.part;
+    if (!gizmo || !v || flat || !a || !p || !canRefine(s.rules, a.assetType.id)) return null;
+    const view = v, c = apply(shift(a.id) ?? IDENT, p.center), o = view.project(...c);
+    if (!o) return null;
+    /** Measured on a tenth: a whole stud can already be behind a near camera. */
+    const stud = (d: V3): P2 | null => { const q = view.project(c[0] + d[0] / 10, c[1] + d[1] / 10, c[2] + d[2] / 10); return q && [(q[0] - o[0]) * 10, (q[1] - o[1]) * 10]; };
+    const studs = AXES.map((x) => [x, stud(axisDir(basis, x))] as const), longest = Math.max(...studs.map(([, d]) => d ? Math.hypot(...d) : 0));
+    if (longest < 1) return null;
+    const k = REACH / longest, ring = (x: Axis): P2[] | null => {
+      const [p1, p2] = ringPlane(basis, x), d1 = stud(p1), d2 = stud(p2);
+      return d1 && d2 && Array.from({ length: 60 }, (_, i): P2 => { const w = i / 30 * Math.PI /* every 6 degrees: no corner to be seen at this size */, x1 = Math.cos(w) * k, x2 = Math.sin(w) * k; return [o[0] + d1[0] * x1 + d2[0] * x2, o[1] + d1[1] * x1 + d2[1] * x2]; });
+    };
+    return { item: a, o: [o[0], o[1]] as P2, k, studs: new Map(studs), ring };
+  }
+  const shape = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, x] of Object.entries(a)) e.setAttribute(k, String(x)); return e; };
   function handles(): void {
-    const a = find(s.sel), p = partFor(s.sel), clear = () => { if (svg.firstChild) svg.replaceChildren(); };
-    if (!gizmo || !v || flat || !a || !p || !canRefine(s.rules, a.assetType.id)) { clear(); return; }
-    const at = apply(delta(s.sel), p.center), o = v.project(...at), on = (d: V3, k: number) => v!.project(at[0] + d[0] * k, at[1] + d[1] * k, at[2] + d[2] * k);
-    if (!o) { clear(); return; }
-    mid = [o[0], o[1]];
-    const px = Math.max(...AXES.map((x) => { const e = on(axisDir(basis, x), 1); return e ? Math.hypot(e[0] - o[0], e[1] - o[1]) : 0; }));
-    if (px < 1e-3) { clear(); return; }
-    const len = 70 / px, out: SVGElement[] = []; // the longest one is about 70 px
-    for (const x of AXES) {
-      const c = COLOR[x], dir = axisDir(basis, x), e = on(dir, len), one = on(dir, 1);
-      if (!e || !one) continue;
-      const stud: P2 = [one[0] - o[0], one[1] - o[1]];
+    const g = grip(), seen: Element[] = [], grab: Element[] = []; // what is grabbed lies over all that is seen
+    if (g) for (const x of AXES) {
+      const stroke = COLOR[x], d = g.studs.get(x), look = { stroke, fill: "none", "stroke-width": 3, "stroke-linejoin": "round", "stroke-linecap": "round" }, wide = { ...look, stroke: "transparent", "data-axis": x };
       if (tool.mode === "rotate") {
-        const [u, w] = ringPlane(basis, x), pts = Array.from({ length: 48 }, (_, i): P2 | null => { const t = (i / 48) * Math.PI * 2, cos = Math.cos(t), sin = Math.sin(t), q = on([u[0] * cos + w[0] * sin, u[1] * cos + w[1] * sin, u[2] * cos + w[2] * sin], len * 0.85); return q && [q[0], q[1]]; }).filter((q) => !!q);
-        lines.set(x, { stud, sign: ringSign(pts) });
-        const points = pts.map((q) => q.join(",")).join(" ");
-        out.push(svgEl("polygon", { points, fill: "none", stroke: c, "stroke-width": 2.5 }), svgEl("polygon", { points, fill: "none", stroke: "transparent", "stroke-width": 14, "data-axis": x }));
+        const points = g.ring(x)?.map((q) => q.map((n) => n.toFixed(1)).join()).join(" ");
+        if (points) { seen.push(shape("polygon", { ...look, points })); grab.push(shape("polygon", { ...wide, points, "stroke-width": 16 })); }
         continue;
       }
-      lines.set(x, { stud, sign: 1 });
-      const dx = e[0] - o[0], dy = e[1] - o[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
-      out.push(svgEl("line", { x1: o[0], y1: o[1], x2: e[0], y2: e[1], stroke: c, "stroke-width": 3, "stroke-linecap": "round" }),
-        tool.mode === "move" ? svgEl("polygon", { points: `${e[0] + ux * 12},${e[1] + uy * 12} ${e[0] - uy * 6},${e[1] + ux * 6} ${e[0] + uy * 6},${e[1] - ux * 6}`, fill: c }) : svgEl("rect", { x: e[0] - 5, y: e[1] - 5, width: 10, height: 10, rx: 2, fill: c, "data-axis": x }),
-        svgEl("line", { x1: o[0], y1: o[1], x2: e[0] + ux * 12, y2: e[1] + uy * 12, stroke: "transparent", "stroke-width": 16, "data-axis": x }));
+      if (!d) continue;
+      const [x1, y1] = g.o, x2 = x1 + d[0] * g.k, y2 = y1 + d[1] * g.k, len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len, line = { x1, y1, x2, y2 };
+      seen.push(shape("line", { ...look, ...line }), tool.mode === "scale" ? shape("rect", { x: x2 - 6, y: y2 - 6, width: 12, height: 12, rx: 2, fill: stroke })
+        : shape("polygon", { fill: stroke, points: [[x2 + ux * TIP, y2 + uy * TIP], [x2 - uy * WING, y2 + ux * WING], [x2 + uy * WING, y2 - ux * WING]].map((q) => q.join()).join(" ") }));
+      grab.push(shape("line", { ...wide, ...line, "stroke-width": 24 })); // round ends: it reaches over the tip
     }
-    svg.replaceChildren(...out);
+    if (seen.length || svg.firstChild) svg.replaceChildren(...seen, ...grab);
   }
-  const point = (e: PointerEvent): P2 => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  ctx.on(svg as unknown as HTMLElement, "pointerdown", (e) => {
-    const x = (e.target as Element).closest("[data-axis]")?.getAttribute("data-axis") as Axis | null, a = find(s.sel), l = x && lines.get(x);
-    if (!x || !l || !a || !e.isTrusted || e.button || s.busy) return;
-    e.preventDefault(); e.stopPropagation();
-    drag = { id: a.id, axis: x, mode: tool.mode, start: refineOf(a), from: point(e), mid, stud: l.stud, sign: l.sign };
+  /** In the model's box, like the handles: the page can scroll during a drag. */
+  const spot = (e: PointerEvent): P2 => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  let drag: { pointer: number; id: number; axis: Axis; mode: Mode; start: Refine; bounds: Bounds; mid: P2; from: P2; last: P2; stud: P2; sign: 1 | -1; turned: number } | null = null;
+  ctx.on(el, "pointerdown", (e) => {
+    const axis = AXES.find((x) => x === (e.target as Element).getAttribute("data-axis"));
+    if (!axis) return;
+    e.preventDefault(); e.stopPropagation(); // or the camera would turn too
+    const g = grip(), stud = g?.studs.get(axis), ring = tool.mode === "rotate" ? g?.ring(axis) : null, at = spot(e);
+    if (drag || !e.isTrusted || e.button || s.busy || !g || !stud) return;
+    svg.setPointerCapture(e.pointerId); // the pressed line is drawn anew with every picture, and a finger would be lost with it
+    drag = { pointer: e.pointerId, id: g.item.id, axis, mode: tool.mode, start: refineOf(g.item), bounds: refineBounds(s.rules, g.item.assetType.name), mid: g.o, from: at, last: at, stud, sign: ring ? ringSign(ring) : 1, turned: 0 };
     s.begin();
   });
   ctx.on(window, "pointermove", (e) => {
-    const a = drag && find(drag.id);
-    if (!drag || !a) return;
-    const p = point(e), d = drag, by = d.mode === "move" ? axisDelta(d.stud, [p[0] - d.from[0], p[1] - d.from[1]]) : d.mode === "rotate" ? sweep(d.mid, d.from, p) * d.sign : scaleRatio(d.mid, d.from, p);
-    s.refine(d.id, applyGizmo(d.start, d.mode, d.axis, by, tool.snap !== e.shiftKey, refineBounds(s.rules, a.assetType.name)));
+    const d = drag;
+    if (!d || e.pointerId !== d.pointer) return;
+    const at = spot(e), { axis } = d;
+    d.turned += sweep(d.mid, d.last, at); d.last = at; // the angle is added up, not the item's turn: past half a circle it would change its sign
+    const a = s.draft.find((x) => x.id === d.id);
+    if (!a) return;
+    const amount = d.mode === "move" ? axisDelta(d.stud, [at[0] - d.from[0], at[1] - d.from[1]]) : d.mode === "rotate" ? d.turned * d.sign : scaleRatio(d.mid, d.from, at);
+    const next = applyGizmo(d.start, d.mode, axis, amount, tool.snap !== e.shiftKey, d.bounds), now = refineOf(a), k = d.mode === "move" ? "position" : "rotation";
+    s.refine(d.id, d.mode === "scale" ? { ...now, scale: next.scale } : { ...now, [k]: { ...now[k], [axis]: next[k][axis] } }); // the rest as it is now: it can have changed in another tab
   });
-  const drop = () => { if (drag) { drag = null; s.end(); } };
+  const drop = (e: PointerEvent) => { if (drag?.pointer === e.pointerId) { drag = null; s.end(); } };
   ctx.on(window, "pointerup", drop); ctx.on(window, "pointercancel", drop);
 
   s.watch(draw);
@@ -166,7 +206,7 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
     /** Framed like the profile picture. */
     frame(on: boolean): void { framed = on; v?.setCamera(on ? previewCamera("fullBody", defaultCam()) : null); },
     reset(): void { v?.resetView(); },
-    canMove: (id: number): boolean => partOf.has(id),
+    canMove,
     /** After every new model: `canMove` can have changed. */
     onBuilt(run: () => void): void { built = run; },
   };

@@ -1,26 +1,43 @@
-// Playtime on Home, from the minutes kept on this device: `{ "2026-12-15": { "<game>": minutes } }`, local days. Rules only.
-import { num } from "../data/read";
-
-export type DayMap = Readonly<Record<string, Readonly<Record<string, number>>>>;
-const back = (day: string, n: number): string => new Date(Date.parse(day) - n * 86_400_000).toISOString().slice(0, 10);
-/** The rows of the last `n` days, today included. */
-const since = (days: DayMap, today: string, n: number) => Object.entries(days).filter(([d]) => d > back(today, n) && d <= today);
-const minutes = (rows: readonly (readonly [string, Readonly<Record<string, number>>])[]): number => rows.flatMap(([, r]) => Object.values(r ?? {})).reduce((n, m) => n + (m > 0 ? m : 0), 0);
+// Counts with the minutes of play kept on this device: the sums for the playtime line and the last day of each game. No page, no storage, no clock.
+import type { DayMap } from "../../servers/public";
+import { isObj, num } from "../data/read";
 
 export type PlaytimeSummary = { today: number; week: number; month: number; top: { u: string; minutes: number }[] };
-/** null: nothing recorded lately, so there is no strip. Minutes without a known game count, but never as a top game. */
-export function playtimeSummary(days: DayMap, today: string, topN = 3): PlaytimeSummary | null {
-  if (!minutes(since(days, today, 400))) return null;
-  const by = new Map<string, number>();
-  for (const [, r] of since(days, today, 30)) for (const [u, m] of Object.entries(r ?? {})) if (num(u) && m > 0) by.set(u, (by.get(u) ?? 0) + m);
-  return {
-    today: minutes(since(days, today, 1)), week: minutes(since(days, today, 7)), month: minutes(since(days, today, 30)),
-    top: [...by].map(([u, m]) => ({ u, minutes: m })).sort((a, b) => b.minutes - a.minutes).slice(0, topN),
-  };
+type Days = Readonly<Record<string, Readonly<DayMap[string]>>>;
+
+const LOG = 400; // days the log keeps (KEEP_DAYS in servers/playtime/model.ts)
+/** Whole days from `day` to `today`, 0 for today itself. Both are read as UTC, where every day has 24 hours. */
+const daysAgo = (day: string, today: string): number => (Date.parse(day) - Date.parse(today)) / -86_400_000;
+/** What was played on a day, without empty minutes. */
+const played = (row: unknown): [string, number][] => (isObj(row) ? Object.entries(row).filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > 0) : []);
+
+/** null: nothing recorded in all the time the log keeps. `topN` 3: more names don't fit beside the sums in one line. */
+export function playtimeSummary(days: Days, today: string, topN = 3): PlaytimeSummary | null {
+  const sum: PlaytimeSummary = { today: 0, week: 0, month: 0, top: [] }, games = new Map<string, number>();
+  let any = false;
+  for (const [day, row] of Object.entries(days)) {
+    const ago = daysAgo(day, today);
+    if (!(ago >= 0 && ago < LOG)) continue;
+    for (const [u, minutes] of played(row)) {
+      any = true;
+      if (ago < 1) sum.today += minutes;
+      if (ago < 7) sum.week += minutes;
+      if (ago >= 30) continue;
+      sum.month += minutes;
+      if (num(u)) games.set(u, (games.get(u) ?? 0) + minutes); // "-1" and "0" are no games
+    }
+  }
+  sum.top = [...games].map(([u, minutes]) => ({ u, minutes })).sort((a, b) => b.minutes - a.minutes).slice(0, topN);
+  return any ? sum : null;
 }
-/** Each game's last day played, in the last `window` days. */
-export function lastPlayedDays(days: DayMap, today: string, window = 30): Map<number, string> {
-  const out = new Map<number, string>();
-  for (const [d, r] of since(days, today, window + 1)) for (const [u, m] of Object.entries(r ?? {})) if (num(u) && m > 0 && (out.get(num(u)) ?? "") < d) out.set(num(u), d);
-  return out;
+
+/** Universe id to its latest day, back to exactly `window` days before today. */
+export function lastPlayedDays(days: Days, today: string, window = 30): Map<number, string> {
+  const last = new Map<number, string>();
+  for (const [day, row] of Object.entries(days)) {
+    const ago = daysAgo(day, today);
+    if (!(ago >= 0 && ago <= window)) continue;
+    for (const [u] of played(row)) if (num(u) && day > (last.get(num(u)) ?? "")) last.set(num(u), day);
+  }
+  return last;
 }

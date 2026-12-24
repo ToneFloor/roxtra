@@ -1,41 +1,44 @@
-// The servers you joined through ROXTRA, per game, newest first: the saved shape, its limits and every change. No page, no network.
+// The servers this account joined through ROXTRA, for each game, newest first: the saved form, its limits and every change to it.
 import { isServerId, rows, type Srv } from "./model.shared";
 
-export const RECENT_KEY = "roxtra.servers.recent", RECENT_PER_PLACE = 15, RECENT_PLACES = 40;
-export type RecentEntry = { id: string; t: number };
-export type RecentState = Record<string, RecentEntry[]>;
+export const RECENT_KEY = "roxtra.servers.recent";
+/** The setting's text promises this number. */
+export const RECENT_PER_PLACE = 15;
+/** Lower would delete saved data. */
+export const RECENT_PLACES = 40;
+type Entry = { id: string; /** When it was joined, ms. */ t: number };
+/** By place id. */
+export type RecentState = Record<string, Entry[]>;
 
-const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-/** The games joined last. */
-const newest = (games: readonly [string, RecentEntry[]][]): RecentState => Object.fromEntries([...games].sort((a, b) => b[1][0]!.t - a[1][0]!.t).slice(0, RECENT_PLACES));
-
-export function normalizeRecent(raw: unknown): RecentState {
-  if (!isPlain(raw)) return {};
-  return newest(Object.entries(raw).flatMap(([place, saved]): [string, RecentEntry[]][] => {
-    const kept = new Map<string, RecentEntry>();
-    for (const { id, t } of rows(saved)) if (isServerId(id) && typeof t === "number" && Number.isFinite(t) && !kept.has(id)) kept.set(id, { id, t });
-    const list = [...kept.values()].sort((a, b) => b.t - a.t).slice(0, RECENT_PER_PLACE);
-    return /^\d+$/.test(place) && list.length ? [[place, list]] : [];
-  }));
+const plain = (v: unknown): v is object => !!v && typeof v === "object" && !Array.isArray(v);
+function tidy(list: unknown): Entry[] {
+  const all = new Map<string, Entry>();
+  for (const { id, t } of rows(list)) if (isServerId(id) && !all.has(id) && typeof t === "number" && Number.isFinite(t)) all.set(id, { id, t });
+  return [...all.values()].sort((a, b) => b.t - a.t).slice(0, RECENT_PER_PLACE);
 }
-/** For a change: what we don't understand is never written over. */
+/** For showing: what is damaged is left out. */
+export const normalizeRecent = (raw: unknown): RecentState => plain(raw)
+  ? Object.fromEntries(Object.entries(raw).filter(([place]) => /^\d+$/.test(place)).map(([place, list]) => [place, tidy(list)] as const).filter(([, list]) => list.length)
+    .sort(([, a], [, b]) => b[0]!.t - a[0]!.t).slice(0, RECENT_PLACES)) : {};
+/** For a change. Throws on what is no such list, so that nothing is written over it. */
 export function openRecent(raw: unknown): RecentState {
-  if (raw !== undefined && !isPlain(raw)) throw new Error("Recent servers can't be read");
+  if (raw !== undefined && !plain(raw)) throw new Error("The recent servers can't be read");
   return normalizeRecent(raw);
 }
 
-export function addRecent(state: RecentState, placeId: number, serverId: string, t: number): RecentState {
-  if (!Number.isSafeInteger(placeId) || placeId <= 0 || !isServerId(serverId)) return state;
-  const list = [{ id: serverId, t }, ...(state[placeId] ?? []).filter((e) => e.id !== serverId)].sort((a, b) => b.t - a.t).slice(0, RECENT_PER_PLACE);
-  return newest(Object.entries({ ...state, [placeId]: list }));
-}
+// The same object back: nothing changed, and the store writes nothing.
+/** It stands where its time belongs: "Undo" brings back an old one. */
+export const addRecent = (state: RecentState, placeId: number, serverId: string, t: number): RecentState =>
+  Number.isSafeInteger(placeId) && placeId > 0 && isServerId(serverId) && Number.isFinite(t) ? normalizeRecent({ ...state, [placeId]: [{ id: serverId, t }, ...state[placeId] ?? []] }) : state;
+/** Without a server: the whole game. */
 export function removeRecent(state: RecentState, placeId: number, serverId?: string): RecentState {
-  const { [placeId]: list, ...others } = state;
-  if (!list) return state;
-  const left = serverId === undefined ? [] : list.filter((e) => e.id !== serverId);
-  return left.length === list.length ? state : left.length ? { ...state, [placeId]: left } : others;
+  const had = state[placeId], left = serverId === undefined ? [] : had?.filter((e) => e.id !== serverId) ?? [];
+  if (!had || left.length === had.length) return state;
+  const next: RecentState = { ...state, [placeId]: left };
+  if (!left.length) delete next[placeId];
+  return next;
 }
-export function recentRows(entries: readonly RecentEntry[], pool: readonly Srv[]): (RecentEntry & { live: Srv | null })[] {
-  const loaded = new Map(pool.map((s) => [s.id, s]));
-  return entries.map((e) => ({ ...e, live: loaded.get(e.id) ?? null }));
+/** `live` null: not in the loaded lists. It may still run, but nobody knows. */
+export function recentRows(entries: readonly Entry[], pool: readonly Srv[]): (Entry & { live: Srv | null })[] {
+  return entries.map(({ id, t }) => ({ id, t, live: pool.find((s) => s.id === id) ?? null }));
 }

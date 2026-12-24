@@ -14,15 +14,15 @@ await run("classic tools", {}, async (b, check) => {
 
   await side.getByRole("button", { name: "Save as outfit" }).evaluate((e) => e.click());
   await page.waitForTimeout(300);
-  check("a script's click opens nothing", await side.getByLabel("Outfit name").count() === 0);
+  check("a script's click opens nothing", await side.getByRole("textbox").count() === 0);
   await side.getByRole("button", { name: "Save as outfit" }).click();
-  await side.getByLabel("Outfit name").fill("My fit"); await side.getByRole("button", { name: "Save", exact: true }).click();
+  await side.getByRole("textbox").fill("My fit"); await side.getByRole("button", { name: "Save", exact: true }).click();
   await until(page, "the outfit is saved", () => w.sent.length === 1);
   check("save as outfit: one request with the name and what is worn", w.sent[0][0] === "create" && w.sent[0][1].name === "My fit" && ids(w.outfits.at(-1).assets) === "13,50", w.sent);
 
   await side.getByRole("button", { name: "Update outfit" }).click();
   await side.getByRole("button", { name: /Outfit/ }).or(side.getByRole("combobox")).last().click(); await page.getByRole("option", { name: "Beach look" }).or(page.getByRole("menuitemradio", { name: "Beach look" })).first().click();
-  await side.getByRole("button", { name: "Replace it" }).click(); await asked(page).waitFor();
+  await side.getByRole("button", { name: /^Replace/ }).click(); await asked(page).waitFor();
   check("replace asks first and says what is lost", w.sent.length === 1 && /Blue Cap/.test(await asked(page).innerText()));
   await page.keyboard.press("Escape"); await page.waitForTimeout(400);
   check("Escape replaces nothing", w.sent.length === 1);

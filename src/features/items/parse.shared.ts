@@ -3,9 +3,9 @@
 import { many } from "../../core/format";
 
 type Row = Record<string, unknown>;
-const row = (v: unknown): Row | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as Row : null);
+const row = (v: unknown): Row | null => (typeof v !== "object" || Array.isArray(v) ? null : v as Row | null);
 const list = (v: unknown): unknown[] | undefined => (Array.isArray(v) ? v : undefined);
-const rows = (v: unknown): Row[] => (list(v) ?? []).map(row).filter((r) => r !== null);
+const rows = (v: unknown): Row[] => list(v)?.map(row).filter((r) => r !== null) ?? [];
 const words = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 /** Roblox's date text, when it is a date. */
 const day = (v: unknown): string | undefined => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : undefined);
@@ -16,16 +16,22 @@ export type ItemType = "Asset" | "Bundle";
 export type ItemRef = { readonly type: ItemType; readonly id: number };
 /** Also the key in saved lists: it never changes. */
 export const itemKey = (r: ItemRef): string => `${r.type}:${r.id}`;
+/** An id as a number, or as a text of digits only. */
 export function posId(v: unknown): number | null {
-  const n = typeof v === "number" ? v : typeof v === "string" && /^\d{1,20}$/.test(v) ? Number(v) : 0;
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
+  if (typeof v === "string") return /^\d{1,20}$/.test(v) ? posId(+v) : null;
+  return Number.isSafeInteger(v) && v as number > 0 ? v as number : null;
 }
+const PAGES = new Map<string, ItemType>([["catalog", "Asset"], ["bundles", "Bundle"]]);
+/** Reads a path step by step: maybe a language ("de", "pt-br"), then the kind of page, then the id. What follows is only for people. */
 export function parseItemPath(path: string): ItemRef | null {
-  const [, kind, digits] = /^(?:\/[a-z]{2}(?:-[a-z]{2,4})?)?\/(catalog|bundles)\/(\d+)(?:\/|$)/i.exec(path) ?? [], id = posId(digits);
-  return kind && id ? { type: kind.toLowerCase() === "bundles" ? "Bundle" : "Asset", id } : null;
+  const [before, ...steps] = path.split("/");
+  if (/^[a-z]{2}(-[a-z]{2,4})?$/i.test(steps[0] ?? "")) steps.shift();
+  const type = PAGES.get((steps[0] ?? "").toLowerCase()), id = posId(steps[1]);
+  return before === "" && type && id ? { type, id } : null;
 }
 export const cardItem = (href: string | null | undefined): ItemRef | null => parseItemPath(/^(?:(?:https?:)?\/\/[^/?#]*)?([^?#]*)/i.exec(href ?? "")?.[1] ?? "");
-const slug = (name: string): string => name.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "item";
+/** Roblox ignores it, but it must not be empty. */
+const slug = (name: string): string => name.match(/\w+/g)?.join("-") ?? "unnamed";
 export const itemHref = (r: ItemRef, name: string): string => `/${r.type === "Bundle" ? "bundles" : "catalog"}/${r.id}/${slug(name)}`;
 export const gameHref = (placeId: number, name: string): string => `/games/${placeId}/${slug(name)}`;
 
@@ -62,10 +68,15 @@ export function oneItem(json: unknown): ItemDetails & { id: number } {
   if (!d) throw new Error("not an item");
   return d;
 }
+/** By itemKey. An answer without its list throws: it does not mean "no items". */
 export function manyItems(json: unknown): Map<string, ItemDetails> {
-  const data = list(row(json)?.["data"]);
-  if (!data) throw new Error("not a list of items");
-  return new Map(data.flatMap((x) => { const d = parseDetails(x); return d ? [[itemKey({ type: d.itemType === "Bundle" ? "Bundle" : "Asset", id: d.id }), d] as const] : []; }));
+  const sent = list(row(json)?.["data"]), byKey = new Map<string, ItemDetails>();
+  if (!sent) throw new Error("catalog answer has no data list");
+  for (const entry of sent) {
+    const d = parseDetails(entry);
+    if (d) byKey.set(itemKey({ type: d.itemType === "Bundle" ? "Bundle" : "Asset", id: d.id }), d);
+  }
+  return byKey;
 }
 export const isLimitedItem = (d?: Pick<ItemDetails, "itemRestrictions"> | null): boolean => !!d?.itemRestrictions?.some((r) => r === "Limited" || r === "LimitedUnique" || r === "Collectible");
 export const offSale = (d: ItemDetails): boolean => d.isOffSale === true || d.priceStatus === "Off Sale";

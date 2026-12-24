@@ -290,9 +290,14 @@ const parts = {
     const l = kit.list({ label: "W", items: data.slice(0, 300), key: (x) => String(x.id), row: (x) => kit.h("div", null, `w${x.id}`), rowHeight: 40, signal: off.signal }), box = kit.h("div", { style: "height:300px;overflow:auto" }, l.el), d = kit.openDialog({ title: "Long", body: box });
     await wait(400); const drawn = l.el.children.length; box.scrollTop = 6000; await wait(200);
     const at = box.getBoundingClientRect(), there = [...l.el.children].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > at.top && r.top < at.bottom; }).length;
-    d.close(); off.abort(); await wait(400); return { drawn, there };
+    // one row further, and one back: without the focus, then with it on a row that leaves the drawn part
+    const steps = [], step = async (by) => { const mo = new MutationObserver(() => {}); mo.observe(l.el, { childList: true }); box.scrollTop += by; await wait(100); const m = mo.takeRecords().flatMap((x) => [...x.addedNodes].map((n) => [n, 1]).concat([...x.removedNodes].map((n) => [n, -1]))); mo.disconnect(); const inn = new Set(m.filter(([, k]) => k > 0).map(([n]) => n)), out = new Set(m.filter(([, k]) => k < 0).map(([n]) => n)); steps.push([inn.size, out.size, [...inn].filter((n) => out.has(n)).length].join()); };
+    await step(40); await step(-40); const first = l.el.children[0]; first.firstChild.tabIndex = -1; first.firstChild.focus({ preventScroll: true }); await step(40); await step(40);
+    const order = [...l.el.children].map((x) => +x.getAttribute("aria-posinset")), sorted = order.every((x, i) => !i || x > order[i - 1]), stays = l.el.children[0] === first;
+    d.close(); off.abort(); await wait(400); return { drawn, there, steps, sorted, stays };
   });
   check("a long list inside a window of ours: what is scrolled to is drawn", r.drawn > 5 && r.drawn < 300 && r.there >= 6, r);
+  check("one row further: one row added, one removed, none moved; the focused row stays, in its place", r.steps.join(" ") === "1,1,0 1,1,0 1,0,0 1,1,0" && r.sorted && r.stays, r);
 
   // ── 100 cards ──────────────────────────────────────────────────────────────
   r = await p.evaluate(async () => {

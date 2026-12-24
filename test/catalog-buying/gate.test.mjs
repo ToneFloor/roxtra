@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { fakeChrome, load } from "../kit.mjs";
 
-const M = await load("", { code: `export * from "./features/catalog-buying/buy/record"; export { createGate } from "./features/catalog-buying/buy/gate";` });
+const M = await load("", { code: `export * from "./features/catalog-buying/buy/record"; export { createGate, through } from "./features/catalog-buying/buy/gate";` });
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const asset = (id, price = 55, more = {}) => ({ AssetId: id, Name: `Hat ${id}`, PriceInRobux: price, IsForSale: true, ProductId: 9000 + id, Creator: { CreatorTargetId: 7, CreatorType: "User", Name: "Maker" }, CollectibleItemId: U(id), CollectibleProductId: U(500 + id), ...more });
 const BOUGHT = { status: 200, body: { purchased: true, purchaseResult: "Purchase transaction success.", pending: false } };
@@ -58,7 +58,7 @@ for (const [name, answer] of Object.entries({
   assert.equal((await tab2.pay(other.order)).kind, "open", "second tab");
   const again = await gate.check(HAT);
   assert.deepEqual([again.ok, again.reason, again.payment.target, again.payment.price], [false, "open", "Asset:1", 55]);
-  const fresh = await load("", { code: `export * from "./features/catalog-buying/buy/record"; export { createGate } from "./features/catalog-buying/buy/gate";` }); // a new worker and page: nothing in memory
+  const fresh = await load("", { code: `export * from "./features/catalog-buying/buy/record"; export { createGate, through } from "./features/catalog-buying/buy/gate";` }); // a new worker and page: nothing in memory
   const later = fresh.createGate({ ...io(), ledger: fresh.ledger, payment: fresh.paymentOf });
   assert.equal((await later.check(HAT)).reason, "open", "after a reload");
   assert.equal((await fresh.ledger.reserve({ uid: 10, kind: "buy", target: "Asset:1" })).ok, false, "MCP");
@@ -101,7 +101,7 @@ test("the account changed, or Roblox doesn't say, after the confirm: nothing is 
   for (const [v, code, reason, alone] of [[11, "Account", "account"], [null, "Account", "account", "loggedOut"], [undefined, "Unchecked", "unreadable", "unreadable"], [lost, "Unchecked", "unreadable", "unreadable"]]) {
     R.viewer = v; const said = await gate.pay(c.order), now = await gate.check(HAT, { viewer: 10 });
     assert.deepEqual([said.code, now.reason, alone && (await gate.check(HAT)).reason], [code, reason, alone]);
-    for (const { message } of [said, now]) assert.match(message, code === "Account" ? /^Your Roblox account changed. Nothing/ : /^Couldn't check who is logged in. Nothing/);
+    for (const { message } of [said, now]) assert.match(message, code === "Account" ? /same Roblox account. Nothing/ : /^Couldn't check who is logged in. Nothing/);
   }
   assert.deepEqual([R.sent.length, (await jobs()).length], [0, 0]);
   // the other account may buy it: the open payment of the first one is not its business
@@ -161,7 +161,7 @@ test("a second try while the first one still waits for its answer is refused", a
 test("a request that never left closes the record; any other throw leaves it open", async () => {
   R.answer = () => new M.NotSent("offline"); assert.equal((await buy()).code, "NotSent");
   assert.equal((await jobs())[0].state, "failed");
-  R.answer = () => new M.NotSent("Your Roblox account changed"); const late = await buy(); assert.deepEqual([late.code, late.message], ["Account", "Your Roblox account changed. Nothing was bought."]); // the last look, right before it would leave
+  R.answer = () => new M.NotSent("Another account", true); const late = await buy(); assert.deepEqual([late.code, late.message], ["Account", "You are no longer logged in to the same Roblox account. Nothing was bought."]); // the last look, right before it would leave
   await assert.rejects(M.through(M.ledger, { uid: 10, kind: "payout", target: "g" }, undefined, async () => { throw new Error("net"); }, () => "done"));
   assert.equal((await jobs()).find((j) => j.kind === "payout").state, "unknown");
 });
@@ -230,9 +230,9 @@ test("run: buys in order, skips owned, checks each item right before it", async 
 test("run: price change, unknown outcome, unreadable ownership: stop before the next one", async () => {
   R.items[2] = asset(2, 25);
   let r = await go(plan([1, 55], [2, 20], [3, 30]));
-  assert.deepEqual([r.bought, r.failed, r.notSent], [["Asset:1"], "Asset:2", ["Asset:3"]]); assert.match(r.reason, /price changed from R\$ 20 to R\$ 25/);
+  assert.deepEqual([r.bought, r.failed, r.notSent], [["Asset:1"], "Asset:2", ["Asset:3"]]); assert.match(r.reason, /Hat 2.*R\$ 20\D+R\$ 25/);
   fakeChrome(); R = roblox(); R.answer = () => ({ status: 503, body: null });
-  r = await go(plan([1, 55], [2, 20])); assert.deepEqual([r.unknown, r.notSent, R.sent.length], ["Asset:1", ["Asset:2"], 1]); assert.match(r.reason, /may or may not have gone through/);
+  r = await go(plan([1, 55], [2, 20])); assert.deepEqual([r.unknown, r.notSent, R.sent.length], ["Asset:1", ["Asset:2"], 1]); assert.ok(r.reason.includes(M.readOutcome(503, null).message), r.reason);
   R.answer = () => BOUGHT;
   r = await go(plan([1, 55], [2, 20])); assert.deepEqual([r.unknown, R.sent.length], ["Asset:1", 1], "a second run does not send it again");
   fakeChrome(); R = roblox(); R.owned["Asset:1"] = new Error("500");
@@ -265,6 +265,12 @@ test("run: a Limited only as the ticked resale, at the ticked price, and owning 
   assert.equal(c.reason, "open"); R.owned["Asset:4"] = true; assert.equal(await gate.recheck(10, c.payment), "unreadable");
 });
 
+test("Roblox answers about another Limited: nothing of it is read or bought", async () => { // breaks if only new copies are compared with the id that was asked for
+  R.items[4] = asset(5, null, { IsForSale: false, IsLimited: true });
+  R.resellers = { data: [{ price: 100, collectibleProductId: U(3), collectibleItemInstanceId: U(4), seller: { sellerId: 6, sellerType: "User" } }] };
+  const c = await gate.check({ kind: "Asset", id: 4 }, { resale: true }); assert.deepEqual([c.ok, c.reason, c.name], [false, "unreadable", null]);
+});
+
 test("private servers: the status is the answer, and a proven renewal frees the next one", async () => {
   const read = () => ({ viewer: 10, kind: "ps_renew", target: "321", name: "My server", price: 100, answer: "status", since: Date.now(), request: () => ({ url: "https://games.roblox.com/v1/vip-servers/321/subscription", method: "PATCH", collectible: false, body: { active: true, price: 100 } }) }), order = read();
   R.answer = () => ({ status: 502, body: null }); assert.equal((await gate.pay(order)).kind, "unknown");
@@ -281,6 +287,15 @@ test("spendOf: only Roblox's purchase addresses", () => {
   assert.equal(M.spendOf("GET", "https://economy.roblox.com/v1/purchases/products/5", null), null);
   assert.equal(M.spendOf("POST", "https://economy.roblox.com.evil.com/v1/purchases/products/5", null), null);
   assert.deepEqual(M.spendOf("POST", "https://economy.roblox.com/v1/purchases/products/5?x=1", null).ids, { product: 5 });
+});
+
+test("run: a lower price, a small balance or a changed list never buys; what `pay` finds paid is skipped", async () => { // breaks if only a higher price stops, the balance is not looked at, or the caller's list is read again
+  R.items[1] = asset(1, 50); let r = await go(plan([1, 55])); assert.deepEqual([r.failed, R.sent.length], ["Asset:1", 0]); assert.match(r.reason, /R\$ 55\D+R\$ 50.*Nothing was bought/);
+  R = roblox(); R.balance = { robux: 54 }; r = await go(plan([1, 55])); assert.deepEqual([r.failed, R.sent.length], ["Asset:1", 0]); assert.match(r.reason, /balance is too small\. Nothing was bought/); assert.doesNotMatch(r.reason, /54/, "streamer mode covers the balance");
+  R = roblox(); const lines = plan([1, 55]); R.answer = () => { lines.push(...plan([2, 20])); return BOUGHT; };
+  r = await go(lines); assert.deepEqual([r.bought, R.sent.length], [["Asset:1"], 1]);
+  R = roblox(); R.answer = () => ({ status: 200, body: { purchased: false, reason: "AlreadyOwned" } });
+  r = await go(plan([2, 20], [3, 30])); assert.deepEqual([r.skipped, r.failed, r.reason], [["Asset:2", "Asset:3"], null, null]);
 });
 
 // ── found in review: slow answers and old confirms ──
@@ -369,6 +384,20 @@ for (const [when, on] of [["the last look at whose turn it is", "lease"], ["the 
   const r = await g.run(plan([1, 55], [2, 20]), { viewer: 10, signal: stop.signal, progress() {} });
   assert.deepEqual([r.bought, r.failed, r.notSent, r.stoppedByUser, R.sent.length], [[], null, ["Asset:1", "Asset:2"], true, 0]);
   assert.ok((await jobs()).every((j) => j.state === "failed"), "nothing left, so nothing stays open");
+});
+test("a tab that stood still between the saved payment and the request sends nothing, and the record closes", async () => { // breaks if the time since the reservation is not looked at: the user said "not sent" elsewhere and paid again
+  for (const [ms, code, sent, state] of [[61_000, "NotSent", 0, "failed"], [30_000, undefined, 1, "done"]]) {
+    fakeChrome(); R = roblox();
+    const slept = M.createGate({ ...io(), ledger: { ...M.ledger, reserve: async (...a) => { const r = await M.ledger.reserve(...a); Date.now = () => DAY() + ms; return r; } } });
+    try { const { order } = await slept.check(HAT); assert.equal((await slept.pay(order)).code, code); } finally { Date.now = DAY; }
+    assert.deepEqual([R.sent.length, (await jobs())[0].state], [sent, state], String(ms));
+  }
+});
+test("the request gets the latest time it may leave, counted from before the reservation", async () => { // breaks if the core can't look at the clock itself: its own wait comes after the gate's last look
+  let until; const c = await gate.check(HAT), reserve = async (...a) => { const r = await M.ledger.reserve(...a); Date.now = () => DAY() + 30_000; return r; };
+  const g = M.createGate({ ...io(), ledger: { ...M.ledger, reserve }, async send(r, as, signal, at) { until = at; return BOUGHT; } }), before = DAY();
+  try { await g.pay(c.order); } finally { Date.now = DAY; }
+  assert.ok(until >= before + 60_000 && until <= DAY() + 60_000, String(until - before));
 });
 test("one payment: a signal of its own, and the page's, stop it before it is sent", async () => {
   const stop = AbortSignal.abort(), c = await gate.check(HAT);

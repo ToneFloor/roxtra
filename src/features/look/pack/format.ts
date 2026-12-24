@@ -20,7 +20,7 @@ export type CheckResult = { pack: ThemePack | null; errors: string[]; warnings: 
 
 const KEYS = ["roxtraTheme", "name", "author", "version", "description", "mode", "colors", "darkColors", "sizes", "fonts", "images", "icons", "css"];
 const FITS: readonly unknown[] = ["cover", "contain", "tile", "stretch"];
-const POSITIONS = ["center", "top", "bottom", "left", "right", "top left", "top right", "bottom left", "bottom right"];
+const POSITIONS = ["top left", "top", "top right", "left", "center", "right", "bottom left", "bottom", "bottom right"];
 /** No bracket, colon, slash or backslash gets through, so a font list can't hold a url() or end its rule. */
 const FONTS = /^(?=[^"]*(?:"[^"]*"[^"]*)*$)(?=[^']*(?:'[^']*'[^']*)*$)[A-Za-z0-9 ,"'-]+$/;
 const MAX_NOTES = 60, MAX_MS = 2000;
@@ -29,15 +29,18 @@ const obj = (v: unknown): Record<string, unknown> | null => v && typeof v === "o
 /** Names and labels: no control characters, no markup. */
 const plain = (v: unknown, max: number): string => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>`\\]/g, "").replace(/\s+/g, " ").trim().slice(0, max) : "";
 
-/** Anything in, a clean pack out. Bad parts are left out with a note; an error means there is nothing to use. */
-export function validatePack(input: unknown, o: { svg?: (source: string) => string | null; now?: () => number } = {}): CheckResult {
+/** Measured without line breaks and indents, so a file we saved ourselves fits again: an icon counts as its SVG text, also when it is saved as base64, a third longer. */
+const tooBig = (v: unknown): boolean => (JSON.stringify(v, (_, x: unknown) => svgText(x) ?? x) ?? "").length > LIMITS.pack;
+/** Anything in, a clean pack out. Bad parts are left out with a note; an error means there is nothing to use.
+ *  `worn`: a pack that is already on is never refused for its size, or new safety rules would not reach it. */
+export function validatePack(input: unknown, o: { svg?: (source: string) => string | null; now?: () => number; worn?: boolean } = {}): CheckResult {
   const warnings: string[] = [], now = o.now ?? (() => performance.now()), began = now();
   const refuse = (...errors: string[]): CheckResult => ({ pack: null, errors, warnings });
   let raw = input;
   try {
-    const text = typeof input === "string" ? input : JSON.stringify(input) ?? "";
-    if (text.length > LIMITS.pack) return refuse(`The pack is larger than ${LIMITS.pack / 1000} KB.`);
-    if (typeof input === "string") raw = JSON.parse(input);
+    const huge = typeof input === "string" && input.length > LIMITS.pack * 1.1; // not even read
+    if (!huge && typeof input === "string") raw = JSON.parse(input);
+    if (huge || !o.worn && tooBig(raw)) return refuse(`The pack is larger than ${LIMITS.pack / 1000} KB.`);
   } catch (e) { return refuse(typeof input === "string" ? `That is not valid JSON: ${String((e as Error).message).slice(0, 120)}` : "The pack couldn't be read."); }
   const p = obj(raw);
   if (!p) return refuse("A theme pack is a JSON object: { \"roxtraTheme\": 1, ... }.");
@@ -111,6 +114,8 @@ export function validatePack(input: unknown, o: { svg?: (source: string) => stri
   if (p.darkColors != null) { const dark = palette("darkColors"); if (mode === "both") pack.darkColors = dark; else note("\"darkColors\" is only used with \"mode\": \"both\"; ignored."); }
   const description = plain(p.description, LIMITS.description);
   if (description) pack.description = description;
+  // cleaning can make icons longer. What passes here must pass again once it is saved
+  if (!o.worn && tooBig(packFile(pack))) return refuse(`The pack is larger than ${LIMITS.pack / 1000} KB once its icons are cleaned.`);
   warnings.push(...contrastWarnings(pack));
   if (unsaid) warnings.push(`And ${unsaid} more like these.`);
   return { pack, errors, warnings };
@@ -123,17 +128,19 @@ const PAIRS: readonly (readonly [text: string, back: string, what: string])[] = 
   ["accentText", "accent", "Text on accent buttons"], ["buttonText", "button", "Text on normal buttons"], ["inputText", "input", "Text in inputs"],
   ["topBarText", "topBar", "Top bar text"], ["sidebarText", "sidebar", "Sidebar text"], ["textStrong", "card", "Tile text"], ["textStrong", "modal", "Dialog text"],
 ];
+/** Contrast of one colour of a palette on another, Roblox's own for what it leaves out. All lies on the page, the page itself once on white. */
+export function contrastOn(pal: Palette, mode: "light" | "dark", fg: string, bg: string): number | null {
+  const get = (k: string) => pal[k] ?? COLOR_TOKENS[k]![mode];
+  return contrast(get(fg), get(bg), bg === "background" ? undefined : get("background"));
+}
 export const isLow = (note: string): boolean => note.includes("below the 4.5:1");
-/** Pairs that are hard to read, with Roblox's own colour for what the pack leaves out. A note, never a refusal. */
+/** Pairs that are hard to read. A note, never a refusal. */
 export function contrastWarnings(pack: ThemePack): string[] {
   const sets: (readonly ["light" | "dark", Palette])[] = pack.mode === "both" ? [["light", pack.colors], ["dark", pack.darkColors ?? {}]] : [[pack.mode, pack.colors]];
-  return sets.flatMap(([m, pal]) => {
-    const get = (k: string) => pal[k] ?? COLOR_TOKENS[k]![m];
-    return PAIRS.flatMap(([fg, bg, what]) => {
-      const r = fg in pal || bg in pal ? contrast(get(fg), get(bg), get("background")) : null; // both Roblox's own: not the pack's business
-      return r !== null && r < 4.5 ? [`${what} (${m}): ${fg} on ${bg} is ${r.toFixed(2)}:1, below the 4.5:1 needed to read easily.`] : [];
-    });
-  });
+  return sets.flatMap(([m, pal]) => PAIRS.flatMap(([fg, bg, what]) => {
+    const r = fg in pal || bg in pal ? contrastOn(pal, m, fg, bg) : null; // both Roblox's own: not the pack's business
+    return r !== null && r < 4.5 ? [`${what} (${m}): ${fg} on ${bg} is ${r.toFixed(2)}:1, below the 4.5:1 needed to read easily.`] : [];
+  }));
 }
 
 /** The colours as they are used: text on the accent always reaches 4.5:1, whatever the pack says. A Buy button nobody can read is not a look. */
@@ -144,7 +151,8 @@ export function wornPalette(pal: Palette, mode: "light" | "dark"): Palette {
   return { ...pal, accentText: (contrast(get("accentText"), accent, page) ?? 21) >= 4.5 ? get("accentText") : readableOn(accent, page) };
 }
 
-/** A pack as a file people share. Icons go out as SVG text, which every version of ROXTRA reads. */
+/** A pack as a file people share. Icons go out as SVG text, which every version of ROXTRA reads;
+ *  one that cleaning made longer than a new icon may be keeps its address, or the import would drop it. */
 export const packFile = (pack: ThemePack): Record<string, unknown> => ({
-  ...pack, icons: Object.fromEntries(Object.entries(pack.icons).map(([k, { url, mono }]) => { const svg = svgText(url); return [k, svg === null ? { url, mono } : { svg, mono }]; })),
+  ...pack, icons: Object.fromEntries(Object.entries(pack.icons).map(([k, { url, mono }]) => { const svg = svgText(url); return [k, svg === null || svg.length > LIMITS.svg ? { url, mono } : { svg, mono }]; })),
 });

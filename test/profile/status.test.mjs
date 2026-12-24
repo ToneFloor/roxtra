@@ -15,6 +15,14 @@ test("reading: the first s: line, plain, 128 letters at most", () => {
   assert.equal(statusFrom("s:a\u202eb\u0007c"), "abc", "no direction or control characters");
 });
 
+test("an emoji is written as it was typed, and the cut takes a whole one", () => {
+  // breaks when the marks that make a sign look as it does count as invisible ones: the user's public About text would lose them
+  const england = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+  for (const s of ["\u2764\ufe0f love \u2694\ufe0f", "1\ufe0f\u20e3 Tycoon", `${england} home`]) { assert.equal(withStatus("hello", s), `hello\ns:${s}`); assert.equal(statusFrom(`s:${s}`), s); }
+  for (const e of ["\u2764\ufe0f", "\u{1f600}", england]) assert.equal(statusFrom(`s:${"a".repeat(126)} ${e}`), "a".repeat(126));
+  assert.equal(statusFrom("s:\u200b\ufe0f \ufe0f\u{e0067}"), "", "nothing to see is nothing");
+});
+
 test("reading: an answer about nobody is not kept, so the next look asks again", async () => {
   fakePage(); fakeChrome();
   const { readStatus } = await load("features/profile/statusText.ts"), life = { signal: new AbortController().signal };

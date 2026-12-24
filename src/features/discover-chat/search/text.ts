@@ -1,24 +1,46 @@
-// Matching names: the same scores as Power Search. No DOM, no network.
-/** Lower case, accents gone: "Café" is "cafe". */
-export const fold = (s: string): string => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// The suggestions under Roblox's search box: comparing words, and what the typed text asks for. Pure.
+// Same scores as catalog-buying/search/text.ts (areas don't share code): change both.
 
-/** 100 the same, 85 starts with it, 65/60 a word starts with it, 40/30 somewhere inside, 0 not at all. */
+/** Letters without decoration: 𝐀, Ａ and Ⓐ are A, ﬁ is fi, and accents go. Only those of U+0300 to U+036F: Hindi vowels and Japanese voicing marks make
+ *  another word. ™ and ℠ stay signs: as the letters "tm" they would stick to the word before them. */
+const plain = (s: string): string => s.replace(/[^™℠]+/g, (part) => part.normalize("NFKD").replace(/[\u0300-\u036f]+/g, ""));
+/** For comparing: plain letters in lower case. */
+export const fold = (s: string): string => plain(s).toLowerCase().normalize("NFC"); // last: NFKD takes カ and its voicing mark apart
+/** At most `max` long, never ending inside a character (an emoji can be many codes long). */
+export function cut(s: string, max: number): string {
+  if (s.length <= max) return s;
+  let end = 0;
+  for (const { index, segment } of new Intl.Segmenter().segment(s)) { if (index + segment.length > max) break; end = index + segment.length; }
+  return s.slice(0, end);
+}
+/** One space between words, none at the ends. */
+const tidy = (s: string): string => s.split(/\s+/).filter(Boolean).join(" ");
+// a word starts with a letter or digit: the invisible mark after many emoji is no word
+const wordsOf = (s: string): string[] => s.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
+
+/** 100 the same, 90 the name starts with it, 78 a word does, 72 every typed word starts one, 50 somewhere inside, 25 the words are, but apart, 0 no match. */
 export function matchScore(query: string, name: string): number {
-  const flat = (s: string) => fold(s).replace(/\s+/g, " ").trim(), q = flat(query), c = flat(name);
-  if (!q || !c) return 0;
-  if (c === q) return 100;
-  if (c.startsWith(q)) return 85;
-  const words = c.split(/[^a-z0-9]+/).filter(Boolean), parts = q.split(" ");
-  if (parts.every((p) => words.some((w) => w.startsWith(p)))) return parts.length === 1 ? 65 : 60;
-  if (c.includes(q)) return 40;
-  return parts.length > 1 && parts.every((p) => c.includes(p)) ? 30 : 0;
+  const q = tidy(fold(query)), t = tidy(fold(name));
+  if (!q || !t) return 0;
+  if (q === t) return 100;
+  const typed = wordsOf(q), title = wordsOf(t), words = typed.join(" "), all = title.join(" ");
+  if (t.startsWith(q) || (words && all.startsWith(words))) return 90;
+  if (words && typed.every((w) => title.some((x) => x.startsWith(w)))) return typed.length === 1 ? 78 : 72;
+  if (t.includes(q) || (words && all.includes(words))) return 50;
+  return typed.length > 1 && typed.every((w) => t.includes(w)) ? 25 : 0;
 }
-export const isUsername = (s: string): boolean => /^(?!_)(?!.*_.*_)[A-Za-z0-9_]{3,20}(?<!_)$/.test(s);
 
-/** What the typed text asks for. A long number or a roblox.com link is left to Roblox's own search. */
+/** The name part of a Roblox address. Roblox ignores it, so any word does for a name without usable letters. */
+export const slug = (s: string): string => plain(s).match(/\w+/g)?.join("-") ?? "unnamed";
+
+/** 3 to 20 letters, digits or underscores; one underscore at most, not at an end. */
+export const isUsername = (s: string): boolean => /^(?=.{3,20}$)[a-z\d]+(?:_[a-z\d]+)?$/i.test(s);
+
+/** A pasted id (as long as in catalog-buying/search/query.ts) or a link to a page with one: Roblox's own search handles those. */
+const PASTED = /^(?:\d{8,16}|(?:https?:\/\/)?(?:www\.)?roblox\.com\/(?:[^\s?#]*\/)?\d+(?:[/?#]\S*)?)$/i;
+/** `ask`: worth asking Roblox. `text` is there either way: friends are matched on it without a request. */
 export function readQuery(input: string): { text: string; username: string | null; ask: boolean } {
-  const raw = input.normalize("NFC").replace(/\s+/g, " ").trim(), prefix = /^[@#$&]/.test(raw), text = (prefix ? raw.slice(1) : raw).trim(), bare = text.replace(/^@/, "");
-  const pasted = /^\d{7,16}$/.test(text) || /^(?:https?:\/\/)?(?:www\.)?roblox\.com\/\S*\d/i.test(text);
-  return { text, username: !pasted && (!prefix || raw[0] === "@") && isUsername(bare) ? bare : null, ask: !pasted && text.length >= 2 };
+  const typed = tidy(input.normalize("NFC")), prefix = "@#$&".includes(typed.charAt(0)) ? typed.charAt(0) : "";
+  const text = typed.slice(prefix.length).trimStart(), pasted = PASTED.test(text), name = text.replace(/^@/, "");
+  return { text, username: !pasted && (!prefix || prefix === "@") && isUsername(name) ? name : null, ask: text.length >= 2 && !pasted };
 }
-export const slug = (s: string): string => s.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "item";

@@ -1,4 +1,5 @@
 // roxtra_private_servers.
+import { host } from "../../worker/host";
 import { type Fetch, request } from "../../worker/roblox";
 import { priceGuard, priorSpend, type Spend, spend } from "../../worker/spend";
 import { isObj, type Obj, posInt, qs, robux } from "../../worker/value";
@@ -62,7 +63,9 @@ export const servers: Tools[string] = {
     const price = ps.sub.price ?? stop("price_unknown", "Could not read the renewal price. Nothing was changed.");
     const body = { active, price };
     if (!active) return send(p, f, "PATCH", url, body, { renewalPrice: price });
-    return turnOn(p, f, { since, kind: "ps_renew", quote: price, check: "roxtra_private_servers get (subscription) and roxtra_wallet transactions (transactionType Purchase)." }, ps.sub.active, url, body);
+    if (ps.sub.expired && await host().ledger.paid({ uid: await me(f), kind: "ps_renew", target: String(posInt(p.privateServerId)) })) // as in servers/private/change.ts
+      return stop("paid_meanwhile", "This server was renewed a moment ago. Roblox can take a few minutes to show it. Nothing was paid now. Read it again in 10 minutes before another try.");
+    return turnOn(p, f, { since, kind: "ps_renew", quote: price, check: "roxtra_private_servers get (subscription) and roxtra_wallet transactions (transactionType Purchase)." }, ps.sub.active && !ps.sub.expired, url, body);
   },
   async create(p, f) {
     const universe = posInt(p.universeId), name = nameOf(p.name), price = robux(p.expectedPrice), dryRun = p.dryRun === true;

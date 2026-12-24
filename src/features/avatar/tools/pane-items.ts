@@ -8,12 +8,12 @@ import { chip, noMatch, skeleton } from "../../../ui/flow.shared";
 import { searchField } from "../../../ui/forms.shared";
 import { select } from "../../../ui/float.shared";
 import { list } from "../../../ui/list.shared";
-import { typeChoices } from "../api/avatar.shared";
+import { dropVerdict, isAccessory, isLayered, typeChoices } from "../api/avatar.shared";
 import { classify, type PriceInfo } from "../look/cost";
 import { autoLoadAllowed, filterItems, type OwnedItem } from "../look/owned";
 import { catalogUrl } from "../look/text";
 import { failed, picture, toPrice } from "../view.shared";
-import type { Desk } from "./desk";
+import { asItem, type Desk } from "./desk";
 import type { Pane } from "./panel";
 import { ownedPage } from "./ownedPage";
 import { preview } from "./preview";
@@ -35,15 +35,17 @@ export const pane: Pane = (ctx, d) => {
   /** Over your limit it waits in the plan, but is not worn: say so here too. */
   function add(i: OwnedItem): void {
     d.addToDraft(i);
-    const no = d.look && d.plan(d.look).errors.find((e) => e.startsWith(`${i.name}: `));
-    d.say(no ? `Left out of the plan: ${no}. Take something off in Wear plan first.` : "", no ? "bad" : "good");
+    const l = d.look, p = l && d.plan(l);
+    if (!l || !p || p.assets.some((a) => a.id === i.id)) { d.say("", "good"); return; }
+    const c = d.caps(), v = dropVerdict(l.assets, [...d.draft.add.values()].filter((a) => a.id !== i.id), d.draft.remove, asItem(i), d.rules, c), why = v.ok ? i.name : v.reason, full = isAccessory(i.typeId) ? p.limits.accessories >= c.accessories : isLayered(i.typeId) && p.limits.layered >= c.layered;
+    d.say(`Left out of the plan: ${why}.${full ? " Take something off in Wear plan first." : ""}`, "bad");
   }
 
   function draw(): void {
     const hits = filterItems(d.items, filter), k = kinds.get(filter.typeId), first = k?.busy && !k.pages;
     rows.items(hits); rows.refresh();
     note.textContent = k?.wrong || first ? "" : !kinds.size ? "Pick a kind of item to load what you own of it." : `${hits.length} of ${d.items.length} loaded items`;
-    foot.replaceChildren(...(kinds.size && !first && !k?.wrong && !hits.length && (filter.q.trim() || filter.creator.trim()) ? [noMatch()] : []), ...(first ? [skeleton("text", { count: 4 })] : k?.wrong ? [failed("Couldn't load your items.", k.wrong, () => void load(filter.typeId, false))] : k?.token ? [button({ label: "Load more", busy: k.busy, onPress: () => load(filter.typeId, false) }).el] : []));
+    foot.replaceChildren(...(kinds.size && !first && !k?.wrong && !hits.length && (filter.q.trim() || filter.creator.trim()) ? [noMatch()] : []), ...(first ? [skeleton("text", { count: 4 })] : k?.wrong ? [failed("Your items couldn't be loaded.", k.wrong, () => void load(filter.typeId, false))] : k?.token ? [button({ label: "Load more", busy: k.busy, onPress: () => load(filter.typeId, false) }).el] : []));
     if (!plan) return;
     tray.replaceChildren(...(d.recent.length ? [h("span", { class: "small muted" }, "Recent"), ...d.recent.map((i) => chip({ label: i.name, pressed: inPlan(i.id), onPress: () => add(i) }).el)] : []));
     if (d.look) view?.show({ ...d.look, assets: d.plan(d.look).assets });

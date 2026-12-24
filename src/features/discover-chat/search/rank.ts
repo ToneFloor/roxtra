@@ -1,5 +1,6 @@
 // What the suggestions show, in which order, and how Roblox's four searches are read. No DOM, no network.
 import { players, robux, short } from "../../../core/format";
+import { currentPrice, parseDetails } from "../../items/public";
 import { rowsOf } from "../notify/model";
 import { posInt, str, type Sug } from "./people";
 import { matchScore, slug } from "./text";
@@ -47,8 +48,8 @@ function group(g: Row, q: string): Sug | null {
   return id && title ? { key: `group:${id}`, kind: "group", id, title, sub: members === null ? "" : `${short(members)} ${members === 1 ? "member" : "members"}`, score: matchScore(q, title), href: `/communities/${id}/${slug(title)}`, thumb: { type: "group", id }, ...verified(g["hasVerifiedBadge"]) } : null;
 }
 export function priceText(d: Row): string {
-  const limited = Array.isArray(d["itemRestrictions"]) && d["itemRestrictions"].some((x) => x === "Limited" || x === "LimitedUnique" || x === "Collectible"), resale = n(d["lowestResalePrice"]);
-  if (limited) return resale === null ? "Limited" : `Limited · from ${robux(resale)}`;
+  const limited = Array.isArray(d["itemRestrictions"]) && d["itemRestrictions"].some((x) => x === "Limited" || x === "LimitedUnique" || x === "Collectible");
+  if (limited) { const i = parseDetails(d), from = i && currentPrice(i); return from ? `Limited · from ${robux(from)}` : "Limited"; }
   if (d["isOffSale"] === true || d["priceStatus"] === "Off Sale") return "Off sale";
   const p = n(d["lowestPrice"]) ?? n(d["price"]);
   return p === 0 || (p === null && d["priceStatus"] === "Free") ? "Free" : p === null ? "" : robux(p);

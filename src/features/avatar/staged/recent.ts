@@ -42,5 +42,5 @@ export function makeRecent(ctx: Ctx, s: Stage): HTMLElement {
   s.watch(() => { const now = s.draft.map((a) => a.id).join(); if (now !== worn) { worn = now; if (data.equipped.got || data.added.got) redraw(); } });
   return h("section", { class: "stack", "aria-label": "Recent items" },
     h("div", { class: "row" }, searchField({ label: "Search recent items", onSearch: (t) => { q = t; redraw(); } }).el, kinds.el),
-    tabs<Tab>({ label: "Recent items", value: "equipped", tabs: [{ value: "equipped", label: "Recently equipped" }, { value: "added", label: "Recently added" }], panel }).el);
+    tabs<Tab>({ label: "Recent items", value: "equipped", tabs: [{ value: "equipped", label: "Worn lately" }, { value: "added", label: "Newest items" }], panel }).el);
 }

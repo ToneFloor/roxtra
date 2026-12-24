@@ -2,7 +2,8 @@
 // (profile.links). One button for five settings; with one of the four tools on alone it is that one. Nothing is loaded or asked before a press.
 import { h, type Feature, type Start } from "../../../core";
 import { iDown } from "../../../ui/icons";
-import { CONTENT, COUNTS, icon, oops, pill, real } from "../page.shared";
+import { CONTENT, COUNTS, icon, oops, real } from "../page.shared";
+import { pill } from "../pill.shared";
 
 const TOOLS = [["profile.avatar3d", "3D avatar", "avatar3d"], ["profile.avatarDownload", "Save avatar picture", "savePicture"], ["profile.passes", "Passes for sale", "passes"], ["profile.hiddenGames", "Hidden games", "hidden"]] as const;
 // profile.links. The pages have "page" in their name: the profile may show our own Inventory and Roblox's Favorites too

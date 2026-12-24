@@ -73,7 +73,7 @@ await section("switch", async () => {
 
   await b.fresh(perGame, { "roxtra.gameOutfits@42": { 555: { default: 2001 } } });
   const w = setups(), page = await b.page("/games/555/Demo", game, w.routes(start));
-  await pause(500); await page.click("#play"); const wear = page.getByRole("button", { name: "Wear it and play" }); await wear.waitFor();
+  await pause(500); await page.click("#play"); const wear = page.getByRole("button", { name: /^Wear/ }); await wear.waitFor();
   await capture(page, "wear");
   w.me = 99; await wear.click(); await pause(1500);
   check(w.sent.length === 0, "changed viewer blocks wear", writes(w));
@@ -81,7 +81,7 @@ await section("switch", async () => {
 await section("rotation", async () => {
   await b.fresh({ ...avatarOff, "avatar.tools": true, "avatar.rotator": true }, { "roxtra.outfitRotator@42": { enabled: true, userId: 42, outfitIds: [2001, 2002], intervalMinutes: 5, lastRotatedAt: 1, lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null } });
   const w = setups(), g = gate(), waiting = [], page = await b.page("/home", doc('<div id="content"><h1>Home</h1></div>'), held(w.routes(), /\/outfits\/\d+\/details|\/v2\/avatar\/avatar/, g.shut, waiting));
-  check(await soon(() => waiting.length > 0, 60_000), "a due rotation starts planning"); // a page has to be open for 20 seconds first
+  check(await soon(() => waiting.length > 0, 60_000), "a due rotation starts planning"); // never in the first seconds of a page
   await capture(page, "rotation");
   await b.set({ "avatar.rotator": false }); await pause(300); g.open(); await pause(1500);
   check(w.sent.length === 0 && !(await b.stored("roxtra.outfitRotator@42")).claim, "disabling rotation during planning releases the claim without sending wear", writes(w));
@@ -105,11 +105,11 @@ await section("inventory", async () => {
   await cards.first().waitFor();
   await capture(page, "inventory");
   check((await cards.first().locator(".nm").innerText()).trim() === "Oldest hat" && await cards.count() === 1, "reversing the sort before page one arrives uses a new cursor", await cards.allInnerTexts());
-  await box.getByRole("button", { name: "Hide on this device" }).click();
+  await box.getByRole("button", { name: /^Hide$/ }).click();
   check(await soon(async () => await cards.count() === 0), "archiving hides that item");
   await box.getByRole("checkbox", { name: "Show hidden items" }).click(); await box.getByRole("button", { name: "Unhide", exact: true }).click();
   const left = () => cards.evaluateAll((all) => all.map((c) => `${c.className}${c.closest("[data-rx-leaving]") ? " (leaving)" : ""}: ${c.innerText.replace(/\s+/g, " ")}`));
-  check(await soon(() => box.locator(".card:not(.off)").filter({ has: page.getByRole("button", { name: "Hide on this device" }) }).first().isVisible()), "restore returns the card", await left());
+  check(await soon(() => box.locator(".card:not(.off)").filter({ has: page.getByRole("button", { name: /^Hide$/ }) }).first().isVisible()), "restore returns the card", await left());
   check(await soon(async () => await cards.count() === 1), "and it is there once, with nothing left of the old one", await left());
   await page.keyboard.press("Escape"); await box.waitFor({ state: "detached" });
   check(await soon(() => hasFocus(open), 2000), "Escape returns focus to inventory launcher");
@@ -124,7 +124,7 @@ await section("avatar", async () => {
   const files = { model: JSON.stringify(fx.manifest), [fx.manifest.obj]: fx.obj, [fx.manifest.mtl]: fx.mtl, ...fx.textures };
   await page.route("https://*.rbxcdn.com/*", (r) => { const f = files[new URL(r.request().url()).pathname.slice(1)]; return f ? r.fulfill({ headers: { "access-control-allow-origin": "*" }, body: f }) : r.fallback(); });
   const tab = page.locator("[data-rx=studio-tab]"), box = page.locator("#rx-av"), go = (name) => box.getByRole("tab", { name }).click(); await tab.click();
-  const nothingYet = box.getByText("Nothing to roll yet"), ROLLER = "Outfit roller";
+  const nothingYet = box.locator("[data-rx=roller-empty]"), ROLLER = "Outfit roller";
   await box.getByText(/look code/i).first().waitFor();
   await soon(async () => await page.locator("canvas[data-frames]").count() > 0, 20_000); await pause(500);
   await capture(page, "avatar");
@@ -145,17 +145,17 @@ await section("avatar", async () => {
   });
   g.open(); // also when the step above stopped early
   await step("the roller", async () => {
-    await go(ROLLER); const slots = box.locator("[data-slot]"), before = built.length; await slots.first().getByRole("button", { name: "Roll this" }).click();
-    const apply = box.getByRole("button", { name: "Wear this look" }), owned = new Set(SHOP.map((a) => a.id));
+    await go(ROLLER); const slots = box.locator("[data-slot]"), before = built.length; await slots.first().locator("[data-act=roll]").click();
+    const apply = box.locator("[data-act=wear]"), owned = new Set(SHOP.map((a) => a.id));
     await soon(() => built.length > before); await apply.scrollIntoViewIfNeeded();
     await capture(page, "rolled");
     check(built.slice(before).some((x) => x.avatarDefinition.assets.some((a) => owned.has(a.id))), "single-slot roll updates preview", built.slice(before));
     check(await soon(() => apply.isEnabled(), 2000), "single-slot roll is actionable");
-    await slots.first().getByRole("button", { name: "Lock", exact: true }).click();
-    const names = () => slots.locator(".what > :first-child").allTextContents(), locked = (await names())[0], seen = [];
-    for (let n = 0; n < 6; n++) { await box.getByRole("button", { name: /^Roll( again)?$/ }).click(); await pause(100); seen.push(await names()); } // six times: one roll could give the same item by chance
-    check(locked !== "Not rolled yet" && seen.every((x) => x[0] === locked), "locked winner stays across rolls", [locked, seen]);
-    check(seen.at(-1).length > 1 && !seen.at(-1).includes("Not rolled yet"), "and the other slots are rolled", seen.at(-1));
+    await slots.first().locator("[data-act=lock]").click();
+    const names = () => slots.evaluateAll((all) => all.map((e) => e.dataset.won ?? "")), locked = (await names())[0], seen = [];
+    for (let n = 0; n < 6; n++) { await box.locator("[data-act=roll-all]").click(); await pause(100); seen.push(await names()); } // six times: one roll could give the same item by chance
+    check(!!locked && seen.every((x) => x[0] === locked), "locked winner stays across rolls", [locked, seen]);
+    check(seen.at(-1).length > 1 && seen.at(-1).every(Boolean), "and the other slots are rolled", seen.at(-1));
   });
   await box.getByRole("tab", { name: ROLLER }).focus(); await page.keyboard.press("Escape");
   check(await soon(async () => !await box.isVisible(), 2000) && await tab.isVisible() && w.sent.length === 0, "Escape closes avatar tools (the ROXTRA tab stays)");
@@ -164,7 +164,7 @@ await section("early", async () => {
   await b.fresh({ ...avatarOff, "avatar.tools": true, "avatar.multiEquip": true, "avatar.studio3d": false, "avatar.rotator": true, "avatar.outfitPerGame": true });
   const w = setups(), g = gate(), page = await b.page("/my/avatar", narrow(), held(w.routes(), /\/v2\/avatar\/avatar$/, g.shut)), box = page.locator("#rx-av");
   await page.locator("[data-rx=studio-tab]").click(); await box.getByRole("tab", { name: "Outfit roller" }).click(); g.open();
-  check(await soon(() => box.getByText("Nothing to roll yet").isVisible()), "opening Roller while loading settles");
+  check(await soon(() => box.locator("[data-rx=roller-empty]").isVisible()), "opening Roller while loading settles");
   await capture(page, "early");
   check(!w.reads.includes("outfits"), "hidden tabs do not fetch outfits", w.reads);
 });

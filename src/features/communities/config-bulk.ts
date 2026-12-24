@@ -8,7 +8,7 @@ import { checkbox, toggle } from "../../ui/forms.shared";
 import { toast } from "../../ui/toast.shared";
 import { confirm } from "../../ui/window.shared";
 import { here, type Tools } from "./config-tabs";
-import { assignable, BULK_GAP, planBulk, type Action, type Me, type Member, type Role } from "./members";
+import { assignable, BULK_GAP, planBulk, spared, type Action, type Me, type Member, type Role } from "./members";
 import { afterRun, tally } from "./outcome";
 import { changeMembers } from "./runs";
 
@@ -17,8 +17,8 @@ export type BulkBar = { readonly el: HTMLElement; /** They came late. */ roles(a
 
 export function bulkBar(c: Tools, me: Me, roles: readonly Role[], data: Data): BulkBar {
   let on = false, run: AbortController | null = null, asking = false, targets: readonly Role[] = [], target = "";
-  const offer = (all: readonly Role[]) => { targets = assignable(all, me.rank); target = String(targets[0]?.id ?? ""); return { value: target, choices: targets.map((r) => ({ value: String(r.id), label: `${r.name} (rank ${r.rank})` })) }; };
-  const never = (m: Member) => m.userId === me.userId ? "This is you" : m.rank >= me.rank ? "Same or higher rank than you" : "", reach = () => data.shown().filter((m) => !never(m));
+  const offer = (all: readonly Role[]) => { targets = assignable(all, me.rank); if (!targets.some((r) => String(r.id) === target)) target = String(targets[0]?.id ?? ""); return { value: target, choices: targets.map((r) => ({ value: String(r.id), label: `${r.name} (rank ${r.rank})` })) }; };
+  const reach = () => data.shown().filter((m) => !spared(m, me));
   const main = toggle({ label: "Enable bulk actions", onChange: (v) => { on = v; if (!v) data.picked.clear(); data.draw(); } });
   const every = checkbox({ label: "Select shown", onChange: (v) => { for (const m of reach()) if (v) data.picked.add(m.userId); else data.picked.delete(m.userId); data.draw(); } });
   const clear = button({ label: "Clear", size: "s", kind: "quiet", onPress: () => { data.picked.clear(); data.draw(); } });
@@ -67,5 +67,5 @@ export function bulkBar(c: Tools, me: Me, roles: readonly Role[], data: Data): B
     pick.el.hidden = role.el.hidden = !targets.length; stop.el.hidden = !run; if (!run) stop.set({ label: "Stop", busy: false }); count.textContent = `${number(data.picked.size)} selected`;
   };
   draw();
-  return { el, roles: (all) => { pick.set(offer(all)); draw(); }, on: () => on && !run, running: () => !!run, why: (m) => never(m) || (run ? "Changes are running" : on ? "" : 'Switch on "Enable bulk actions" first'), draw };
+  return { el, roles: (all) => { pick.set(offer(all)); draw(); }, on: () => on && !run, running: () => !!run, why: (m) => spared(m, me) || (run ? "Changes are running" : on ? "" : 'Switch on "Enable bulk actions" first'), draw };
 }

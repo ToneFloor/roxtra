@@ -21,16 +21,16 @@ await run("insights", { settings: { "trades.rules": true, "trades.live": true } 
   await page.getByRole("button", { name: "Trade insights" }).click();
 
   await step("rules that are read late", async () => {
-    const save = panel.getByRole("button", { name: "Save rules" });
-    await press(panel.getByRole("tab", { name: "Rules" })); await page.waitForTimeout(1500); check("the Rules tab waits for them", !await save.count() && !/not loaded/.test(await words()), await words());
-    go(); await save.waitFor(); check("and fills in by itself", await panel.getByLabel("Always flag these user IDs").inputValue() === "21"); await shot(page, "insights-rules-late");
+    const save = panel.locator('[data-do="save"]');
+    await press(panel.getByRole("tab", { name: "Rules" })); await page.waitForTimeout(1500); check("the Rules tab waits for them", !await save.count() && !await panel.getByRole("alert").count(), await words());
+    go(); await save.waitFor(); check("and fills in by itself", await panel.locator('[data-rule="blockedUserIds"]').inputValue() === "21"); await shot(page, "insights-rules-late");
   });
   go(); await press(panel.getByRole("tab", { name: "Received" })); await red.waitFor();
 
   await step("Live and the rules", async () => {
     check("live: one flagged, one left alone for its projected item", /1 trade would be declined\. 1 trade left alone/.test(await words()), await words());
     await b.set({ "trades.live": false }); await until(page, "the button is gone", async () => !await red.count());
-    check("Live switched off while it is open: no button, and it says dry run", /Rules: dry run/.test(await words()) && /Would decline: Loser is on your blocked list/.test(await words()), await words());
+    check("Live switched off while it is open: no button, and it says dry run", /Rules: dry run/.test(await words()) && /Would decline: .*Loser/.test(await words()), await words());
     await b.set({ "trades.rules": false }); await until(page, "the tab is gone", async () => !await panel.getByRole("tab", { name: "Rules" }).count());
     check("the rules switched off: nothing is judged", !/Would decline|dry run|left alone/.test(await words()) && await rows.count() === 3, await words());
     await b.set({ "trades.rules": true, "trades.live": true }); await red.waitFor(); check("on again: the tab and the button are back", await panel.getByRole("tab", { name: "Rules" }).count() === 1);
@@ -58,8 +58,8 @@ await run("insights", { settings: { "trades.rules": true, "trades.live": true } 
     await press(box.getByRole("button", { name: "Clear filters" })); await until(page, "all are back", async () => await rows.count() === 3);
     check("and says so in both places", await filter.innerText() === "Filter" && /Any result/.test(await box.innerText()), [await filter.innerText(), await box.innerText()]);
     await page.keyboard.press("Escape"); await box.waitFor({ state: "detached" });
-    await search.fill("nobody has this"); await panel.getByText("Nothing matches", { exact: true }).waitFor(); check("nothing matches: one way out, in the message", await clear.count() === 1); await shot(page, "insights-none");
-    await press(clear); await until(page, "all are back", async () => await rows.count() === 3); check("it empties the search too", await search.inputValue() === "" && !await clear.count());
+    await search.fill("nobody has this"); await panel.getByText("Nothing matches", { exact: true }).waitFor(); check("no hit for a word: no filter to clear", await clear.count() === 0 && /Try another word/.test(await panel.innerText())); await shot(page, "insights-none");
+    await search.fill(""); await until(page, "all are back", async () => await rows.count() === 3);
     await search.fill("winner"); await until(page, "one is left", async () => await rows.count() === 1);
     await b.set({ "trades.filter": false }); await until(page, "no filter, no field", async () => await rows.count() === 3 && !await search.isVisible()); check("searching switched off: every trade shows again", true);
     await b.set({ "trades.filter": true }); await search.waitFor(); check("on again: an empty field", await search.inputValue() === "");

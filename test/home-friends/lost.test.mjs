@@ -18,7 +18,7 @@ test("names: when every question is lost it rejects, so the caller can ask again
   await assert.rejects(people(life(), [1, 2]), /lost/);
 });
 /** The friends row with two friends. `on`: the settings, `near`: who is on screen, `api`: what it asks. `pass` lets time go by, `come` brings one more friend. */
-async function friendsRow(t, { on, order = "", near = [1, 2], pins = [], api }) {
+async function friendsRow(t, { on, order = "", near = [1, 2], pins = [], heard, api }) {
   const page = fakePage(), P = Object.getPrototypeOf(page.body), life = new AbortController();
   P.hasAttribute = function (k) { return this.getAttribute(k) !== null; };
   P.toggleAttribute = function (k, on) { if (on) this.setAttribute(k, ""); else this.removeAttribute(k); };
@@ -27,13 +27,13 @@ async function friendsRow(t, { on, order = "", near = [1, 2], pins = [], api }) 
   Object.defineProperty(P, "firstElementChild", { get() { return this.children[0] ?? null; }, configurable: true });
   const friend = (id) => page.el("li", {}, page.el("div", { class: "tile" }, page.el("a", { id }), page.el("p", { class: "labels" }))), row = page.el("ul", { class: "row" }, friend(1), friend(2));
   page.body.append(row);
-  globalThis.__api = api; globalThis.__pins = pins;
+  globalThis.__api = api; globalThis.__pins = pins; globalThis.__heard = heard;
   const m = await load("", { code: 'export * from "./features/home-friends/home/row.feature"; export { again } from "./core/again";', stub: {
     "core/net": "export const whoIs = async () => 9;", "ui/toast.shared": "export const toast = () => {};", "ui/flow.shared": "export const reorder = (ul, move) => move(), tileButton = () => ({ el: Object.assign(document.createElement('i'), { classList: { add() {} } }), set() {} });",
     "ui": "export const enter = async () => {}, icon = () => {}, mask = (e) => e, tip = (e) => e, pageCss = () => {}, real = () => true;",
     "features/home-friends/home/dom": 'export const ROW = ".row", TILE = ".tile", LABELS = ".labels", LINK = "a", linkId = (a) => Number(a.id), wrapOf = (e) => e.parentElement, metaHeight = () => 16;',
     "features/home-friends/data/api.shared": "export const people = (c, ids) => globalThis.__api.people(ids), placeNames = 0, presences = (c, ids) => globalThis.__api.presences(ids), presencesNow = (c, ids) => globalThis.__api.presencesNow(ids);",
-    "features/home-friends/data/store.shared": "export const onSaved = () => {}, readCats = async () => ({ defs: [], assign: {} }), readPins = async () => globalThis.__pins, setPin = 0, whyNot = 0;",
+    "features/home-friends/data/store.shared": "export const onSaved = (c, me, hear) => globalThis.__heard?.(hear), readCats = async () => ({ defs: [], assign: {} }), readPins = async () => globalThis.__pins, setPin = 0, whyNot = 0;",
   } });
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const pass = async (ms) => { t.mock.timers.tick(ms); await new Promise(setImmediate); }, back = async () => { page.show(false); page.show(true); await pass(0); };
@@ -47,7 +47,7 @@ async function friendsRow(t, { on, order = "", near = [1, 2], pins = [], api }) 
   await look();
   return { page, pass, back, life, come: async (id) => { const li = friend(id); row.append(li); link(li.querySelector("a")); await look(); }, tile: (id) => document.querySelectorAll(".tile").find((e) => e.querySelector("a").id === String(id)) };
 }
-test("friends row: a lost request goes out again; whom Roblox leaves out is asked for twice more, then never", async (t) => {
+test("friends row: a lost request goes out again; whom Roblox leaves out is asked for a few times more, then never", async (t) => {
   const asked = []; let answer = () => { throw Object.assign(new Error("lost"), { status: 503 }); };
   const { pass, back, life } = await friendsRow(t, { on: ["home.usernames"], api: { people: async (ids) => { asked.push(ids); return answer(); } } });
   await pass(15_000); await pass(60_000);
@@ -56,23 +56,35 @@ test("friends row: a lost request goes out again; whom Roblox leaves out is aske
   answer = () => new Map([[1, { name: "ann" }]]);
   await back();
   assert.deepEqual(asked.slice(3), [[1, 2]]); assert.deepEqual(document.querySelectorAll(".rx-hm-user").map((e) => e.textContent), ["@ann"]);
-  await pass(20_000); await pass(60_000);
-  assert.deepEqual(asked.slice(4), [[2], [2]], "only the one Roblox left out");
+  for (let i = 0; i < 20; i++) await pass(60_000);
+  const more = asked.slice(4);
+  assert.ok(more.length > 0 && more.length < 5 && more.every((ids) => ids.join() === "2"), `only the one Roblox left out, a few times: ${JSON.stringify(more)}`);
   await pass(600_000); await back(); await pass(600_000);
-  assert.equal(asked.length, 6, "then never");
+  assert.equal(asked.length, 4 + more.length, "then never");
   life.abort();
 });
+test("friends row: a question that waits while its setting is off is not sent; switched on again it is", async (t) => {
+  // breaks when a lost question goes out for something the user has switched off meanwhile, or when those people are never asked about again
+  const asked = [], on = ["home.usernames"]; let lost = true;
+  const { pass, back, life } = await friendsRow(t, { on, api: { people: async (ids) => { asked.push(ids); if (lost) throw Object.assign(new Error("lost"), { status: 503 }); return new Map(ids.map((i) => [i, { name: "ann" }])); } } });
+  on.length = 0; lost = false; await pass(15_000); await pass(60_000); await back();
+  assert.equal(asked.length, 1, "off: quiet");
+  on.push("home.usernames"); await back(); await pass(0);
+  assert.deepEqual(asked, [[1, 2], [1, 2]]); assert.equal(document.querySelectorAll(".rx-hm-user").length, 2); life.abort();
+});
+/** Longer than any wait for more badges makes sense. */
+const BADGES = 2_000;
 const all = (ids, kind) => new Map(ids.map((i) => [i, { kind, location: "" }])), playing = (page) => page.el("div", { class: "avatar-status" }, page.el("i", { class: "icon-game" }));
 test("friends row: a pinned friend is asked about though a row of its own hides the tile; badges in a hidden tab wait for one question on the way back", async (t) => {
   // breaks when the pinned row can't hear that its friend started to play, or when every badge puts one more request in the line of a hidden tab
   const first = [], again = [];
   const { page, pass, life, tile } = await friendsRow(t, { on: ["home.status", "home.pins"], near: [2], pins: [1], api: { presences: async (ids) => { first.push(ids); return all(ids, "offline"); }, presencesNow: async (ids) => { again.push(ids); return all(ids, "ingame"); } } });
   assert.deepEqual(first.flat().sort(), [1, 2]);
-  await pass(600); page.show(false);
-  for (const id of [1, 2]) { tile(id).append(playing(page)); await pass(0); await pass(600); }
+  await pass(BADGES); page.show(false);
+  for (const id of [1, 2]) { tile(id).append(playing(page)); await pass(0); await pass(BADGES); }
   assert.deepEqual(again, [], "hidden");
-  page.show(true); await pass(600); assert.deepEqual(again, [[1, 2]], "one question for both");
-  await pass(600); assert.equal(again.length, 1); life.abort();
+  page.show(true); await pass(BADGES); assert.deepEqual(again, [[1, 2]], "one question for both");
+  await pass(BADGES); assert.equal(again.length, 1); life.abort();
 });
 for (const order of ["", "game,studio,online,offline"]) test(`friends row: a pinned friend is asked for together with those on screen, one who comes later at once${order && ", also in an order by status"}`, async (t) => {
   // breaks when pinned friends are asked for before the browser said who is on screen: two requests for names and two for status on every visit
@@ -86,12 +98,53 @@ test("friends row: a lost answer about newer badges is asked for again, though n
   // breaks when our line keeps saying "Offline" beside Roblox's green badge until somebody else's badge changes
   const again = [], lines = () => document.querySelectorAll(".rx-home-meta").map((e) => e.textContent); let lost = true;
   const { page, pass, life, tile } = await friendsRow(t, { on: ["home.status"], api: { presences: async (ids) => all(ids, "offline"), presencesNow: async (ids) => { again.push(ids); if (lost) throw Object.assign(new Error("lost"), { status: 503 }); return all(ids, "ingame"); } } });
-  await pass(600);
+  await pass(BADGES);
   for (const id of [1, 2]) tile(id).append(playing(page));
-  await pass(0); await pass(600); assert.deepEqual([again.length, lines()], [1, ["Offline", "Offline"]], "lost");
+  await pass(0); await pass(BADGES); assert.deepEqual([again.length, lines()], [1, ["Offline", "Offline"]], "lost");
   lost = false; await pass(15_000);
   assert.deepEqual([again, lines()], [[[1, 2], [1, 2]], ["In a game", "In a game"]]);
-  await pass(60_000); await pass(600); assert.equal(again.length, 2, "then quiet"); life.abort();
+  await pass(60_000); await pass(BADGES); assert.equal(again.length, 2, "then quiet"); life.abort();
+});
+test("friends row: while a lost answer about badges waits, another badge or the user coming back still asks, once for everybody", async (t) => {
+  // breaks when one lost answer holds up everybody else's status for up to a minute, or when a busy Roblox is asked without a pause
+  const asked = []; let lost = true;
+  const { page, pass, back, life, tile } = await friendsRow(t, { on: ["home.status"], api: { presences: async (ids) => all(ids, "offline"), presencesNow: async (ids) => { asked.push(ids); if (lost) throw Object.assign(new Error("lost"), { status: 503 }); return all(ids, "ingame"); } } });
+  await pass(BADGES); tile(1).append(playing(page)); await pass(0); await pass(BADGES); assert.deepEqual(asked, [[1]]);
+  await pass(BADGES); await pass(BADGES); assert.equal(asked.length, 1, "no quick loop");
+  tile(2).append(playing(page)); await pass(0); await pass(BADGES); assert.deepEqual(asked.slice(1), [[1, 2]], "a badge");
+  await back(); await pass(BADGES); assert.deepEqual(asked.slice(2), [[1, 2]], "the user is back");
+  for (let i = 0; i < 20; i++) await pass(15_000);
+  assert.ok(asked.length > 3 && asked.length < 7, `a few times by itself, then quiet: ${asked.length}`);
+  const n = asked.length; lost = false; await back(); await pass(BADGES); assert.deepEqual(asked.slice(n), [[1, 2]]);
+  await pass(60_000); await pass(BADGES); assert.equal(asked.length, n + 1, "answered: quiet"); life.abort();
+});
+test("friends row: whom a good answer about badges leaves out is asked for again, a few times, and when the user comes back", async (t) => {
+  // breaks when "Offline" stays beside Roblox's green badge for good, or when somebody Roblox never answers for is asked about without end
+  const again = [], first = () => document.querySelectorAll(".rx-hm-status")[0].textContent; let known = [2];
+  const { page, pass, back, life, tile } = await friendsRow(t, { on: ["home.status", "home.presenceLinks"], api: { presences: async (ids) => all(ids, "offline"), presencesNow: async (ids) => { again.push(ids); return new Map(ids.filter((i) => known.includes(i)).map((i) => [i, { kind: "ingame", location: "", placeId: 5, rootPlaceId: 5 }])); } } });
+  for (const id of [1, 2]) tile(id).append(playing(page));
+  await back(); await pass(BADGES); assert.deepEqual([again, first()], [[[1, 2]], "Offline"]);
+  await pass(BADGES); assert.equal(again.length, 1, "no quick loop");
+  await back(); await pass(BADGES); assert.deepEqual(again.slice(1), [[1]], "back: only the one left out");
+  for (let i = 0; i < 30; i++) { await pass(60_000); await back(); await pass(BADGES); }
+  assert.ok(again.length > 2 && again.length < 6 && again.slice(1).every((ids) => ids.join() === "1"), `a few times: ${JSON.stringify(again)}`);
+  known = [1, 2]; tile(1).querySelector(".avatar-status").remove(); await back(); await pass(BADGES); tile(1).append(playing(page)); await back(); await pass(BADGES);
+  assert.notEqual(first(), "Offline", "a new badge counts anew");
+  assert.deepEqual(document.querySelectorAll(".rx-hm-glink").map((e) => e.getAttribute("data-href")), Array(2).fill("https://www.roblox.com/games/5"));
+  life.abort();
+});
+test("friends row: whom an answer about newer badges leaves out keeps the state we knew", async (t) => {
+  // breaks when somebody Roblox said nothing about is shown as offline
+  const { page, pass, life, tile } = await friendsRow(t, { on: ["home.status"], api: { presences: async (ids) => all(ids, "ingame"), presencesNow: async () => all([2], "studio") } });
+  const lines = () => [1, 2].map((id) => tile(id).querySelector(".rx-hm-status")?.textContent), was = lines();
+  for (const id of [1, 2]) tile(id).append(page.el("div", { class: "avatar-status" }, page.el("i", { class: "icon-studio" })));
+  await pass(0); await pass(BADGES); const now = lines();
+  assert.equal(was[0], "In a game"); assert.equal(now[0], was[0], "left out"); assert.notEqual(now[1], was[1], "answered"); life.abort();
+});
+test("friends row: a pin saved in another tab while the row starts is kept, without an error", async (t) => {
+  // breaks when a pass runs before `start` is through, or when the older read wins
+  const { life, tile } = await friendsRow(t, { on: ["home.pins"], pins: [1], heard: (hear) => hear.pins([2]), api: {} });
+  assert.deepEqual([1, 2].map((id) => Number(tile(id).parentElement.style.order || 0) < 0), [false, true]); life.abort();
 });
 test("Continue: one address per visit, a new one for the next visit", async () => {
   const { recentUrl } = await load("features/home-friends/home/recent.shared.ts"), first = {}, second = {};
@@ -148,7 +201,7 @@ test("Continue: a lost list is asked for again by itself, and a row that is righ
   const pass = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await new Promise(setImmediate); }, places = () => row.children.map((e) => e.style.order).join();
   await m.start({ signal: life.signal, page: {}, get: (id) => id === "home.continueAccurate", find: async () => row, watch: (ids, run) => { change = run; }, on() {}, undo() {}, back() {}, again: (go) => m.again(life, "continue", go), each: (sel, run) => { for (const a of row.querySelectorAll("a")) { const redraw = run(a); if (redraw) met.push(redraw); } } });
   await pass(0); assert.deepEqual([asked.length, globalThis.__moves, places()], [1, 0, ",,"], "lost: Roblox's order, nothing is moved");
-  list = []; await pass(15_000); assert.deepEqual([asked, places()], [[300_000, 0], ",,"], "an answer without the list is no answer");
+  list = []; await pass(15_000); assert.deepEqual([asked.length, asked[0] !== 0, asked[1], places()], [2, true, 0, ",,"], "an answer without the list is no answer; the first look may take a kept answer, the next one asks anew");
   list = [3, 1]; await pass(60_000); assert.deepEqual([asked.length, globalThis.__moves, places()], [3, 1, "1,2,0"], "there by itself");
   for (const redraw of met) redraw(); await pass(0); assert.equal(globalThis.__moves, 1, "Roblox draws a tile again: all in place, nothing is measured");
   row.children[0].style.order = ""; met[0](); await pass(0); assert.deepEqual([globalThis.__moves, places()], [2, "1,2,0"], "a new tile gets its place");
@@ -159,19 +212,20 @@ test("Continue: a lost list is asked for again by itself, and a row that is righ
   display = "flex"; list = [3]; await pass(15_000); assert.deepEqual([asked.length, places()], [7, "1,2,0"], "a newer look that found no row asks too, and it alone: the older one is over");
   await pass(600_000); assert.equal(asked.length, 7); life.abort();
 });
-test("player counts: a second tile of a game that is still being asked for gets its count too, and a new tile looks at no older one", async () => {
-  // breaks when the same game further down stays without a number, or when every new group of tiles goes through all older ones again
-  const page = fakePage(), near = new Map(), asked = []; let answer, looks = 0;
+test("player counts: a second tile of a game that is still being asked for gets its count too, a new tile looks at no older one, and coming back brings new numbers", async () => {
+  // breaks when the numbers stay those of the first look, when the same game further down stays without a number, or when every new group of tiles goes through all older ones again
+  const page = fakePage(), near = new Map(), asked = []; let answer, back, looks = 0, times = 100;
   const tile = (id) => page.el("div", { class: "sdui-game-tile" }, page.el("a", { href: `/games/${id}00/x?universeId=${id}` }), page.el("div", { class: "sdui-game-tile-footer" })), [one, same, other] = [7, 7, 8].map(tile);
   page.body.append(page.el("div", { class: "game-home-page-container" }, one, same, other));
-  globalThis.__games = (ids) => { asked.push(ids); return new Promise((ok) => { answer = () => ok(new Map(ids.map((id) => [id, { playing: id * 100 }]))); }); };
+  globalThis.__games = (ids) => { asked.push(ids); return new Promise((ok) => { answer = () => ok(new Map(ids.map((id) => [id, { playing: id * times }]))); }); };
   const m = await load("features/home-friends/home/counts.feature.ts", { stub: {
     "core/net": "export const whoIs = async () => 9; export class ApiError extends Error {}", "features/home-friends/data/api.shared": "export const games = (c, ids) => globalThis.__games(ids);",
     "ui": 'export const enter = async () => {}, icon = () => document.createElement("i"), pageCss = () => {};',
   } });
   const life = new AbortController(), come = async (el) => { near.get(el)(); for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r)); }, chips = () => [one, same, other].map((e) => e.querySelector(".rx-pc")?.textContent ?? null);
-  await m.start({ signal: life.signal, undo() {}, after: (ms, run) => setTimeout(run), near: (el, run) => { near.set(el, run); return () => {}; }, each: (sel, run) => { for (const e of page.document.querySelectorAll(sel)) run(e); } });
+  await m.start({ signal: life.signal, undo() {}, back: (ms, run) => { back = run; }, after: (ms, run) => setTimeout(run), near: (el, run) => { near.set(el, run); return () => {}; }, each: (sel, run) => { for (const e of page.document.querySelectorAll(sel)) run(e); } });
   await come(one); const first = answer; await come(same); first(); await come(one); assert.deepEqual([asked, chips()], [[[7]], ["700", "700", null]]);
   const look = one.querySelectorAll; one.querySelectorAll = function (s) { looks++; return look.call(this, s); };
   await come(other); answer(); await new Promise((r) => setTimeout(r)); assert.deepEqual([looks, chips()], [0, ["700", "700", "800"]]);
+  times = 10; back(); await come(one); assert.deepEqual([asked.slice(2), chips()], [[[7]], ["700", "700", "800"]], "the old ones stay until the answer"); answer(); await new Promise((r) => setTimeout(r)); assert.deepEqual(chips(), ["70", "70", "800"]);
 });

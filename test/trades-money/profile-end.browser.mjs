@@ -20,23 +20,23 @@ await run("profile end", {}, async (b, check) => {
   check("the end holds Limiteds alone", await end.getByText("Game completion").count() === 0);
   const open = (p) => p.getByRole("button", { name: "Game completion" }).click(), win = page.getByRole("dialog", { name: "Game completion" }), reads = () => asked.filter((u) => /badges\.roblox/.test(u)).length;
   const gap = () => page.evaluate(() => document.querySelector("#tiles").getBoundingClientRect().top - document.querySelector(".profile-carousel").getBoundingClientRect().top); check("the button moves nothing", await gap() === 42, await gap());
-  await open(page); await win.getByText("2 of 4 badges").waitFor(); check("a complete scan is saved", (await until(page, "saved", () => stored(b, "roxtra.completion.21"))).badges === 2);
+  await open(page); await win.getByText(/2 of 4/).waitFor(); check("a complete scan is saved", (await until(page, "saved", () => stored(b, "roxtra.completion.21"))).badges === 2);
   await page.waitForTimeout(500); await shot(page, "completion-dark"); await page.keyboard.press("Escape"); await win.waitFor({ state: "detached" }); const before = reads();
-  await open(page); await win.getByText("2 of 4 badges").waitFor(); check("opened again: the saved result, nothing read", reads() === before, [before, reads()]);
+  await open(page); await win.getByText(/2 of 4/).waitFor(); check("opened again: the saved result, nothing read", reads() === before, [before, reads()]);
   await win.getByRole("button", { name: /Obby/ }).click(); const d = page.getByRole("dialog", { name: "Obby" }); await d.getByText(/^Earned /).first().waitFor(); check("the game's badges with their dates", await d.getByText("Not earned").count() === 2); await page.close();
   await b.worker.evaluate(() => chrome.storage.local.remove(["roxtra.completion.21", "roxtra.completion.index"]));
 
   // a read that never ends by itself: each page of badges points to another one
   let n = 0; const slow = await b.page("/users/21/profile", profile, routes({ "https://badges.roblox.com/v1/users/21/badges?*": async () => { n++; await new Promise((r) => setTimeout(r, 150)); return { json: list([badge(n, 11)], `c${n}`) }; } }));
   const w = slow.getByRole("dialog", { name: "Game completion" }), rests = async () => { await slow.waitForTimeout(400); const was = n; await slow.waitForTimeout(1200); return n === was; };
-  await open(slow); await until(slow, "reading", () => n > 2); await w.getByRole("button", { name: "Stop" }).click(); await w.getByText("Stopped. Nothing was saved.").waitFor(); check("Stop ends the reading", await rests(), n);
-  let had = n; await w.getByRole("button", { name: "Read again" }).click(); await until(slow, "reading again", () => n > had + 2); await w.getByRole("button", { name: "Close" }).click(); await w.waitFor({ state: "detached" }); check("closing the window ends the reading", await rests(), n);
+  await open(slow); await until(slow, "reading", () => n > 2); await w.getByRole("button", { name: "Stop" }).click(); await w.getByRole("button", { name: /again/i }).waitFor(); check("Stop ends the reading", await rests(), n);
+  let had = n; await w.getByRole("button", { name: /again/i }).click(); await until(slow, "reading again", () => n > had + 2); await w.getByRole("button", { name: "Close" }).click(); await w.waitFor({ state: "detached" }); check("closing the window ends the reading", await rests(), n);
   had = n; await open(slow); await until(slow, "reads at once", () => n > had + 1); await b.set({ "completion.enabled": false }); await w.waitFor({ state: "detached" });
   check("switched off: window, button and reading are gone", await rests() && await slow.getByRole("button", { name: "Game completion" }).count() === 0); check("nothing of it was saved", !await stored(b, "roxtra.completion.21")); await b.set({ "completion.enabled": true }); await slow.close();
   const none = await b.page("/users/21/profile", profile.replace(badges, ""), routes()); await none.waitForTimeout(1500); check("no Badges section: no button", await none.getByRole("button", { name: "Game completion" }).count() === 0); await none.close();
 
   const half = await b.page("/users/21/profile", profile, routes({ "https://badges.roblox.com/v1/users/21/badges?*": async (q) => (/cursor=b/.test(q.url()) ? { status: 400 } : { json: list([badge(1, 11)], "b") }) }));
-  await open(half); await half.getByText(/this is incomplete and was not saved/).waitFor(); await half.waitForTimeout(500);
+  await open(half); await half.getByText(/not saved/i).waitFor(); await half.waitForTimeout(500);
   check("half a scan is said and not saved", !await stored(b, "roxtra.completion.21")); await half.close();
   await b.set({ "limiteds.usd": "off" }); const plain = await b.page("/users/21/profile", profile.replace("dark-theme", "light-theme").replace("</head>", "<style>body{background:#fff!important}</style></head>"), routes()); await plain.evaluate(() => scrollTo(0, 9e9)); await plain.getByRole("heading", { name: "Limiteds" }).waitFor(); check("off: no dollars", await dollars(plain.locator("#rx-limiteds")) === "0,0", await dollars(plain.locator("#rx-limiteds")));
   await b.set({ "limiteds.usd": "buy" }); await plain.reload(); await plain.evaluate(() => scrollTo(0, 9e9)); await plain.getByRole("heading", { name: "Limiteds" }).waitFor(); await dollars(plain.locator("#rx-limiteds")); await look(plain, "limiteds-light"); await plain.close();

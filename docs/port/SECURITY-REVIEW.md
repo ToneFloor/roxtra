@@ -278,7 +278,7 @@ Together with Copy outfit's Buy missing (next section, which reuses its pure hal
   "Not sent". Shop lines use quickbuy's `offerFromAsset/offerFromBundle` + `purchaseRequest` unchanged.
 - **Resale (new).** Only for a ticked Limited: `GET apis.roblox.com/marketplace-sales/v1/item/{collectibleItemId}/resellers?limit=10`
   (fresh), cheapest valid listing (UUID ids, positive integer price), then `POST .../purchase-resale` with the purchase-item body
-  plus `collectibleItemInstanceId` and `rentalOptionDays: null` (shape from RoGold's request schema; NOT yet verified live).
+  plus `collectibleItemInstanceId` and `rentalOptionDays: null` (shape NOT yet verified live).
   `expectedPrice` = the listing price, which must equal the price shown in the confirm.
 - **Unit-tested invariants** (mocked IO): exactly one send per confirmed line; nothing for excluded lines; no resale without the
   tick; stop on price change, refusal, off-sale, failed re-read, account switch, short balance; no retry on status 0/500/503 or a

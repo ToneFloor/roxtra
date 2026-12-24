@@ -32,7 +32,7 @@ const NO_BODY = "Couldn't load the body.", BARE = "One of the items is broken, a
 const AWAKE = 20_000, AWAKE_STILL = 1500, STEP = 0.1, SLICE = 8, PATIENCE = 1500, SMALL = 150, TURNS = 48, /** after a driver reset the picture is mostly back within a second */ BACK_IN = 5000;
 /** Where the floor shadow's light stands: in front, so the shadow falls behind the figure. The light on the figure itself comes from the side, as Roblox has it. */
 const SHADOW: V3 = [-0.05, 1, -0.9];
-const EMPTY: ReturnType<typeof bounds> = { tall: 5, mid: [0, 4.6, 0], box: { lo: [-2, 0, -1], hi: [2, 5, 1] }, head: { lo: [-0.6, 4, -0.6], hi: [0.6, 5.2, 0.6] } };
+const EMPTY: ReturnType<typeof bounds> = { tall: 5, reach: 0, mid: [0, 4.6, 0], box: { lo: [-2, 0, -1], hi: [2, 5, 1] }, head: { lo: [-0.6, 4, -0.6], hi: [0.6, 5.2, 0.6] } };
 const pause = (ms = 0) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 
 export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) => void, signal: AbortSignal, ahead: Ahead | null = null) {
@@ -162,7 +162,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     pose(p: Pose | null) {
       const m = motion.what; if (p && !posed && !motion.held && m && "move" in m && m.move === "idle") { stood = true; motion.look(null); }
       if (stood) { motion.play(p?.kind === "head" && p.old ? null : { move: "idle" }); if (p) void motion.freeze(null); else stood = false; } // Roblox's own headshot has the rest pose
-      posed = p; view.pose(p ? () => { const b = framed(); return poseShot(posed ?? p, b.box, b.head, b.mid, b.tall, now?.figure.type === "R6"); } : null); wake();
+      posed = p; view.pose(p ? () => { const b = framed(); return poseShot(posed ?? p, b.box, b.head, b.mid, b.tall, b.reach); } : null); wake();
     },
     studio(s: Studio | null) { if (!s) { aims.sun = aims.moon = null; if (stare) { stare = null; motion.look(null); } } studio = s; view.lens(s?.fov ?? null); wake(); },
     stare(on: boolean) { stare = on ? eye() : null; const to = stare; motion.look(to ? () => to : null, Infinity); wake(); },

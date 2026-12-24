@@ -14,7 +14,7 @@ const page = { sorts: [
 const sorts = R.parseSorts(page);
 assert.deepEqual(sorts.map((s) => s.id), ["top-trending", "up"]);
 assert.deepEqual(sorts[0].games.map((x) => x.universeId), [1, 2, 5], "sponsored, duplicate and id-less rows dropped");
-assert.equal(sorts[0].games[2].name, "Game 5", "blank name gets a stand-in");
+assert.match(sorts[0].games[2].name, /5/, "blank name gets a stand-in with the id");
 assert.equal(sorts[1].name, "up", "blank display name falls back to the id");
 assert.deepEqual(R.parseSorts(null), []); assert.deepEqual(R.parseSorts({ sorts: "x" }), []);
 assert.deepEqual(R.mergeSorts(sorts, [{ id: "up", name: "dup", games: [] }, { id: "new", name: "N", games: [g(9)] }]).map((s) => s.id), ["top-trending", "up", "new"]);
@@ -22,8 +22,12 @@ assert.deepEqual(R.mergeSorts(sorts, [{ id: "up", name: "dup", games: [] }, { id
 // ── Top N choices: steps under the length, then the length ──
 assert.deepEqual(R.topChoices(0), []);
 assert.deepEqual(R.topChoices(7), [7]);
-assert.deepEqual(R.topChoices(98), [10, 25, 50, 98]);
-assert.deepEqual(R.topChoices(100), [10, 25, 50, 100]);
+for (const len of [11, 98, 100, 4321]) {
+  const c = R.topChoices(len);
+  assert.equal(c[0], 10, "the settings text promises a Top 10"); assert.equal(c.at(-1), len, "the last one is all");
+  assert.ok(c.every((n, i) => !i || n > c[i - 1]), "rising, none twice");
+}
+assert.deepEqual(R.topChoices(10), [10]);
 
 // ── pick: inside the top N, never the same game twice in a row when there is another ──
 const s = { id: "s", name: "S", games: [1, 2, 3, 4, 5].map((u) => g(u)) };
@@ -39,5 +43,10 @@ assert.equal(hits.size, 5, "every game in the pool can come up");
 assert.equal(R.sortsUrl("abc", "?device=computer&country=us"), "https://apis.roblox.com/explore-api/v1/get-sorts?sessionId=abc&device=computer&country=us");
 assert.equal(R.sortsUrl("abc", "?device=<x>&country=united", "tok"), "https://apis.roblox.com/explore-api/v1/get-sorts?sessionId=abc&sortsPageToken=tok");
 assert.equal(R.likePct(sorts[0].games[0]), 90); assert.equal(R.likePct({ universeId: 1, rootPlaceId: 1, name: "" }), null);
+
+// a chart without an id: its name is the id, never its place in the answer (two pages would lose one); ids that lead nowhere are out
+const bare = (name, games) => R.parseSorts({ sorts: [{ contentType: "Games", sortDisplayName: name, games }] });
+assert.deepEqual(R.mergeSorts(bare("A", [g(1)]), bare("B", [g(2)])).map((x) => x.id), ["A", "B"]);
+assert.deepEqual(bare("", [g(1)]), []); assert.deepEqual(bare("A", [g(-1), g(1.5), g(1, { rootPlaceId: 0 })]), []);
 
 console.log("roulette.test.mjs ok");

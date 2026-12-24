@@ -57,7 +57,7 @@ export function look(ctx: Ctx, host: HTMLElement, l: Look, o: { prices(): boolea
 export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfitId: number): void } {
   const root = mount(host, { signal: ctx.signal, css: CSS }), view = h("div");
   root.box.append(view);
-  let list: OutfitRef[] = [], next = "", loaded = false, one = false /* an outfit is open: the list waits behind "All outfits" */, query = "", place = 0, open = new AbortController(), inside: AbortController | null = null;
+  let list: OutfitRef[] = [], next = "", loaded = false, one = false /* an outfit is open: the list waits behind "All outfits" */, query = "", places: [Element, number][] = [], open = new AbortController(), inside: AbortController | null = null;
   const known = new Map<number, Outfit>(), items = () => new Map([...known].map(([id, x]) => [id, x.look.assets]));
   const label = () => o.onLabel?.(list.length ? `Outfits (${list.length}${next ? "+" : ""})` : "Outfits");
 
@@ -124,16 +124,17 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   }
 
   // ── one outfit ──
+  /** Where everything around the list is scrolled to: the page, or the body of a window. */
+  const scrolled = () => { const out: [Element, number][] = []; for (let e: Element | null = view; e; e = e.parentElement ?? ((e.getRootNode() as Partial<ShadowRoot>).host ?? null)) out.push([e, e.scrollTop]); return out; };
   const back = () => button({ label: "All outfits", icon: iLeft, kind: "quiet", size: "s", onPress: () => {
     open.abort(); one = false;
     if (!loaded) { start(); return; }
     draw();
-    void swap(view, whole(), { from: "left" }); view.ownerDocument.scrollingElement?.scrollTo({ top: place });
+    void swap(view, whole(), { from: "left" }); for (const [e, top] of places) e.scrollTop = top;
   } }).el;
   function show(id: number, name = ""): void {
-    open.abort(); one = true;
+    open.abort(); if (!one) places = scrolled(); one = true;
     const mine = open = new AbortController(), life: Ctx = Object.create(ctx, { signal: { value: AbortSignal.any([ctx.signal, mine.signal]) } }) as Ctx;
-    place = view.ownerDocument.scrollingElement?.scrollTop ?? 0;
     const box = h("div", null, skeleton("box", { height: 224 }));
     void swap(view, h("div", null, back(), box), { from: "right" });
     const load = () => getOutfit(life, id).then((x) => { known.set(id, x); void swap(box, opened(life, x), { from: "fade" }); },

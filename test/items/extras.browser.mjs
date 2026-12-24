@@ -10,7 +10,7 @@ const PRICE = '<div class="price-row-container" style="padding:12px 0"><div clas
 const LIGHT = [["#101114;color:#e6e6e6", "#fff;color:#202227"], ["dark-theme", "light-theme"]];
 const { attributesIn } = await load("features/items/attributes.ts"), word = (className) => attributesIn([{ className, children: [] }])[0], SOUND = word("Sound"), PARTICLES = word("ParticleEmitter");
 /** `own`: Roblox's own Attributes row is there too. `late`: its list is not drawn yet. */
-const doc = ({ light = false, own = "", late = false } = {}) => (light ? LIGHT : late ? [[/item-info-row-container/g, "later"]] : []).reduce((s, [a, b]) => s.replace(a, b), itemPage()).replace('<div id="item-details">', PRICE + (own && `<div class="clearfix item-info-row-container"><div class="row-label">Attributes</div><span class="item-hold-tooltip"><span class="font-body">${own}</span></span></div>`));
+const doc = ({ light = false, own = "", late = false, price = PRICE } = {}) => (light ? LIGHT : late ? [[/item-info-row-container/g, "later"]] : []).reduce((s, [a, b]) => s.replace(a, b), itemPage()).replace('<div id="item-details">', price + (own && `<div class="clearfix item-info-row-container"><div class="row-label">Attributes</div><span class="item-hold-tooltip"><span class="font-body">${own}</span></span></div>`));
 const gone = { ...hat, price: 75, lowestPrice: null, isOffSale: true, priceStatus: "Off Sale", offSaleDeadline: "2025-03-04T12:00:00Z", saleLocationType: "ShopOnly" };
 const rowsOf = (page) => page.locator("#item-details .item-info-row-container").evaluateAll((l) => l.map((r) => `${r.firstElementChild.textContent.trim()}: ${r.lastElementChild.textContent.trim()}`));
 
@@ -81,6 +81,12 @@ await run("extras", {}, async (b, check, part) => {
     await b.set({ "item.updatedSales": true }); const o = await open(gone, { late: true }); await until(o.page, "the file", async () => o.got.length === 1); await o.page.waitForTimeout(500);
     const first = await o.page.evaluate(() => new Promise((say) => { for (const r of document.querySelectorAll(".later")) { r.classList.replace("later", "item-info-row-container"); r.parentElement.append(r); } requestAnimationFrame(() => setTimeout(() => say([...document.querySelectorAll("#item-details .row-label")].map((x) => x.textContent).join()))); }));
     check("all our rows stand in its first frame", first === "Attributes,Created,Updated,Sales,Description", first); await o.page.close();
+  });
+  await part("a Limited people resell", async () => { // breaks if: the late note changes the layout of Roblox's price row
+    const o = await open(gone, { price: PRICE.replace("<div>This item is not currently for sale.</div>", '<div class="item-info-row-container"><div class="text-label">Best Price</div><div class="price-info row-content"><div class="item-price-value icon-text-wrapper clearfix icon-robux-price-container"><span class="text-robux-lg">900</span></div><button>Buy</button></div></div>') });
+    await o.page.locator(".item-price-value > .rx-was-line").waitFor();
+    const [now, before] = await o.page.evaluate(() => { const boxes = () => JSON.stringify([...document.querySelectorAll(".price-row-container, .price-row-container *:not(.rx-was-line, .rx-was-line *)")].map((e) => { const r = e.getBoundingClientRect(); return [e.className, r.x, r.y, r.width, r.height]; })), a = boxes(); document.querySelector(".rx-was-line").remove(); return [a, boxes()]; });
+    check("the note moves nothing of Roblox's", now === before, { now, before }); await o.page.close();
   });
   await part("on sale", async () => { const o = await open(hat); await o.page.locator("[data-rx-row=attributes]").waitFor(); check("on sale: no previous price", await o.page.locator(".rx-was-line").count() === 0); await o.page.close(); });
 });

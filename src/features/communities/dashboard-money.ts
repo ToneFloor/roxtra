@@ -62,7 +62,7 @@ async function community(c: Desk, gid: number): Promise<HTMLElement> {
   });
   const revenue = part<Period>(c, "Month", async (period, life) => {
     const r = await groupRevenue(life, gid, period);
-    return r ? h("div", null, mask(h("div", { class: "tiles" }, cash("Revenue", r.total), cash("Pending", r.pending)), "amounts"), lines(r, "No revenue in this period.")) : h("p", { class: "muted" }, "Revenue is hidden for your role.");
+    return r ? h("div", null, mask(h("div", { class: "tiles" }, cash("Revenue", r.total), cash("Pending", r.pending)), "amounts"), lines(r, "Nothing earned in this time.")) : h("p", { class: "muted" }, "Revenue is hidden for your role.");
   });
   const latest = part<string>(c, "Sale", async (type, life) => {
     const page = await groupTransactions(life, gid, type, "", LATEST);

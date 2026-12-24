@@ -18,6 +18,15 @@ try {
 
   await page.waitForSelector("#rx-quick-chev");
   check("the dice and the arrow stand in Roblox's own Play box", await page.evaluate(() => [...document.querySelector("#game-details-play-button-container").children].map((e) => e.id).join()) === "rbx-play,rx-quick-rand,rx-quick-chev");
+  const corners = (style) => page.evaluate(async (style) => {
+    const play = document.querySelector("#rbx-play"), web = document.createElement("div");
+    web.innerHTML = '<button type="button" style="border-radius:8px">Play in browser</button>'; web.style.cssText = style; play.after(web);
+    await new Promise((ok) => setTimeout(ok, 300));
+    const out = [play, web.firstChild].map((e) => getComputedStyle(e).borderTopRightRadius).join(); web.remove();
+    return out;
+  }, style);
+  check("a hidden container after Play: Play is square beside the dice", (await corners("display:none")).startsWith("0px,"));
+  check("a shown one: its button is square, Play is not", await corners("") === "8px,0px");
   check("nothing is asked before the tab opens", r.calls.length === 0, r.calls);
   await page.evaluate(() => { document.querySelector("#rx-quick-rand").click(); document.querySelector("#rx-quick-chev").click(); });
   await page.waitForTimeout(300);

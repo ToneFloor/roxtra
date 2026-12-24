@@ -1,9 +1,11 @@
 // Community tools on the Configure page: node build.mjs --test && RX_OUT=dist-test node test/communities/configure.browser.mjs
 // Breaks if: something is asked before the card is opened, bulk works without its switch, you, the owner or a higher rank can be picked, a tick box shows
 // something else than what would be sent, the confirm leaves out a name, or anything is sent without it.
+import { load } from "../kit.mjs";
 import { answer, flip, press, run, sameAs, until } from "./kit.mjs";
 import { configPage, GID, MEMBERS, routes } from "./mocks.mjs";
 
+const { BULK_GAP } = await load("features/communities/members.ts");
 await run("configure", { "groups.configBulk": true }, async (b, check, step) => {
   const same = sameAs(check), log = [], writes = [];
   let page, box, ask, head;
@@ -60,7 +62,7 @@ await run("configure", { "groups.configBulk": true }, async (b, check, step) => 
     await box.locator(".bulk").waitFor({ state: "hidden" });
     const n = writes.length;
     await page.getByText(/^Exiled \d of 3.*not done\.$/).filter({ visible: true }).first().waitFor();
-    await page.waitForTimeout(1500); // longer than the pause between two
+    await page.waitForTimeout(BULK_GAP + 500); // longer than the pause between two
     check("nothing is sent once Stop is out of sight", writes.length === n && n < 3, `${n} -> ${writes.length}`);
   });
 

@@ -11,7 +11,7 @@ const DIR = "./features/avatar/editor/engine", E = await loadPage([...["view", "
 const close = (a, b, by, what = "") => { assert.equal(a.length, b.length, `${what} length`); [...a].forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= by, `${what} [${i}] is ${v}, not ${b[i]}`)); };
 
 // ── the camera ──
-const BOX = { lo: [-2, 0, -1], hi: [2, 5, 1] }, HEAD = { lo: [-0.6, 4, -0.6], hi: [0.6, 5.2, 0.6] }, shot = (p, tall = 5) => E.poseShot({ kind: "body", old: false, fov: 50, turn: 0, distance: 1, ...p }, BOX, HEAD, [0, 4.6, 0], tall, false), away = (s) => Math.hypot(...s.eye.map((v, i) => v - s.at[i]));
+const BOX = { lo: [-2, 0, -1], hi: [2, 5, 1] }, HEAD = { lo: [-0.6, 4, -0.6], hi: [0.6, 5.2, 0.6] }, shot = (p, tall = 5) => E.poseShot({ kind: "body", old: false, fov: 50, turn: 0, distance: 1, ...p }, BOX, HEAD, [0, 4.6, 0], tall, 0), away = (s) => Math.hypot(...s.eye.map((v, i) => v - s.at[i]));
 test("a higher turn moves the camera to the viewer's right, for both pictures", () => {
   for (const kind of ["body", "head"]) { const x = (turn) => shot({ kind, turn }).eye[0]; assert.ok(x(30) < -0.5, kind); assert.ok(x(-30) > 0.5, kind); }
 });
@@ -19,7 +19,7 @@ test("a wider lens keeps the figure's size on the picture", () => { const tall =
 test("Roblox's own two cameras", () => {
   const s = shot({ old: true, fov: 70 }); close(s.at, [0, 2.5, 0], 1e-9); assert.ok(Math.abs(away(s) - Math.hypot(4, 5, 2) / 2 / Math.sin(35 * Math.PI / 180)) < 1e-3); close(s.eye.map((v, i) => (v - s.at[i]) / away(s)), [-0.4056, 0.4056, -0.8192], 1e-3);
   // an emote with a raised arm doesn't push the camera of the own settings away
-  assert.equal(away(shot({}, 5)), away(E.poseShot({ kind: "body", old: false, fov: 50, turn: 0, distance: 1 }, { ...BOX, hi: [2, 9, 1] }, HEAD, [0, 4.6, 0], 5, false)));
+  assert.equal(away(shot({}, 5)), away(E.poseShot({ kind: "body", old: false, fov: 50, turn: 0, distance: 1 }, { ...BOX, hi: [2, 9, 1] }, HEAD, [0, 4.6, 0], 5, 0)));
 });
 
 // ── mesh files: one square of two triangles, in every version ──
@@ -97,6 +97,15 @@ test("Roblox's picture keeps the mood's smile, and an emote moves the face", asy
   const figure = { type: "R15", bones: [bone("Head", -1), bone("Lip", 0)], hip: 2, moves: { idle: [[2, 1]], pose: [[2, 1]], mood: [[1, 1]] }, calm: false, armed: false, face: { bones: [1], controls: ["Smile", "JawDrop"], poses: [{ of: [0], by: by(0, 1) }, { of: [1], by: by(1, 1) }] } };
   const m = M.makeMotion(async (id) => clips[id], () => {}); await m.freeze(null); await m.take({ figure, bones }); const lip = () => bones[1].matrix.x.slice(12, 14).map((v) => Math.round(v * 100) / 100);
   assert.deepEqual(lip().map(Math.abs), [0.8, 0.1], "the smile stays, what the mood says nothing about follows the pose"); m.play({ emote: 3 }); await m.freeze({ seconds: 0 }); assert.deepEqual(lip().map(Math.abs), [0.3, 0.3]); m.stop();
+});
+test("the arm that holds something stays up in the picture, standing and walking, whatever the priority of the worn movement; an emote moves both arms", async () => { // breaks if a cup hangs down at the leg
+  const M = await load("features/avatar/editor/engine/motion.ts"), names = ["LeftUpperArm", "RightUpperArm"], clip = (id, x, strong, of = names) => ({ clip: { id, rate: 60, steps: 1, long: 0, names: of, table: Float32Array.from(of.flatMap(() => [x, 0, 0, 0, 0, 0, 1])), controls: [], face: new Float32Array(), marks: [0], hip: 2, strong } });
+  const clips = { 1: clip(1, 0.1, true), 2: clip(2, 0.2, true), 3: clip(3, 0.3, true), 4: clip(4, 0.4, true), 9: clip(9, 0.9, false, ["RightUpperArm"]) }, obj = () => ({ matrix: { x: null, fromArray(a) { this.x = [...a]; } }, matrixWorldNeedsUpdate: false }), bones = [obj(), obj(), obj(), obj()];
+  const figure = { type: "R15", bones: ["HumanoidRootPart", "LowerTorso", ...names].map((name) => ({ name, up: -1, c0: O, c1: O, at: O })), hip: 2, moves: { idle: [[1, 1]], walk: [[2, 1]], pose: [[3, 1]], tool: [[9, 1]] }, calm: false, armed: true, face: null }, arms = () => bones.slice(2).map((b) => Math.round(Math.abs(b.matrix.x[12]) * 100) / 100);
+  const m = M.makeMotion(async (id) => clips[id], () => {}); await m.take({ figure, bones }); assert.deepEqual(arms(), [0.1, 0.9], "idle");
+  await m.freeze(null); assert.deepEqual(arms(), [0.3, 0.9], "Roblox's picture: the pose of the worn idle");
+  for (const [p, want] of [[{ move: "walk" }, [0.2, 0.9]], [{ emote: 4 }, [0.4, 0.4]]]) { m.play(p); await soon(); m.step(1); assert.deepEqual(arms(), want, JSON.stringify(p)); }
+  await m.take({ figure: { ...figure, moves: { ...figure.moves, pose: undefined } }, bones }); m.play({ move: "idle" }); await m.freeze(null); assert.deepEqual(arms(), [0, 0.9], "without a pose: at rest"); m.stop();
 });
 test("a movement that can't be loaded: said once, and the figure idles; an emote idles on an R6 body too, and dances again on R15", async () => { // breaks if the figure goes on idling without a word, or stands stiff
   const M = await load("features/avatar/editor/engine/motion.ts"), clip = (id) => ({ clip: { id, rate: 60, steps: 1, long: 0, names: [], table: new Float32Array(), controls: [], face: new Float32Array(), marks: [0], hip: 2, strong: false } }), asked = [], obj = () => ({ matrix: { fromArray() {} }, matrixWorldNeedsUpdate: false });
@@ -183,6 +192,16 @@ test("a file server that says nothing is asked again after 8 seconds; a file tha
     for (const ms of [100, 8_100]) { asked.length = 0; const stop = new AbortController(), p = E.patient(at, { signal: stop.signal }); await pass(ms); stop.abort(); assert.ok(await Promise.race([p, soon().then(soon)]), `stopped after ${ms} ms`); assert.equal(asked.length, 1); }
   } finally { mock.timers.reset(); Object.assign(globalThis, was); }
 });
+test("a file on a slow line arrives, however long it takes; one that stands still for 30 seconds is given up", () => threads(async ({ made: [w] }) => {
+  const pass = async (ms) => { mock.timers.tick(ms); for (let i = 0; i < 12; i++) await soon(); }, file = () => w.sent.find((x) => x.do === "file"); let out;
+  globalThis.chrome.runtime.sendMessage = async () => ({ ok: true, value: { status: 200, headers: {}, text: '{"locations":[{"location":"https://c0.rbxcdn.com/1"}]}' } });
+  const was = globalThis.fetch; globalThis.fetch = async (u, o) => /rbxcdn/.test(u) ? new Response(new ReadableStream({ start(c) { out = c; o.signal.addEventListener("abort", () => { try { c.error(o.signal.reason); } catch { /* it had ended */ } }); } })) : was(u, o);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    w.hear({ is: "need", n: 1, ref: 5, format: "" }); await pass(0); for (const x of [1, 2, 3]) { out.enqueue(new Uint8Array([x])); await pass(0); await pass(25_000); } assert.equal(file(), undefined); out.close(); for (let i = 0; i < 500 && !file(); i++) await soon(); assert.deepEqual([...new Uint8Array(file().bytes)], [1, 2, 3]);
+    w.sent.length = 0; w.hear({ is: "need", n: 2, ref: 5, format: "" }); await pass(0); out.enqueue(new Uint8Array([1])); await pass(0); await pass(29_000); assert.equal(file(), undefined); await pass(2_000); assert.deepEqual([file().bytes, file().gone], [null, false]);
+  } finally { mock.timers.reset(); }
+}));
 test("a figure keeps its pieces while others come and go", async () => {
   const store = (await load("features/avatar/editor/engine/figure.ts")).makeStore({}, 1), box = (key) => ({ key, pos: new Float32Array(9), nor: new Float32Array(9), uv: new Float32Array(6), idx: Uint32Array.of(0, 1, 2) }), made = (key, more) => figure({ type: "R15", bones: [], geos: [box(key)], pieces: [], hangs: [], tones: [], frames: [], ...more });
   let shut = 0; const late = Promise.withResolvers(), picture = { images: [{ key: "p", bitmap: { close() { shut++; } }, w: 1, h: 1 }] }, wear = (key) => store.during(async (have) => { store.take(made(key), have); store.build(made(key, { pieces: [{ id: 1, geo: key, bone: -1, place: O, skin: { map: null, mode: "over", tone: "body", by: [1, 1, 1], normal: null, rough: null, metal: null, glow: null, alpha: 1, shine: 0, neon: false, double: false } }] })); });

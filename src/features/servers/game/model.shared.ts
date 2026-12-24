@@ -1,97 +1,108 @@
-// Servers as numbers: reading Roblox's rows, health, filters, order, and which one a quick join takes. No page, no requests.
+// Servers as numbers: Roblox's rows, health, filters, order, which one a quick join takes, links. No page, no requests, no storage, no kit.
 export type Srv = { id: string; playing: number; max: number; /** null: Roblox did not say. */ fps: number | null; ping: number | null };
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID.test(s);
-/** Nothing that could change an address. */
-export const isServerId = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(s);
-const num = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
 export type Obj = Record<string, unknown>;
-export const rows = (v: unknown): Obj[] => Array.isArray(v) ? v.filter((x): x is Obj => !!x && typeof x === "object") : [];
+export type Filters = { hideFull: boolean; hideNearEmpty: boolean; hideLaggy: boolean; min: number | null; max: number | null; friendIds?: ReadonlySet<string> | null };
+export type SortKey = "fewest" | "most" | "ping" | "fps" | "health";
+/** The store fills in missing names later, in these same objects. */
+export type FriendServer = Srv & { friends: { id: number | null; name: string }[] };
 
-export function normalizeServers(raw: unknown): Srv[] {
-  const out = new Map<string, Srv>();
+// ── reading: never throws ──
+/** It goes into addresses, so nothing else may pass. */
+export const isServerId = (s: unknown): s is string => typeof s === "string" && /^[\w-]{1,64}$/.test(s);
+export const rows = (v: unknown): Obj[] => Array.isArray(v) ? v.filter((o): o is Obj => !!o && typeof o === "object") : [];
+const num = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
+
+function read<T extends Srv>(raw: unknown, shape: (s: Srv, o: Obj) => T | null): T[] {
+  const all = new Map<string, T>();
   for (const o of rows(raw)) {
     const id = o["id"], playing = num(o["playing"]), max = num(o["maxPlayers"]);
-    if (!isServerId(id) || out.has(id) || playing === null || max === null || playing < 0 || max <= 0) continue;
-    out.set(id, { id, playing, max, fps: num(o["fps"]), ping: num(o["ping"]) });
+    if (!isServerId(id) || all.has(id) || playing === null || playing < 0 || max === null || max <= 0) continue;
+    const s = shape({ id, playing, max, fps: num(o["fps"]), ping: num(o["ping"]) }, o);
+    if (s) all.set(id, s);
   }
-  return [...out.values()];
+  return [...all.values()];
 }
-export const mergeServers = (base: readonly Srv[], incoming: readonly Srv[]): Srv[] => [...new Map([...base, ...incoming].map((s) => [s.id, s])).values()];
-
-// ── health. Servers aim for 60 fps; Roblox does not say whose ping it reports, so both are hints ──
-export const FPS_GOOD = 55, FPS_OK = 40, FPS_LAGGY = 30, PING_GOOD = 120, PING_OK = 250, PING_LAGGY = 350;
-export type Level = "good" | "ok" | "poor" | "unknown";
-export const fpsLevel = (fps: number | null): Level => fps === null ? "unknown" : fps >= FPS_GOOD ? "good" : fps >= FPS_OK ? "ok" : "poor";
-export const pingLevel = (ping: number | null): Level => ping === null ? "unknown" : ping <= PING_GOOD ? "good" : ping <= PING_OK ? "ok" : "poor";
-type Numbers = Pick<Srv, "fps" | "ping">;
-export function health(s: Numbers): { level: Level; fps: Level; ping: Level; laggy: boolean } {
-  const fps = fpsLevel(s.fps), ping = pingLevel(s.ping), level = (["poor", "ok", "good"] as const).find((l) => l === fps || l === ping) ?? "unknown"; // the worse of the two
-  const slow = s.fps ?? 60, far = s.ping ?? 0;
-  return { level, fps, ping, laggy: slow < FPS_LAGGY || far > PING_LAGGY || (slow < FPS_OK && far > PING_OK) };
+export const normalizeServers = (raw: unknown): Srv[] => read(raw, (s) => s);
+/** The incoming numbers win, at the place the server had. */
+export function mergeServers(base: readonly Srv[], incoming: readonly Srv[]): Srv[] {
+  const all = new Map<string, Srv>();
+  for (const list of [base, incoming]) for (const s of list) all.set(s.id, s);
+  return [...all.values()];
 }
-/** 0 to 1; null when Roblox gave neither number. */
-export function healthScore(s: Numbers): number | null {
-  const clamp = (v: number, top: number) => Math.max(0, Math.min(v, top)) / top;
-  const parts = [s.fps === null ? null : clamp(s.fps, 60), s.ping === null ? null : 1 - clamp(s.ping, 400)].filter((p) => p !== null);
-  return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : null;
+
+const word = (v: unknown): string => typeof v === "string" ? v.trim() : "";
+export const normalizeFriendServers = (raw: unknown): FriendServer[] => read(raw, (s, o) => {
+  const friends = rows(o["players"]).map((p) => { const id = num(p["id"]); return { id: id !== null && id > 0 ? id : null, name: word(p["displayName"]) || word(p["name"]) }; }).filter((f) => f.id !== null || f.name);
+  return friends.length ? { ...s, friends } : null;
+});
+/** null: no limit. Six digits are more than any server holds. */
+export const parseCount = (v: unknown): number | null => /^\d{1,6}$/.test(word(v)) ? Number(word(v)) : null;
+
+// ── health. A server aims for 60 fps; whose ping Roblox reports it does not say. Both are hints ──
+/** Half of what a server aims for: movement stutters. */
+export const FPS_LAGGY = 30;
+export const FPS_OK = 45;
+/** Aiming and jumping miss. */
+export const PING_LAGGY = 350;
+/** From here on a delay is felt. */
+export const PING_OK = 200;
+const FPS_GOOD = 55, PING_GOOD = 120;
+type Vitals = Pick<Srv, "fps" | "ping">;
+
+/** The worse of the two numbers decides. One that is missing counts neither for nor against. */
+export function health({ fps, ping }: Vitals): { level: "good" | "ok" | "poor" | "unknown"; laggy: boolean } {
+  const f = fps ?? Infinity, p = ping ?? -Infinity;
+  return {
+    level: fps === null && ping === null ? "unknown" : f < FPS_OK || p > PING_OK ? "poor" : f < FPS_GOOD || p > PING_GOOD ? "ok" : "good",
+    laggy: f < FPS_LAGGY || p > PING_LAGGY || (f < FPS_OK && p > PING_OK),
+  };
 }
-type Room = Pick<Srv, "playing" | "max">;
-export const isFull = (s: Room): boolean => s.playing >= s.max;
-export const nearEmptyLimit = (max: number): number => Math.max(1, Math.floor(max * 0.1));
-export const isNearEmpty = (s: Room): boolean => s.playing <= nearEmptyLimit(s.max);
-export const isAlmostFull = (s: Room): boolean => !isFull(s) && s.playing >= Math.ceil(s.max * 0.9);
-export const fillState = (s: Room): "full" | "almost-full" | "near-empty" | "normal" => isFull(s) ? "full" : isAlmostFull(s) ? "almost-full" : isNearEmpty(s) ? "near-empty" : "normal";
+/** The level first, so that "Best health" never shows a poor server above an OK one; inside a level the mean of the known numbers, each from 0 to 1. */
+function score(s: Vitals): number {
+  const { level, laggy } = health(s);
+  if (level === "unknown") return -Infinity;
+  const smooth = s.fps === null ? null : Math.min(60, Math.max(0, s.fps)) / 60, near = s.ping === null ? null : PING_OK / (PING_OK + Math.max(0, s.ping));
+  return (laggy ? 0 : { poor: 1, ok: 2, good: 3 }[level]) + ((smooth ?? near)! + (near ?? smooth)!) / 2; // a missing one is taken to be like the other
+}
 
-// ── filters and order, over what is loaded: never a request ──
-export type Filters = { hideFull: boolean; hideNearEmpty: boolean; hideLaggy: boolean; min: number | null; max: number | null; friendIds?: ReadonlySet<string> | null };
-export const NO_FILTERS: Filters = { hideFull: false, hideNearEmpty: false, hideLaggy: false, min: null, max: null, friendIds: null };
-/** "12" is 12; anything that is not a plain count means no limit. */
-export const parseCount = (v: unknown): number | null => { const t = String(v ?? "").trim(); return /^\d{1,4}$/.test(t) ? Number(t) : null; };
-export const filterServers = (list: readonly Srv[], f: Filters): Srv[] => list.filter((s) =>
-  !((f.hideFull && isFull(s)) || (f.hideNearEmpty && isNearEmpty(s)) || (f.hideLaggy && health(s).laggy) || (f.min !== null && s.playing < f.min) || (f.max !== null && s.playing > f.max) || (f.friendIds && !f.friendIds.has(s.id))));
+// ── filters and order ──
+export const isFull = (s: Pick<Srv, "playing" | "max">): boolean => s.playing >= s.max;
+/** A tenth of the places, and one player always. */
+const nearEmpty = (s: Srv): boolean => s.playing <= Math.max(1, s.max / 10);
+export const filterServers = (list: readonly Srv[], f: Filters): Srv[] => list.filter((s) => !(f.hideFull && isFull(s)) && !(f.hideNearEmpty && nearEmpty(s)) && !(f.hideLaggy && health(s).laggy)
+  && (f.min === null || s.playing >= f.min) && (f.max === null || s.playing <= f.max) && (!f.friendIds || f.friendIds.has(s.id)));
 
-export type SortKey = "fewest" | "most" | "ping" | "fps" | "health";
-const VALUE: Record<SortKey, (s: Srv) => number | null> = { fewest: (s) => s.playing, most: (s) => -s.playing, ping: (s) => s.ping, fps: (s) => s.fps === null ? null : -s.fps, health: (s) => { const h = healthScore(s); return h === null ? null : -h; } };
-const byId = (a: Srv, b: Srv): number => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-/** Unknown numbers last; equal ones by id, so the order never jumps between two draws. */
-export const sortServers = (list: readonly Srv[], key: SortKey): Srv[] => {
-  const of = VALUE[key];
-  return [...list].sort((a, b) => { const x = of(a), y = of(b); return x === y ? byId(a, b) : x === null ? 1 : y === null ? -1 : x - y || byId(a, b); });
+/** The highest comes first; -Infinity: not known, so last. */
+const RANK: Record<SortKey, (s: Srv) => number> = { fewest: (s) => -s.playing, most: (s) => s.playing, ping: (s) => s.ping === null ? -Infinity : -s.ping, fps: (s) => s.fps ?? -Infinity, health: score };
+const order = (...keys: SortKey[]) => (a: Srv, b: Srv): number => {
+  for (const k of keys) { const x = RANK[k](a), y = RANK[k](b); if (x !== y) return x > y ? -1 : 1; }
+  return Number(a.id > b.id) - Number(a.id < b.id);
 };
+export const sortServers = (list: readonly Srv[], key: SortKey): Srv[] => [...list].sort(order(key));
 
-// ── which server a quick join takes ──
-const joinable = (s: Srv, free = 1): boolean => s.max - s.playing >= free;
-const better = (a: Srv, b: Srv): number => (healthScore(b) ?? -1) - (healthScore(a) ?? -1) || byId(a, b);
-/** Laggy servers only when nothing else has room. A server with nobody in it is a dead entry. */
+// ── picking: only where there is room and somebody plays. Roblox also lists dead servers, with nobody in them ──
+const open = (list: readonly Srv[]): Srv[] => list.filter((s) => s.playing >= 1 && !isFull(s));
+const best = (list: readonly Srv[], key: SortKey): Srv | null => open(list).sort(order(key, "health"))[0] ?? null;
+const steady = (s: Srv): boolean => !health(s).laggy;
+/** Laggy ones only when nothing else is left. */
 export function pickRandom(list: readonly Srv[], rnd: () => number = Math.random): Srv | null {
-  const open = list.filter((s) => joinable(s) && s.playing > 0), calm = open.filter((s) => !health(s).laggy), pool = calm.length ? calm : open;
-  return pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))] ?? null;
+  const room = open(list), from = room.some(steady) ? room.filter(steady) : room;
+  return from[Math.min(from.length - 1, Math.floor(rnd() * from.length))] ?? null;
 }
-export const pickEmptiest = (list: readonly Srv[], n: number): Srv | null => list.filter((s) => joinable(s) && s.playing >= Math.max(1, n)).sort((a, b) => a.playing - b.playing || better(a, b))[0] ?? null;
-export const pickSmallest = (list: readonly Srv[]): Srv | null => pickEmptiest(list, 1);
-export const pickFullestWithRoom = (list: readonly Srv[], minFree = 1): Srv | null => list.filter((s) => joinable(s, Math.max(1, minFree))).sort((a, b) => b.playing - a.playing || better(a, b))[0] ?? null;
-/** The lowest ping Roblox reports is the best "nearest" there is: ROXTRA does not know where you are. */
-export const pickClosest = (list: readonly Srv[]): Srv | null => list.filter((s) => joinable(s) && s.ping !== null).sort((a, b) => a.ping! - b.ping! || better(a, b))[0] ?? null;
+export const pickEmptiest = (list: readonly Srv[], n: number): Srv | null => best(list.filter((s) => s.playing >= n), "fewest");
+export const pickFullestWithRoom = (list: readonly Srv[]): Srv | null => best(list, "most");
+/** The lowest ping is the nearest there is: ROXTRA doesn't know where the user is. */
+export const pickClosest = (list: readonly Srv[]): Srv | null => best(list.filter((s) => s.ping !== null), "ping");
 
-// ── links people can copy ──
-export const joinUrl = (placeId: number, serverId: string): string => `https://www.roblox.com/games/start?placeId=${placeId}&gameInstanceId=${encodeURIComponent(serverId)}`;
-/** Not checked signed in: the name "accessCode". */
-export const privateJoinUrl = (placeId: number, accessCode: string): string => `https://www.roblox.com/games/start?placeId=${placeId}&accessCode=${encodeURIComponent(accessCode)}`;
-
-// ── friends ──
-export type FriendServer = Srv & { friends: { id: number | null; name: string }[] };
-/** Roblox can send empty names: such a friend is known by id, the name comes later. A server without one readable friend is left out. */
-export function normalizeFriendServers(raw: unknown): FriendServer[] {
-  const byServer = new Map(rows(raw).map((o) => [o["id"], o]));
-  return normalizeServers(raw).map((s) => ({ ...s, friends: rows(byServer.get(s.id)?.["players"]).map((p) => {
-    const id = p["id"], name = [p["displayName"], p["name"]].find((n) => typeof n === "string" && n);
-    return { id: typeof id === "number" && id > 0 ? id : null, name: (name as string | undefined) ?? "" };
-  }).filter((p) => p.name || p.id) })).filter((s) => s.friends.length);
-}
-export const friendIdSet = (list: readonly FriendServer[]): Set<string> => new Set(list.map((f) => f.id));
-export function friendLabel(names: readonly string[], show = 3): string {
-  const n = names.filter(Boolean).slice(0, show), more = names.length - n.length;
-  return n.length ? n.join(", ") + (more ? ` +${more}` : "") : more > 1 ? `${more} friends` : more ? "A friend" : "";
+// ── words and links ──
+const start = (placeId: number, name: string, value: string): string => `https://www.roblox.com/games/start?placeId=${placeId}&${name}=${encodeURIComponent(value)}`;
+export const joinUrl = (placeId: number, serverId: string): string => start(placeId, "gameInstanceId", serverId);
+/** The name `accessCode` was never checked with a signed-in account. */
+export const privateJoinUrl = (placeId: number, accessCode: string): string => start(placeId, "accessCode", accessCode);
+export const friendIdSet = (list: readonly FriendServer[]): Set<string> => new Set(list.map((s) => s.id));
+/** "Ann, ben, cat and 2 more". A name that is not there yet counts among "more". */
+export function friendLabel(names: readonly string[]): string {
+  const said = names.filter(Boolean).slice(0, 3), more = names.length - said.length;
+  if (!said.length) return more > 1 ? `${more} friends` : more ? "A friend" : "";
+  return said.join(", ") + (more ? ` and ${more} more` : "");
 }

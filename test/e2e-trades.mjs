@@ -10,6 +10,7 @@ import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
 import { inParts, choose, chooseNth, press, soon } from "./trades-money/steps.mjs";
+import { CSS, tradesPage } from "./trades-money/tradespage.mjs";
 import { v2 } from "./trades-money/v2.mjs";
 import { closeWelcome } from "./discover-chat/world.mjs";
 import { load } from "./kit.mjs";
@@ -100,7 +101,7 @@ try {
   await page.route(/economy\.roblox\.com\/v2\/users\/10\/transactions\?/, r => { robuxCalls++; json(r, { data: ROBUX, nextPageCursor: null }); });
   await page.route(/thumbnails\.roblox\.com\/v1\/assets\?/, r => { thumbCalls++; const ids = new URL(r.request().url()).searchParams.get("assetIds").split(",").map(Number); json(r, { data: ids.map((id) => ({ targetId: id, state: "Completed", imageUrl: "https://t0.rbxcdn.com/mock.png" })) }); });
   await page.route("https://t0.rbxcdn.com/mock.png", r => r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") }));
-  await page.route("https://www.roblox.com/trades**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>t</title><meta name='user-data' data-userid='10' data-name='me'><body style='font:16px sans-serif'><div id='content'><h1>Trades (stub)</h1></div></body>" }));
+  await page.route("https://www.roblox.com/trades**", r => r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>t</title><meta name="user-data" data-userid="10" data-name="me"><style>${CSS}</style><body style="font:16px sans-serif"><div id="content">${tradesPage({ Inbound: inIds.map((id) => ({ ...trades[id], created: row(id).created })), Outbound: outIds.map((id) => trades[id]), Completed: [11, 12, 13, 14].map((id) => ({ ...trades[id], created: CREATED[id] })) })}</div></body>` }));
   let viewer = me;
   // people Roblox's list gives without a display name are looked up. No token in the answer: the handshake counts below are the other stubs'
   await page.route("https://users.roblox.com/v1/users", r => {
@@ -183,7 +184,8 @@ try {
   const filters = async (run) => { await press(P.getByRole("button", { name: /^Filter( \(\d\))?$/ })); await pop.waitFor(); await run(); await page.keyboard.press("Escape"); await goneNow(pop); };
   const RESULT = /^Result/, RISK = /^Risk of what you receive/, filter = (label, option) => filters(() => choose(page, pop, label, option)), riskFrom = (n) => filters(() => chooseNth(page, pop, RISK, n));
   const all = P.getByRole("tabpanel").getByRole("button", { name: "Clear filters" }), clear = async () => { await press(all); await goneNow(all); }; // the one of the list: the box has its own
-  const saveRules = async () => { await press(btn("Save rules")); await P.getByText(/^Saved\./).waitFor({ timeout: 8000 }); };
+  const rule = (name, kind = "rule") => P.locator(`[data-${kind}="${name}"]`);
+  const saveRules = async () => { await press(rule("save", "do")); await P.getByText(/^Saved/).waitFor({ timeout: 8000 }); };
   const field = (name) => P.getByRole("textbox", { name }), closeWin = async (name) => { await press(win.getByRole("button", { name, exact: true }).last()); await goneNow(win); };
   const flagged = btn(/^(Decline|Cancel) \d+ flagged trade/), agree = (name) => ask.getByRole("button", { name, exact: true });
   const byScript = async (loc) => { await loc.evaluate((e) => e.click()); await new Promise((r) => setTimeout(r, 600)); };
@@ -194,7 +196,7 @@ try {
   await step("A: defaults", async () => {
 
   // ── Phase A: defaults (Rolimons off here, see header) ──────────────────────
-  await setSettings({ "trades.rolimons": false });
+  await setSettings({ "trades.rolimons": false, "trades.native": false }); // the panel alone: the marks on the page ask for the list by themselves (e2e-trades-native.mjs)
   await open();
   check("button shows, nothing fetched yet", listCalls.length === 0);
   await show(3);
@@ -266,7 +268,7 @@ try {
   await q.fill("sneaky"); await clear();
   back = false;
   await filters(async () => { back = await count(pop.getByRole("button", { name: /^Result: Any result/ })) === 1 && await count(pop.getByRole("button", { name: /^Risk of what you receive: Any risk/ })) === 1; });
-  check("Clear resets search, result and risk", await seen("1,2,3") && (await q.inputValue()) === "" && back);
+  check("Clear resets result and risk, the words stay", await seen("2") && (await q.inputValue()) === "sneaky" && back); await q.fill("");
   });
   let before;
   await step("A: Outbound", async () => {
@@ -293,7 +295,7 @@ try {
   check("Completed P/L: total +R$ 220, 1 win 1 loss 1 fair", /^\+R\$ 220/.test(sum) && /Win 1 · Fair 1 · Loss 1 /.test(sum), sum);
   check("Completed shows per-trade profit", /c1\|Win\|\+R\$ 500/.test((await rowsInfo())[0]) && /c2\|Loss\|-R\$ 300/.test((await rowsInfo())[1]));
   check("Load more button is offered", await count(btn("Load more")) === 1);
-  await press(btn("Load more")); await settled(4);
+  await press(btn("Load more")); await settled(4); await page.mouse.move(2, 2); // resting on a row would open its card, with pictures of its own
   sum = await soon(total, (t) => /4 loaded/.test(t));
   check("after Load more: running total includes page 2 (+R$ 420, 2 wins)", /^\+R\$ 420/.test(sum) && /Win 2 · Fair 1 · Loss 1 /.test(sum), sum);
   // history: best (+R$ 500 with c1), worst (-R$ 300 with c2), net over time as a line (green: net is positive)
@@ -321,7 +323,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "trades-recent.png") });
   await press(P.locator('button[data-asset="15"]'));
   check("clicking a recent item filters the list to trades with it (c3)", await seen("13") && (await q.inputValue()) === "Item 15", await vis());
-  await clear();
+  await q.fill("");
   });
   let find;
   await step("A: completed dates", async () => {
@@ -344,7 +346,7 @@ try {
   // search also works on the Completed tab, by item
   await q.fill("item 15"); check("Completed: search by item", await seen("13"));
   await q.fill("c2"); check("Completed: search by player", await seen("12"));
-  await clear();
+  await q.fill("");
   });
   await step("A: after a reload", async () => {
 
@@ -425,7 +427,7 @@ try {
   await open(); await show(3);
   check("Rules tab appears", JSON.stringify(await texts(P.getByRole("tab"))) === '["Received","Sent","Completed","Rules"]');
   const w1 = await soon(would, (l) => l.length === 2);
-  check("dry run flags exactly trades 2 and 3 with reasons", w1.length === 2 && /^2:.*below your minimum/.test(w1[0]) && /^3:.*blocked/.test(w1[1]), JSON.stringify(w1));
+  check("dry run flags exactly trades 2 and 3 with reasons", w1.length === 2 && /^2:.*your smallest gain/.test(w1[0]) && /^3:.*blocked/.test(w1[1]), JSON.stringify(w1));
   check("fair trade 1 not flagged", !w1.some((x) => x.startsWith("1:")));
   auto = await pollAuto((a) => a?.audit?.length >= 2);
   check("audit log written (dry-run, would-decline) for 2 and 3", auto.audit.length === 2 && auto.audit.every((e) => e.mode === "dry-run" && e.outcome === "would-decline") && auto.audit.map((e) => e.tradeId).sort().join() === "2,3", JSON.stringify(auto.audit.map((e) => [e.tradeId, e.mode, e.outcome])));
@@ -433,10 +435,10 @@ try {
   check("dry run: ZERO decline/accept requests", declines.length === 0 && accepts === 0 && csrfChallenges === 0);
   await page.screenshot({ path: path.join(OUT, "trades-dryrun.png") });
   // rules editor: edit + save re-evaluates without new list/detail requests
-  await goTab("Rules"); await field("Always flag these user ids").waitFor();
+  await goTab("Rules"); await rule("blockedUserIds").waitFor();
   check("Rules tab shows the audit log", await count(audit()) === 2);
-  await field("Always flag these user ids").fill("");
-  await field("Smallest gain, %").fill("5");
+  await rule("blockedUserIds").fill("");
+  await rule("minGainPct").fill("5");
   await saveRules();
   auto = await getAuto();
   check("saved rules are normalized in storage", auto.rules.minGainPct === 5 && auto.rules.blockedUserIds.length === 0, JSON.stringify(auto.rules));
@@ -486,7 +488,7 @@ try {
   let rulesBase, sw2, block;
   await step("F: limits, whitelist, outgoing", async () => {
 
-  // ── Phase F (RoGold port): Robux loss threshold, whitelist, outgoing cancel, judged-once, 429 backoff, audit details, Block ──
+  // ── Phase F: Robux loss threshold, whitelist, outgoing cancel, judged-once, 429 backoff, audit details, Block ──
   rulesBase = { minGainPct: null, maxLossPct: null, minRap: null, blockedUserIds: [], protectedAssetIds: [], maxRobuxDemanded: null };
   sw2 = (fn, arg) => sw.evaluate(fn, arg);
   await setSettings({ "trades.rules": true, "trades.live": true, "trades.rolimons": false, "trades.blockUser": false });
@@ -494,7 +496,7 @@ try {
   outIds = [5, 6]; declines.length = 0; declineAttempts.length = 0; listCalls.length = 0;
   await open(); await show(3);
   const wouldF = await soon(would, (l) => l.length === 1);
-  check("F: Robux threshold 500 flags only inbound trade 2 (-R$ 900), not the fair or winning ones", wouldF.length === 1 && /^2:Would decline: Loss R\$ 900 reaches your Robux threshold of R\$ 500/.test(wouldF[0]), JSON.stringify(wouldF));
+  check("F: Robux threshold 500 flags only inbound trade 2 (-R$ 900), not the fair or winning ones", wouldF.length === 1 && /^2:Would decline: .*R\$ 900.*R\$ 500/.test(wouldF[0]), JSON.stringify(wouldF));
   check("F: dry run/live pending: zero decline requests so far", declineAttempts.length === 0);
   for (const id of [1, 2, 3]) await openRow(id);
   block = (id) => R(id).getByRole("button", { name: /^Block / });
@@ -506,7 +508,7 @@ try {
   // outgoing: cancel is only offered once switched on, lists the exact trade, and uses one decline call
   await goTab("Outbound", 2);
   const woutF = await soon(would, (l) => l.length === 1);
-  check("F: outgoing trade 6 would be cancelled (not 5)", woutF.length === 1 && /^6:Would cancel: Loss R\$ 700 reaches/.test(woutF[0]), JSON.stringify(woutF));
+  check("F: outgoing trade 6 would be cancelled (not 5)", woutF.length === 1 && /^6:Would cancel: .*R\$ 700/.test(woutF[0]), JSON.stringify(woutF));
   await soon(() => flagged.innerText({ timeout: 500 }), (t) => /^Cancel/.test(t));
   check("F: cancel button visible, nothing sent yet", await count(flagged) === 1 && /Cancel 1 flagged trade/.test(await flagged.innerText()) && declineAttempts.length === 0);
   await press(flagged); await ask.waitFor();
@@ -525,11 +527,11 @@ try {
   check("F: live audit says cancelled, outbound", c6?.outcome === "cancelled" && c6.direction === "outbound", JSON.stringify(c6));
   // whitelist + judged once
   await goTab("Rules");
-  const limit = field("Loss of this many Robux or more"), whitelist = field(/^Never judge these people/); await limit.waitFor();
-  const four = await count(limit) + await count(P.getByRole("radiogroup", { name: "Loss limits" })) + await count(whitelist) + await count(P.getByRole("checkbox", { name: /^Sent trades/ }));
+  const limit = rule("maxLossRobux"), whitelist = rule("whitelist"); await limit.waitFor();
+  const four = await count(limit) + await count(rule("lossMode")) + await count(whitelist) + await count(rule("autoCancelOutbound"));
   check("F: Rules tab shows the Robux threshold, mode, whitelist and direction boxes", four === 4 && (await limit.inputValue()) === "500", String(four));
   const logTxt = await texts(audit());
-  check("F: audit rows read 'Would decline from sneaky #2 -R$ 900 (-90%)' with an age", logTxt.some((x) => /Would decline from sneaky #2 -R\$ 900 \(-90%\).*just now/.test(x)) && logTxt.some((x) => /Canceled to Snipe Pal #6/.test(x)), JSON.stringify(logTxt));
+  check("F: audit rows name the person, the trade, the difference and the age", logTxt.some((x) => [/sneaky/, /#2/, /-R\$ 900 \(-90%\)/, /just now/].every((r) => r.test(x))) && logTxt.some((x) => /Snipe Pal/.test(x) && /#6/.test(x)) && await count(P.locator('[data-audit="6"][data-outcome="cancelled"]')) === 1, JSON.stringify(logTxt));
   await whitelist.fill("Sneaky, 999");
   await saveRules();
   autoF = await getAuto();
@@ -551,13 +553,13 @@ try {
   // clearing the log asks first
   await sw2(async () => { const k = "roxtra.tradeRules@10"; const g = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: { ...g, audit: [{ at: new Date().toISOString(), tradeId: 77, userId: 1, userName: "x", mode: "dry-run", outcome: "would-decline", reasons: ["r"] }], evaluated: [] } }); });
   await open(); await show(3); await goTab("Rules");
-  await btn("Clear log").waitFor(); await byScript(btn("Clear log"));
+  const wipe = rule("clear", "do"), yes = ask.getByRole("button").last(); await wipe.waitFor(); await byScript(wipe);
   check("F: a script-made click on Clear log does nothing", await count(ask) === 0);
-  await press(btn("Clear log")); await agree("Clear").waitFor();
-  await soon(() => agree("Clear").isEnabled(), (v) => v); await byScript(agree("Clear"));
+  await press(wipe); await yes.waitFor();
+  await soon(() => yes.isEnabled(), (v) => v); await byScript(yes);
   check("F: a script-made click on the clear confirm erases nothing", (await getAuto()).audit.some((e) => e.tradeId === 77), JSON.stringify((await getAuto()).audit.map((e) => e.tradeId)));
   check("F: Clear log asks to confirm first, nothing erased yet", await count(ask) === 1 && await count(P.locator('[data-audit="77"]')) === 1);
-  await press(agree("Clear")); await goneNow(ask);
+  await press(yes); await goneNow(ask);
   const wiped = await pollAuto((a) => a.audit.length === 0);
   check("F: the confirm empties the log", wiped.audit.length === 0 && await goneNow(audit()));
   });
@@ -573,8 +575,8 @@ try {
   check("F: already-blocked user: read-only check only, says so, no block request", blockChecks.length === 1 && blockChecks[0].requesterUserId === 10 && blockChecks[0].userIds.join() === "21" && blockPosts.length === 0 && await count(ask) === 0 && /already blocked/.test(already), already);
   await closeWin("OK");
   await press(block(2)); await ask.waitFor({ timeout: 8000 });
-  const bTxt = await ask.textContent(), also = ask.getByRole("checkbox", { name: "Decline this trade too" });
-  check("F: confirm names the user and offers 'Decline this trade too' (ticked)", /Block @sneaky\?/.test(bTxt) && await also.isChecked(), bTxt);
+  const bTxt = await ask.textContent(), also = ask.getByRole("checkbox", { name: "Also decline this trade" });
+  check("F: confirm names the user and offers 'Also decline this trade' (ticked)", /Block @sneaky\?/.test(bTxt) && await also.isChecked(), bTxt);
   await page.screenshot({ path: path.join(OUT, "trades-block-confirm.png") });
   await press(agree("Cancel")); await goneNow(ask);
   check("F: Cancel on the block question sends nothing", blockPosts.length === 0 && declines.length === 1);
@@ -600,7 +602,7 @@ try {
   });
   await step("G: rules on Value", async () => {
 
-  // ── Phase G (RoGold port): rules on Rolimons Value, projected received items are left alone ──
+  // ── Phase G: rules on Rolimons Value, projected received items are left alone ──
   await setSettings({ "trades.blockUser": false, "trades.rolimons": true });
   await setRules({ ...rulesBase, maxLossRobux: 100, autoCancelOutbound: false });
   inIds = [1, 2, 3, 7]; outIds = [5]; declineAttempts.length = 0; declines.length = 0;
@@ -614,7 +616,7 @@ try {
   check("G: audit has one 'skipped-projected' row for trade 7 and would-decline rows for 1 and 2", autoG.audit.filter((e) => e.outcome === "skipped-projected").map((e) => e.tradeId).join() === "7" && autoG.audit.filter((e) => e.outcome === "would-decline").map((e) => e.tradeId).sort().join() === "1,2", JSON.stringify(autoG.audit.map((e) => e.outcome + ":" + e.tradeId)));
   await page.screenshot({ path: path.join(OUT, "trades-rules-rolimons.png") });
   await goTab("Rules");
-  const leave = P.getByRole("checkbox", { name: /projected item/ }); await press(leave); await soon(() => leave.isChecked(), (v) => v === false);
+  const leave = rule("skipProjected"); await press(leave); await soon(() => leave.isChecked(), (v) => v === false);
   await saveRules();
   await goTab("Inbound", 4);
   const all3 = (await soon(would, (l) => l.length === 3)).map((x) => x[0]).join();

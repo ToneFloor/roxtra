@@ -1,101 +1,194 @@
-// The Rules tab: which trades to flag, and the log of what the rules said and did. Rules follow RoGold 2.1.2 (Alrovi ApS), see rules.ts.
+// The tab "Rules" of the trade window: the limits as a form, and the log of what they said and did. It never sends anything to Roblox.
 import { h } from "../../../core";
-import { ago, dateTime } from "../../../core/format";
+import { ago, dateTime, many, number } from "../../../core/format";
 import { button, enter, exit, type Child } from "../../../ui";
 import { badge, segments } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { confirm } from "../../../ui/window.shared";
 import { automation, clearLog, saveRules, type AuditEntry, type Rules } from "./automation.shared";
+import { AUDIT_CAP, parseIdList } from "./rules";
 import { onTrades, signed, type View } from "./store.shared";
 
-const LABEL: Record<AuditEntry["outcome"], string> = { "would-decline": "Would decline", "would-cancel": "Would cancel", declined: "Declined", cancelled: "Canceled", failed: "Failed", "skipped-projected": "Left alone (projected)", blocked: "Blocked" };
+/** Entries drawn. Older ones are rarely looked for, and each one is a few elements. */
 const SHOWN = 50;
-const NUMBERS = [["minGainPct", "Smallest gain, %"], ["maxLossPct", "Biggest loss, %"], ["minRap", "Least RAP you receive"], ["maxRobuxDemanded", "Most Robux you pay"], ["maxLossRobux", "Loss of this many Robux or more"]] as const;
+const WORDS = new Map<string, string>([["would-decline", "Would decline"], ["would-cancel", "Would cancel"], ["declined", "Declined"], ["cancelled", "Canceled"], ["failed", "Failed"], ["unknown", "No clear answer"], ["skipped-projected", "Left alone (projected item)"], ["blocked", "Blocked"]]);
+/** What makes a log entry that entry. Named, because Chrome's storage gives fields back in another order than they were written in. */
+const MARKS = ["at", "tradeId", "mode", "outcome", "direction", "userId", "userName", "reasons", "delta", "percent", "giveValue", "receiveValue", "error"] satisfies (keyof AuditEntry)[];
+const SAVED = "Saved. Every loaded trade is now judged again.", WRONG = "Nothing was saved. Correct the marked fields first.";
 
-function entry(e: AuditEntry): HTMLElement {
-  const at = Date.parse(e.at), out = e.direction === "outbound", who = e.userName || "?";
-  return h("li", { style: "padding:8px 0;border-top:1px solid var(--rx-line)", "data-audit": e.tradeId, "data-outcome": e.outcome },
-    h("div", null, h("b", null, LABEL[e.outcome] ?? e.outcome), ` ${out ? "to" : "from"} `, e.userId ? h("a", { href: `/users/${e.userId}/profile`, target: "_blank", rel: "noopener", style: "color:var(--rx-link)" }, who) : who, h("span", { class: "muted" }, ` #${e.tradeId}`), e.delta !== null && e.delta !== undefined ? h("span", { class: "num" }, ` ${signed(e.delta, e.percent ?? null)}`) : null),
-    h("div", { class: "small" }, e.reasons.join("; ")), e.error ? h("div", { class: "small", style: "color:var(--rx-neg)" }, e.error) : null,
-    h("div", { class: "small muted", title: dateTime(at) }, [e.mode === "dry-run" ? "Dry run" : "", ago(at)].filter(Boolean).join(", ")));
-}
+/** Joining makes an empty text of null, which is what a limit that is off looks like. */
+const typed = (...parts: (string | number | null)[]): string => parts.join(", ");
+/** The rules the way the form holds them: ticks and the mode as they are, all else as text. The two whitelists share one field. */
+const shown = ({ whitelistIds, whitelistNames, lossMode, skipProjected, autoDeclineInbound, autoCancelOutbound, ...r }: Rules) => ({
+  lossMode: lossMode as string, skipProjected, autoDeclineInbound, autoCancelOutbound,
+  maxLossPct: typed(r.maxLossPct), maxLossRobux: typed(r.maxLossRobux), minGainPct: typed(r.minGainPct), minRap: typed(r.minRap), maxRobuxDemanded: typed(r.maxRobuxDemanded),
+  protectedAssetIds: typed(...r.protectedAssetIds), blockedUserIds: typed(...r.blockedUserIds), whitelist: typed(...whitelistIds, ...whitelistNames),
+});
+type Form = ReturnType<typeof shown>;
+type Name = keyof Form;
+type Value = string | boolean;
+/** `wrong`: marks what can't be saved, and says whether there is any. */
+type Field = { get(): Value; fill(v: Value): void; wrong?(): boolean; focus?(): void };
 
-type Form = Record<string, string | boolean>;
-const asForm = (r: Rules): Form => ({ ...Object.fromEntries(NUMBERS.map(([n]) => [n, r[n] === null ? "" : String(r[n])])), blockedUserIds: r.blockedUserIds.join(", "), protectedAssetIds: r.protectedAssetIds.join(", "), whitelist: [...r.whitelistIds, ...r.whitelistNames].join(", "),
-  lossMode: r.lossMode, autoDeclineInbound: r.autoDeclineInbound, autoCancelOutbound: r.autoCancelOutbound, skipProjected: r.skipProjected });
+const badNumber = (v: string) => (v && !Number.isFinite(Number(v)) ? "Enter a plain number, like 10 or 2.5" : null);
+const badIds = (v: string) => (v.split(/[\s,;]+/).some((x) => x && !parseIdList(x).length) ? "Only IDs, which are whole numbers, with commas between" : null);
+/** Can't match anybody, but may be saved already: said, not refused. */
+const oddNames = (v: string) => { const odd = v.split(",").map((x) => x.replace(/^[@\s]+/, "").trim()).find((x) => /\W/.test(x)); return odd ? `"${odd}" ${/\s/.test(odd) ? "has a space in it" : "can't be a user name or ID"}, so it matches nobody. Is a comma missing?` : null; };
 
-/** What is wrong with the words in a field. An ID that isn't one would be dropped without a word, and the item behind it would not be protected. */
-const wrong = (name: string, v: string): string | null => NUMBERS.some(([n]) => n === name) ? (v.trim() && !Number.isFinite(Number(v)) ? "Numbers only" : null) : name !== "whitelist" && /[^\d\s,;]/.test(v) ? "IDs only" : null;
+const GRID = "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));column-gap:12px";
+/** Label, input and error each in a row shared with the neighbour: a label that wraps moves both inputs. */
+const CELL = "display:grid;grid-row:span 3;grid-template-rows:subgrid;align-items:end;margin-bottom:12px";
+const PART = "display:grid;gap:12px;margin-bottom:24px";
+const small = (...text: Child[]) => h("p", { class: "small muted" }, ...text);
 
 export function rulesView(view: View, live: () => boolean): HTMLElement {
-  if (!automation.now) return h("p", { role: "alert" }, automation.error || "Your rules are not loaded yet. Open this tab again in a moment.");
-  // `shown`: what is saved, as far as this form showed it. What differs in `form` was changed here.
-  let last: Rules | null = automation.now.rules;
-  const form = asForm(last), shown = { ...form }, put = new Map<string, (v: string | boolean) => void>(), typed = new Map<string, () => string>();
-  /** What the boxes show now: the kit tells us a little late what was typed while they still faded in. */
-  const read = () => { for (const [name, value] of typed) form[name] = value(); };
-  const says = h("span", { class: "small", role: "status" });
-  const field = (name: string, label: string, placeholder: string, number = false) => {
-    const f = textField({ label, value: String(form[name]), placeholder, onInput: (v) => { f.set({ error: wrong(name, v) }); if (v.trim() === form[name]) return; form[name] = v.trim(); says.textContent = "Not saved yet"; } });
-    typed.set(name, () => f.input.value.trim());
-    if (number) f.input.inputMode = "decimal";
-    put.set(name, (v) => f.set({ value: String(v), error: null }));
+  const start = automation.now?.rules;
+  if (!start) { // no form: saving it would write empty rules over the real ones
+    const why = automation.error || "Roxtra has not read your saved rules yet.";
+    return h("p", { role: "alert" }, why);
+  }
+
+  // ── the form ──
+  /** What each field last showed as saved. */
+  const was: Form = shown(start), fields = {} as Record<Name, Field>, all = Object.keys(was) as Name[];
+  let busy = false, told = "";
+  const read = () => Object.fromEntries(all.map((k) => [k, fields[k].get()])) as Form;
+  const dirty = () => all.some((k) => fields[k].get() !== was[k]);
+  const line = h("p", { class: "small muted", role: "status", style: "flex:1 1 160px" });
+  const say = () => { const text = told || (dirty() && !busy ? "Not saved yet." : ""); if (line.textContent !== text) line.textContent = text; };
+  /** The kit may tell of typing only after it was saved: that changes nothing. */
+  const edited = () => { if (told !== SAVED || dirty()) told = ""; say(); };
+
+  const text = (name: Name, label: string, check: (v: string) => string | null, o: { placeholder: string; type?: "number"; soft?: true }): HTMLElement => {
+    const mark = (v: string) => { const error = check(v.trim()); f.set({ error }); return !!error; };
+    const f = textField({ label, placeholder: o.placeholder, ...(o.type && { type: o.type }), value: String(was[name]),
+      onInput: (v) => { mark(/^\s*-?\.?\s*$/.test(v) ? "" : v); edited(); } }); // "-" may become -5: Save looks again
+    f.input.dataset.rule = name;
+    mark(f.input.value);
+    fields[name] = { get: () => f.input.value.trim(), fill: (v) => { f.set({ value: String(v) }); mark(String(v)); }, wrong: () => mark(f.input.value) && !o.soft, focus: () => f.input.focus() };
     return f.el;
   };
-  const flip = (name: keyof Rules, label: string) => {
-    const t = checkbox({ label, checked: form[name] === true, onChange: (on) => { form[name] = on; says.textContent = "Not saved yet"; } });
-    put.set(name, (v) => t.set({ checked: v === true }));
-    return t.el;
+  const limit = (name: Name, label: string) => { const el = text(name, label, badNumber, { type: "number", placeholder: "Off" }); el.style.cssText = CELL; return el; };
+  const tick = (name: Name, label: string) => {
+    let on = was[name] === true;
+    const c = checkbox({ label, checked: on, onChange: (v) => { on = v; edited(); } });
+    c.el.dataset.rule = name;
+    fields[name] = { get: () => on, fill: (v) => { on = v === true; c.set({ checked: on }); } };
+    return h("div", null, c.el);
   };
-  const loss = segments<Rules["lossMode"]>({ label: "Loss limits", value: form.lossMode === "both" ? "both" : "either", choices: [{ value: "either", label: "Either is crossed" }, { value: "both", label: "Both are" }], onChange: (v) => { form.lossMode = v; says.textContent = "Not saved yet"; } });
-  put.set("lossMode", (v) => loss.set({ value: v === "both" ? "both" : "either" }));
-  /** Another tab saved: show it in every field that wasn't touched here. */
-  const sync = () => {
-    const now = automation.now?.rules;
-    if (!now || now === last) return;
-    last = now; read();
-    for (const [k, v] of Object.entries(asForm(now))) if (form[k] === shown[k]) { if (form[k] !== v) put.get(k)?.(v); form[k] = shown[k] = v; }
+  const mode = () => {
+    let now = was.lossMode;
+    const s = segments({ label: "When a loss is flagged", value: now, choices: [{ value: "either", label: "Either limit" }, { value: "both", label: "Both limits" }], onChange: (v) => { now = v; edited(); } });
+    s.el.dataset.rule = "lossMode";
+    fields.lossMode = { get: () => now, fill: (v) => { now = String(v); s.set({ value: now }); } };
+    return h("div", null, s.el);
   };
-  const save = button({ label: "Save rules", kind: "primary", onPress: async () => {
-    read();
-    if ([...typed.keys()].some((k) => wrong(k, String(form[k])))) { says.textContent = "Fix the marked fields first."; return; }
-    save.set({ busy: true });
-    const sent = { ...form }, mine = Object.keys(sent).filter((k) => sent[k] !== shown[k]);
-    try { await saveRules(sent, { ...shown }); for (const k of mine) shown[k] = sent[k]!; last = null; sync(); says.textContent = Object.keys(form).some((k) => form[k] !== shown[k]) ? "Not saved yet" : "Saved. Loaded trades are checked again."; } catch { says.textContent = "Couldn't save. Your old rules are still there."; }
-    save.set({ busy: false });
-  } });
-  const log = h("ul", { style: "list-style:none;margin:0;padding:0" }), title = h("h3"), clear = button({ label: "Clear log", kind: "quiet", size: "s", onPress: async () => {
-    if (!await confirm({ signal: view.signal, title: "Clear the log?", body: "This erases what the rules said and did. Your rules stay. It can't be undone.", confirm: "Clear", danger: true })) return;
-    try { await clearLog(); } catch { says.textContent = "The log couldn't be cleared."; }
-  } });
-  let was: readonly AuditEntry[] | null = null;
+
+  /** Shows what is saved now, where nothing was changed here. A field with the user's own text keeps it, and what it was changed from. */
+  const take = () => {
+    if (busy || !automation.now) return;
+    const next = shown(automation.now.rules);
+    for (const k of all) {
+      const at = fields[k].get();
+      if (was[k] === next[k] || (at !== was[k] && at !== next[k])) continue;
+      if (at !== next[k]) fields[k].fill(next[k]);
+      Object.assign(was, { [k]: next[k] });
+    }
+  };
+  const save = async () => {
+    if (busy) return;
+    const wrong = (Object.keys(fields) as Name[]).filter((k) => fields[k].wrong?.());
+    if (wrong.length) { told = WRONG; say(); fields[wrong[0]!].focus?.(); return; }
+    const sent = read();
+    busy = true; told = ""; ok.set({ busy: true }); say();
+    try {
+      await saveRules(sent, { ...was });
+      const next = automation.now && shown(automation.now.rules);
+      for (const k of all) {
+        const kept = fields[k].get() !== sent[k]; // typed meanwhile: it now differs from what was sent, not from what stood there before
+        if (!kept && next) fields[k].fill(next[k]);
+        Object.assign(was, { [k]: kept || !next ? sent[k] : next[k] });
+      }
+      told = dirty() ? "Saved, but what you changed meanwhile is not saved yet." : SAVED;
+    } catch { told = "Couldn't save. Your old rules still hold, and what you typed is still here."; }
+    busy = false; ok.set({ busy: false }); take(); say();
+  };
+  const ok = button({ label: "Save rules", kind: "primary", onPress: () => void save() });
+  ok.el.dataset.do = "save";
+
+  // ── the log ──
+  const entries = h("div"), none = h("p", { class: "muted", hidden: true }, "Nothing yet. A trade that breaks one of your rules will show up here."), more = small(`Only the newest ${SHOWN} are shown.`), count = h("span", { class: "small muted" });
+  const trouble = h("p", { class: "small", role: "alert", style: "color:var(--rx-neg)" });
+  let drawn = new Map<string, { el: HTMLElement; time: HTMLElement; at: string }>(), last: AuditEntry[] | null = null, asking = false;
+  const detail = (text: string, color?: string) => text !== "" && h("div", { class: "small", style: color && `color:${color}` }, text);
+  const row = (e: AuditEntry) => {
+    const id = typeof e.userId === "number" ? e.userId : null, name = String(e.userName || (id ? `User ${id}` : "unknown user")), time = h("span", { class: "small muted", title: dateTime(e.at) }, ago(e.at));
+    const el = h("div", { "data-audit": e.tradeId, "data-outcome": e.outcome, style: "display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--rx-line);overflow-wrap:anywhere" },
+      h("div", { style: "display:flex;justify-content:space-between;gap:8px" }, h("span", null, h("b", null, WORDS.get(e.outcome) ?? String(e.outcome)), e.mode === "dry-run" && h("span", { class: "muted" }, " (dry run)")), h("span", { style: "flex:none" }, time)),
+      h("div", null, e.direction === "outbound" ? "To " : "From ", id ? h("a", { href: `/users/${id}/profile`, target: "_blank", rel: "noopener", style: "color:var(--rx-link)" }, name) : name, h("span", { class: "muted" }, ` #${e.tradeId}`)),
+      typeof e.delta === "number" && h("div", { class: "num" }, signed(e.delta, typeof e.percent === "number" ? e.percent : null)),
+      detail(e.reasons.join("; ")), detail(String(e.error || ""), "var(--rx-neg)"));
+    return { el, time, at: e.at };
+  };
   const drawLog = () => {
-    const all = automation.now?.audit ?? [];
-    if (all === was) return;
-    const first = was === null, before = was?.length ?? 0;
-    was = all;
-    title.textContent = `Log (${all.length} of 200)`; clear.el.hidden = !all.length;
-    if (!all.length && before) { for (const li of [...log.children]) void exit(li as HTMLElement); return; }
-    log.replaceChildren(...all.length ? all.slice(0, SHOWN).map(entry) : [h("li", { class: "muted" }, "Nothing yet. A trade that breaks a rule shows up here.")], ...all.length > SHOWN ? [h("li", { class: "small muted" }, `The newest ${SHOWN} are shown.`)] : []);
-    if (!first && all.length > before && log.firstElementChild) void enter(log.firstElementChild as HTMLElement, { from: "up" });
+    const log = automation.now?.audit;
+    if (!log) return;
+    for (const { time, at } of drawn.values()) { const text = ago(at); if (time.textContent !== text) time.textContent = text; }
+    if (log === last) return;
+    const first = !last, next: typeof drawn = new Map();
+    last = log;
+    let below: Element | null = null; // from the oldest up: what stays never moves, so focus stays too
+    for (const e of log.slice(0, SHOWN).reverse()) {
+      let key = JSON.stringify(e, MARKS);
+      while (next.has(key)) key += "+"; // the same thing twice in one millisecond
+      const old = drawn.get(key), r = old ?? row(e);
+      next.set(key, r); drawn.delete(key);
+      if (!old) { entries.insertBefore(r.el, below); if (!first) void enter(r.el, { from: "up" }); }
+      below = r.el;
+    }
+    const gone = [...drawn.values()].map(({ el }) => (log.length ? el.remove() : exit(el, { to: "fade" })));
+    drawn = next;
+    count.textContent = `${many(log.length, "entry", "entries")}, at most ${number(AUDIT_CAP)} are kept`;
+    wipe.el.hidden = !log.length; more.hidden = log.length <= SHOWN;
+    if (log.length) none.hidden = true; else void Promise.all(gone).then(() => { if (!drawn.size) none.hidden = false; });
   };
-  const mode = h("div", { style: "display:flex;gap:8px;align-items:center" });
-  let wasLive: boolean | null = null;
-  const drawMode = () => {
-    const on = live();
-    if (on === wasLive) return;
-    wasLive = on;
-    mode.replaceChildren(badge(on ? "Live" : "Dry run", { tone: on ? "warn" : "neutral" }), h("span", { class: "small muted" }, on ? "Nothing happens until you confirm a list." : "Trades are flagged and logged, never declined."));
+  const empty = async () => {
+    if (asking) return;
+    asking = true; trouble.textContent = "";
+    try {
+      if (!await confirm({ title: "Clear the log?", confirm: "Clear log", danger: true, signal: view.signal, body: h("p", null, "Every entry is deleted, and this can't be undone. Your rules stay. Trades that still break a rule may be listed again.") }) || view.signal.aborted) return;
+      wipe.set({ busy: true });
+      await clearLog();
+    } catch { trouble.textContent = "Couldn't clear the log. Nothing was deleted."; } finally { asking = false; wipe.set({ busy: false }); }
   };
-  const draw = () => { drawMode(); sync(); drawLog(); };
-  onTrades(view, draw); draw();
-  const group = (name: string, ...kids: Child[]) => h("section", { style: "display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:24px" }, h("h3", null, name), kids);
-  return h("div", null,
-    mode,
-    group("Flag a trade when", h("div", { style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end" }, NUMBERS.map(([n, l]) => field(n, l, "Off", true))),
-      h("div", null, h("p", { class: "small muted", style: "margin-bottom:4px" }, "With both loss limits set, flag when"), loss.el),
-      field("blockedUserIds", "Always flag these user IDs", "None"), field("protectedAssetIds", "Never give away these item IDs (not for bundles)", "None"), field("whitelist", "Never judge these people (names or IDs)", "None")),
-    group("Where", flip("autoDeclineInbound", "Received trades"), flip("autoCancelOutbound", "Sent trades that went bad"), flip("skipProjected", "Leave it alone when I would receive a projected item")),
-    h("div", { style: "display:flex;gap:12px;align-items:center;margin-top:24px" }, save.el, says),
-    h("section", { style: "margin-top:32px" }, h("div", { style: "display:flex;justify-content:space-between;align-items:center;min-height:32px;margin-bottom:8px" }, title, clear.el), log));
+  const wipe = button({ label: "Clear log", size: "s", onPress: () => void empty() });
+  wipe.el.dataset.do = "clear";
+
+  // ── all of it ──
+  const state = h("div", { style: "display:flex;gap:8px;align-items:baseline;margin-bottom:24px" });
+  let isLive: boolean | null = null;
+  const draw = () => {
+    if (live() !== isLive) {
+      isLive = live();
+      state.replaceChildren(badge(isLive ? "Live" : "Dry run", { tone: isLive ? "warn" : "neutral" }), h("p", { class: "small" }, isLive ? "Flagged trades can be declined or canceled, but only after you agree to a list of them." : "Trades that break a rule are flagged and logged. Nothing is declined or canceled."));
+    }
+    take(); say(); drawLog();
+  };
+  const el = h("div", null, state,
+    h("div", { style: PART }, h("h3", null, "Limits"),
+      h("div", { style: GRID }, limit("maxLossPct", "Biggest loss you accept (%)"), limit("maxLossRobux", "Flag a loss of this much or more (Robux)"), limit("minGainPct", "Smallest gain you accept (%)"), limit("minRap", "Least RAP you receive (Robux)"), limit("maxRobuxDemanded", "Most Robux you give")),
+      small("An empty field is off. A smallest gain of 0 flags every loss, -10 allows a loss of up to 10%."),
+      h("p", { style: "color:var(--rx-text-strong);font-weight:600" }, "Flag a loss that crosses"), mode(), small("This only matters when both loss limits are set.")),
+    h("div", { style: PART }, h("h3", null, "People and items"),
+      text("protectedAssetIds", "Items you never give away", badIds, { placeholder: "Item IDs, with commas between" }), small("Bundles are not covered."),
+      text("blockedUserIds", "Always flag trades with these users", badIds, { placeholder: "User IDs, with commas between" }),
+      text("whitelist", "Whitelist: never check trades with these users", oddNames, { placeholder: "User names or IDs, with commas between", soft: true }), small("User names, not display names. The whitelist beats every other rule.")),
+    h("div", { style: PART }, h("h3", null, "What is checked"), tick("autoDeclineInbound", "Check trades you receive"), tick("autoCancelOutbound", "Check trades you sent"), tick("skipProjected", "Leave a loss alone when you would receive a projected item")),
+    h("div", { style: "display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:32px" }, ok.el, line),
+    h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:32px;margin-bottom:8px" }, h("div", null, h("h3", null, "Log"), count), wipe.el),
+    trouble, none, entries, more);
+  el.addEventListener("focusout", () => { take(); say(); }); // text put back to what stood there, while another tab saved something else
+  onTrades(view, draw);
+  draw();
+  return el;
 }

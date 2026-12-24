@@ -12,13 +12,13 @@ export const feature: Feature = { on: { all: ["items.extras", "items.wear"] }, p
 export const start: Start = async (ctx) => {
   const item = itemOf(ctx), ask = asker(ctx);
   if (!item || !viewer()) return;
-  let there = false;
+  let there = false, host: HTMLElement | null = null;
   const look = async (d: ItemDetails): Promise<void> => {
     if (there || !d.owned || !d.assetType || ctx.signal.aborted) return;
     there = true;
-    const host = itemRow(ctx, "wear");
+    host ??= itemRow(ctx, "wear");
     showRow(host, false);
-    showRow(host, await wearControl(ctx, host, { id: item.id, name: d.name ?? `Item ${item.id}`, assetTypeId: d.assetType }));
+    try { showRow(host, await wearControl(ctx, host, { id: item.id, name: d.name ?? `Item ${item.id}`, assetTypeId: d.assetType })); } catch (e) { there = false; throw e; } // a lost answer: the next look fills the same row
   };
   await look(await detailsOf(ask, item));
   whenBought(ctx, ask, item, look);

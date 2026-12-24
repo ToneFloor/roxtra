@@ -10,6 +10,7 @@ import type { OwnedItem } from "../look/owned";
 import type { Life } from "../net";
 import { failed } from "../view.shared";
 
+/** The plan, by item id: what goes on, what comes off, and numbers in the layer order. */
 export type Draft = { add: Map<number, WAsset>; remove: Set<number>; orders: Map<number, number> };
 export type Desk = {
   readonly ctx: Ctx;
@@ -40,6 +41,7 @@ export type Desk = {
   keep<T>(key: string, make: () => T): T;
 };
 export const asItem = (i: OwnedItem): WAsset => ({ id: i.id, name: i.name, assetType: { id: i.typeId, name: i.typeName } });
+const RECENT_MAX = 10; // about two lines of chips
 
 /** What stands below a list of your outfits: that it loads, why it did not come, or "Load more". `draw`: there are more, or none came (then `next` is still ""). */
 export function outfitsFoot(ctx: Ctx, own: Desk["outfits"], draw: () => void, label = "Load more"): { el: HTMLElement; load(): Promise<void> } {
@@ -58,7 +60,8 @@ export function outfitsFoot(ctx: Ctx, own: Desk["outfits"], draw: () => void, la
 }
 
 export function makeDesk(ctx: Ctx, uid: number, say: Report): Desk {
-  const runs = new Set<() => void>(), draft: Draft = { add: new Map(), remove: new Set(), orders: new Map() };
+  const runs = new Set<() => void>();
+  const draft: Draft = { add: new Map(), remove: new Set(), orders: new Map() };
   const changed = () => { for (const r of [...runs]) r(); };
   const kept = new Map<string, unknown>(), rules = () => getRules(ctx).then((r) => { desk.rules = r; });
   let turn = 0, reads = 0, late: Promise<void> | null = null;
@@ -72,9 +75,7 @@ export function makeDesk(ctx: Ctx, uid: number, say: Report): Desk {
     addToDraft(i) {
       draft.remove.delete(i.id);
       if (!desk.look?.assets.some((a) => a.id === i.id)) draft.add.set(i.id, asItem(i));
-      const at = desk.recent.findIndex((x) => x.id === i.id);
-      if (at >= 0) desk.recent.splice(at, 1);
-      desk.recent.unshift(i); desk.recent.length = Math.min(desk.recent.length, 12);
+      desk.recent.splice(0, Infinity, ...[i, ...desk.recent.filter((x) => x.id !== i.id)].slice(0, RECENT_MAX));
       changed();
     },
     clear(sent = draft) {

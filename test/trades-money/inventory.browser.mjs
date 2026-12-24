@@ -16,15 +16,17 @@ await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b,
   await step("inventory", async () => {
   const page = await b.page(`/users/${ME}/inventory`, page_("me's Inventory"), routes()); await page.getByRole("button", { name: "Browse inventory" }).click();
   const d = page.getByRole("dialog", { name: "Browse inventory" }); await d.getByText(/2 of 2 loaded/).waitFor(); const more = d.getByRole("button", { name: "Load more" }); check("\"Load more\" while there is more", await more.isVisible());
-  await until(page, "values", async () => /Value R\$ 1,500/.test(await d.innerText())); check("totals cover what is loaded, and say so", /At least · Value/.test(await d.innerText()) && /Covers the 2 loaded/.test(await d.innerText()));
+  await until(page, "values", async () => /Value R\$ 1,500/.test(await d.innerText())); check("totals of a part say so", /At least · Value/.test(await d.innerText()));
   await d.getByRole("button", { name: "Count all" }).click(); await until(page, "counted", async () => !/At least/.test(await d.innerText())); check("Count all has the whole list", /\b3\b/.test(await d.locator(".sums").innerText()));
   await d.getByLabel("Category").click(); await page.getByRole("option", { name: /^Head accessories/ }).click(); await d.getByText("Zeta Hat").waitFor(); await d.getByText("Off sale").waitFor();
   check("off sale and free are two things", await d.getByText("Free", { exact: true }).count() === 1);
-  check("no \"Load more\" at the end", !await more.isVisible() && /That is everything Roblox gave/.test(await d.innerText()));
-  await d.getByRole("checkbox", { name: "Limiteds only" }).click(); await d.getByLabel("Search").fill("zeta"); await d.getByText("Nothing matches").waitFor(); await d.getByRole("button", { name: "Clear filters" }).click(); await until(page, "all four again", async () => (await names(d)).length === 4);
+  check("no \"Load more\" at the end", !await more.isVisible() && /everything/i.test(await d.innerText()));
+  await d.getByRole("checkbox", { name: "Limiteds only" }).click(); await d.getByLabel("Search").fill("zeta"); await d.getByText("Nothing matches").waitFor(); const wipe = d.getByRole("button", { name: "Clear filters" });
+  await until(page, "cleared", async () => { if (await wipe.count()) await wipe.click({ timeout: 2000 }).catch(() => {}); return await d.getByLabel("Search").inputValue() === ""; }); // a press while it still fades in is ignored on purpose (src/ui/guard.ts)
+  await until(page, "all four again", async () => (await names(d)).length === 4);
   check("Clear filters empties the search and the ticks", await d.getByLabel("Search").inputValue() === "" && await d.getByRole("checkbox", { checked: true }).count() === 0);
   await d.getByLabel("Sort").click(); await page.getByRole("option", { name: "Name: A to Z" }).click(); await until(page, "sorted", async () => (await names(d))[0] === "alpha Cap"); check("sorted by name", true);
-  const zeta = d.locator(".card", { hasText: "Zeta Hat" }), saved = () => stored(b, "roxtra.inventory.archive"), hide = async () => { await zeta.getByRole("button", { name: "Hide on this device" }).click(); await until(page, "hidden", async () => !(await names(d)).includes("Zeta Hat")); await page.getByText("Zeta Hat hidden").waitFor(); };
+  const zeta = d.locator(".card", { hasText: "Zeta Hat" }), saved = () => stored(b, "roxtra.inventory.archive"), hide = async () => { await zeta.getByRole("button", { name: /^Hide$/ }).click(); await until(page, "hidden", async () => !(await names(d)).includes("Zeta Hat")); await page.getByText("Zeta Hat hidden").waitFor(); };
   await hide(); check("hidden, and saved for this inventory only", JSON.stringify(await saved()) === `{"${ME}":[101]}`, await saved());
   await page.getByRole("button", { name: "Undo" }).click(); await until(page, "back", async () => (await names(d)).includes("Zeta Hat") && !(await saved())); check("Undo brings it back", true); await hide();
   await d.getByRole("checkbox", { name: "Show hidden items" }).click(); await zeta.getByRole("button", { name: "Unhide", exact: true }).click(); await until(page, "gone from the archive", async () => !(await saved())); check("Unhide", true);
@@ -45,10 +47,10 @@ await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b,
 
   await step("a private inventory", async () => {
   const priv = await b.page("/users/11/inventory", page_("secret's Inventory"), { "https://inventory.roblox.com/v1/users/11/can-view-inventory": { canView: false }, "https://inventory.roblox.com/v1/users/11/assets/*": async () => ({ status: 403 }), ...usual });
-  await priv.getByRole("button", { name: "Browse inventory" }).click(); await priv.getByText("This inventory is private").waitFor(); check("private is said, not shown as empty", true); await priv.close();
+  await priv.getByRole("button", { name: "Browse inventory" }).click(); await priv.getByRole("heading", { name: /private/i }).waitFor(); check("private is said, not shown as empty", true); await priv.close();
   });
   await step("in the page", async () => {
-  await b.set({ "inventory.redesign": true }); const inline = await b.page(`/users/${ME}/inventory`, page_("me's Inventory"), routes()); await inline.locator("#rx-inv").getByText(/loaded items/).waitFor();
+  await b.set({ "inventory.redesign": true }); const inline = await b.page(`/users/${ME}/inventory`, page_("me's Inventory"), routes()); await inline.locator("#rx-inv").getByText(/\d of \d+ loaded/).waitFor();
   check("in place of Roblox's list", !await inline.locator("#own").isVisible()); await inline.getByRole("button", { name: "ROXTRA view" }).click(); await inline.locator("#own").waitFor(); check("Roblox's list comes back", true);
   });
 });

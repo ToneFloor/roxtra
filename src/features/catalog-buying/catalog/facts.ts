@@ -53,18 +53,18 @@ export function writeOwned(all: Owned, uid: number, now: number): string {
 export interface FactsIO {
   /** At most 120 items. `again`: past an answer that is kept. Rejects on failure, with `retryAfter` (s) when Roblox said how long to wait. */
   ask(items: { itemType: string; id: number }[], again: boolean): Promise<Map<string, Facts>>;
-  /** One item, for the day Roblox leaves `owned` out of its list. */
+  /** One item, for where Roblox leaves `owned` out of its list. */
   owns(uid: number, key: string): Promise<boolean>;
   now(): number;
   after(ms: number, run: () => void): void;
   store: { get(): string | null; set(v: string): void };
 }
-const MAX = 120, TRIES = 3, SINGLE = 60;
+const MAX = 120, TRIES = 3, SINGLE = 60, NO = 60_000; // NO: how long a "no" counts for a card in view
 
 /** `changed(keys)` after every answer. */
 export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => void) {
-  const known = new Map<string, Facts>(), when = new Map<string, number>(), queue = new Map<string, number>(), asked = new Set<string>(), owning = new Set<string>(); // owning: a tick waits for it, so it may cost a request of its own
-  let owned: Owned = new Map(), uid: number | null = null, timer = false, busy = false, singles = SINGLE;
+  const known = new Map<string, Facts>(), when = new Map<string, number>(), queue = new Map<string, number>(), asked = new Set<string>(), owning = new Set<string>(), alone = new Set<string>(); // owning: a tick waits for it, so it may cost a request of its own. alone: waits for that request
+  let owned: Owned = new Map(), uid: number | null = null, timer = false, busy = false, singles = SINGLE, single = false, lost = 0;
 
   const get = (key: string): Facts => {
     const o = owned.get(key);
@@ -82,13 +82,13 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
       const got = await io.ask(keys.map((k) => ({ itemType: k.split(":")[0]!, id: Number(k.split(":")[1]) })), keys.some((k) => owned.has(k)));
       for (const k of keys) {
         const f = got.get(k);
-        if (me && owning.has(k)) asked.add(k); // logged out: whether it is owned was never answered
+        if (me && uid === me && owning.has(k)) { asked.add(k); if (got.size && f?.owned === undefined) alone.add(k); } // logged out: whether it is owned was never answered
         known.set(k, { left: f?.left ?? null, maker: f?.maker ?? null, was: f?.was ?? null }); when.set(k, io.now()); // Roblox knows nothing about it: asked once
         if (me && uid === me && f?.owned !== undefined) own(k, f.owned, from);
       }
       changed(keys);
-      if (me && uid === me && got.size && ![...got.values()].some((f) => f.owned !== undefined)) await oneByOne(keys.filter((k) => owning.has(k)));
       save();
+      void oneByOne();
     } catch (e) {
       const s = (e as { retryAfter?: number }).retryAfter ?? 0, tries = Math.max(...batch.map(([, n]) => n)) + 1;
       wait = Math.max(s * 1000, 2000 * 2 ** Math.min(tries - 1, 2));
@@ -100,14 +100,27 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
     busy = false;
     if (queue.size) wake(wait);
   }
-  async function oneByOne(keys: readonly string[]): Promise<void> {
-    const me = uid;
-    for (const k of keys) {
-      if (singles <= 0 || uid !== me || !me) return;
-      if (get(k).owned !== undefined) continue;
+  /** Those whose `owned` the list left out. One run at a time, and no list waits for it: one silent answer takes 15 s. */
+  async function oneByOne(): Promise<void> {
+    if (single) return;
+    single = true;
+    for (const k of alone) { // also those that are added meanwhile
+      const me = uid, from = io.now(), o = owned.get(k);
+      if (!me || singles <= 0) { alone.clear(); break; }
+      alone.delete(k);
+      if (o && from - o.at < (o.owned ? AGE : NO)) continue;
       singles--;
-      try { const from = io.now(), yes = await io.owns(me, k); if (uid !== me) return; own(k, yes, from); save(); changed([k]); } catch { return; } // refused or too fast: the rest is not worth more requests
+      try { const yes = await io.owns(me, k); if (uid !== me) continue; lost = 0; own(k, yes, from); save(); changed([k]); } catch (e) {
+        if (uid !== me) continue;
+        const ms = AGAIN[lost++], gone = (e as Error).name === "AbortError";
+        if (passes(e) && ms && singles > 0) { // the others first then: it may be this item
+          alone.add(k); io.after(Math.max(((e as { retryAfter?: number }).retryAfter ?? 0) * 1000, ms), () => { single = false; void oneByOne(); }); return;
+        }
+        if ((passes(e) || gone) && singles > 0) for (const x of [k, ...alone]) asked.delete(x); // not answered: the next look asks again
+        lost = 0; alone.clear(); // refused: the rest is not worth more requests
+      }
     }
+    single = false;
   }
   /** `from`: when it was asked. What was bought since stays bought. */
   const own = (k: string, yes: boolean, from: number) => { if ((owned.get(k)?.at ?? -1) < from) owned.set(k, { owned: yes, at: io.now() }); };
@@ -116,11 +129,11 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
   return {
     get,
     /** Whose ticks. null: logged out, `owned` stays unknown. */
-    user(id: number | null): void { if (id === uid) return; uid = id; owned = id ? readOwned(io.store.get(), id, io.now()) : new Map(); },
+    user(id: number | null): void { if (id === uid) return; uid = id; asked.clear(); alone.clear(); owned = id ? readOwned(io.store.get(), id, io.now()) : new Map(); },
     /** `view`: the card comes into view, or the user comes back to it. A "no" counts for a minute there: it may have been bought with Roblox's own button. */
     want(key: string, need: Need, view = false): void {
       if (need === "owned") owning.add(key);
-      const now = io.now(), o = owned.get(key), no = view && need === "owned" && o?.owned === false && now - o.at >= 60_000, old = no || now - (when.get(key) ?? now) >= AGE;
+      const now = io.now(), o = owned.get(key), no = view && need === "owned" && o?.owned === false && now - o.at >= NO, old = no || now - (when.get(key) ?? now) >= AGE;
       if (queue.has(key) || (!old && get(key)[need] !== undefined) || (need === "owned" && (!uid || (asked.has(key) && !owned.has(key))))) return;
       queue.set(key, 0);
       wake(50);

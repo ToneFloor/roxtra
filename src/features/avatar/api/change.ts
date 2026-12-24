@@ -28,13 +28,14 @@ export type Outcome =
   | { state: "refused"; why: string }
   /** What the user agreed to is not what would happen any more. Show `preview` and ask again. */
   | { state: "changed"; preview: Preview }
-  /** Some of it went through. `before` is what was worn: change to it again to go back, or to `target` to finish. */
-  | { state: "partly"; why: string; look: Look | null; before: Look; target: Look }
+  /** Some of it went through. `before` is what was worn: change to it again to go back, or to `target` to finish. `unseen`: the last answer is lost and the look can't be read, so it may be all of it: don't say "only part". */
+  | { state: "partly"; why: string; unseen?: true; look: Look | null; before: Look; target: Look }
   /** No answer, so it may have worked. Never sent again by itself. */
   | { state: "unknown"; why: string; look: Look | null };
 
 export const SWITCHED = "You switched accounts. Reload the page to go on.", UNCHECKED = "Couldn't check who is logged in. Try again.";
-const NO_ANSWER = "Roblox did not answer, so this may have worked. Look at your avatar before you try again.", STOPPED = "Stopped before anything was sent.", HALF = "Roblox stopped answering half way.";
+const NO_ANSWER = "Roblox did not answer, so this may have worked. Look at your avatar before you try again.", STOPPED = "Stopped before anything was sent.", HALF = "Roblox stopped answering half way.",
+  /** Part of it is on for sure, the rest can't be seen. */ UNSEEN = "Maybe all of it is on: Roblox did not answer the last request. Look at your avatar before you try again.";
 /** For what goes on when the pane it was asked in is gone: a change that has begun, and what is said about it. */
 export const ALWAYS: Life = { signal: new AbortController().signal };
 type Failure = { state: "refused" | "unknown"; why: string };
@@ -157,7 +158,7 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
       // no answer, but all that was asked for shows: it worked
       if (lost && look && !untaken(p, look).length) return { state: "done", look };
       // a plain no to the first request changed nothing, whatever the look says
-      if (sent || (look ? (lost || some) && !diffLooks(p.cur, look).noop : some)) return { state: "partly", why: lost ? HALF : failed.why, look, before: p.cur, target: p.out };
+      if (sent || (look ? (lost || some) && !diffLooks(p.cur, look).noop : some)) return { state: "partly", why: lost ? look ? HALF : UNSEEN : failed.why, ...(lost && !look ? { unseen: true } : {}), look, before: p.cur, target: p.out };
       return lost ? { state: "unknown", why: failed.why, look } : { state: "refused", why: failed.why };
     }),
     /** One request that does not touch the worn look: emotes, thumbnail camera, saving an outfit. `build` reads fresh and may refuse. */

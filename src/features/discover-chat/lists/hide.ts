@@ -1,6 +1,6 @@
 // The Hidden list (a popover) and the block list (a window): keywords and creators whose experiences and items are hidden.
 import { h, type Ctx } from "../../../core";
-import { many } from "../../../core/format";
+import { many, number } from "../../../core/format";
 import { button, mask } from "../../../ui";
 import { openPopover } from "../../../ui/float.shared";
 import { chip, emptyState, noMatch, reorder, tabs } from "../../../ui/flow.shared";
@@ -37,6 +37,7 @@ export async function openHidden(ctx: Ctx, anchor: HTMLElement): Promise<void> {
     const now = shown();
     rows.items(now); scroller.hidden = !now.length;
     none.replaceChildren(...(now.length ? [] : [n ? noMatch() : emptyState({ title: "Nothing hidden", text: "The X on a card hides that game on this device only." })])); search.el.hidden = n < 8 && !q; all.el.hidden = !n; // a word that still filters stays in sight
+    all.set({ label: `Unhide all ${number(n)}` }); // all of them, also while a search shows only a few
     block.set({ label: rules ? `Block list (${rules})` : "Block list" });
   }
   scroller.append(rows.el); draw(state);

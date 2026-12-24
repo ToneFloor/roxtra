@@ -52,8 +52,8 @@ try {
   await step("light colours", async () => {
     await setText("topBar", "#2a6b3c");
     check("typed colour re-draws the preview (light)", await bgIs(top, "42,107,60"));
-    const ratioText = await soon(() => field("topBarText").innerText(), (t) => /:1 on top bar/.test(t));
-    check("text field shows its contrast on the top bar", /:1 on top bar/.test(ratioText), ratioText);
+    const ratioText = await soon(() => field("topBarText").innerText(), (t) => /\d:1/.test(t));
+    check("text field shows its contrast on the top bar", /\d:1/.test(ratioText), ratioText);
     await opt.locator("#rx-theme-creator").screenshot({ path: path.join(OUT, "visual-light.png") });
   });
 

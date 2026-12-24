@@ -14,6 +14,17 @@ const got = await lookUp({ signal: new AbortController().signal }, [1, 2, 3], { 
 assert.deepEqual([asked.sort(), got.failed], [[1, 3], false], "asked: whose age alone is known, and who is new. Not who is known");
 assert.deepEqual([1, 2, 3].map((i) => factsOf(cache, i).banned), [true, false, true]);
 
+// When an account was made. Breaks if: an answer without a date counts as known for a day, so New and Veteran miss that person, or if asking for the date makes an old ban look new.
+const day = { id: 5, created: null, isBanned: true }, ages = []; let rows = [];
+globalThis.answer = async (url) => { ages.push(url); return /profile-insights/.test(url) ? { userInsights: rows } : day; };
+const people = { signal: new AbortController().signal }, age = () => lookUp(people, [5], { account: "many" }, () => {});
+await lookUp(people, [5], { account: "one" }, () => {}); const at = cache[5].u = NOW - 1000;
+assert.equal(factsOf(cache, 5).created, undefined);
+assert.equal((await age()).failed, true, "an empty list is no answer");
+rows = [{ targetUser: "5", profileInsights: [] }]; assert.equal((await age()).failed, false, "Roblox has no date");
+rows = [{ targetUser: "5", profileInsights: [{ accountCreationDateInsight: { accountCreatedDateTime: { seconds: 1200000000 } } }] }]; await age(); await age();
+assert.deepEqual([ages.length, factsOf(cache, 5), cache[5].u], [4, { id: 5, created: 1.2e12, banned: true }, at], "asked until there is a date, then no more");
+
 const flags = {}, crowd = Array.from({ length: 41 }, (_, i) => 100 + i), closed = new AbortController(), staff = (life) => lookUp(life, crowd, { groups: true, everyone: true }, () => {});
 globalThis.sessionStorage = { getItem: (k) => flags[k] ?? null, setItem(k, v) { flags[k] = v; } };
 const asking = new Promise((ok) => { globalThis.answer = () => { ok(); return new Promise((_, no) => closed.signal.addEventListener("abort", () => no(new DOMException("Stopped", "AbortError")))); }; });

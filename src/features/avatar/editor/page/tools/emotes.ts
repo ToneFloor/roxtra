@@ -6,6 +6,7 @@ import { textField } from "../../../../../ui/forms.shared";
 import { item as itemRow, text } from "../../../../../core/lookups";
 import { send } from "../../../api/avatar.shared";
 import { diffEmotes, emoteStep, emptyEmoteSlots, EMOTE_ASSET_TYPE, readEmotes, setEmoteSlot, type Emote, type EmoteSlots } from "../../../look/emotes";
+import { inventoryUrl } from "../../../look/owned";
 import { parseRefs } from "../../../look/refs";
 import { AVATAR_URL } from "../../../look/steps";
 import { read, sleep, type Life } from "../../../net";
@@ -77,14 +78,24 @@ export const screen: Screen = (e, ctx) => {
   }
   const card = (x: Emote) => { const c = cardEl(e, { name: x.name, pic: picture(ctx, "assets", x.assetId), on: !!have?.some((s) => s?.assetId === x.assetId), press: () => { e.stage.act({ emote: x.assetId }, e.store.look.type); return put(x); } }); cards.set(x.assetId, c); return c; };
   const load = (): Promise<void> => line.then(() => slotsNow(ctx)).then((s) => { have = plan = s; const free = s.findIndex((x) => !x); at = free < 0 ? 1 : free + 1; draw(); }, (x: unknown) => { if (!ctx.signal.aborted) slots.replaceChildren(failed("Couldn't load your emote slots.", x, () => void load())); });
+  const unseen = (l: Emotes) => l.rows.filter((x) => !cards.has(x.assetId)).map(card);
   const more = async (): Promise<void> => {
     foot.replaceChildren(skeleton("box", { height: 120 }));
     try {
-      const n = owned.rows.length;
       await moreEmotes(ctx, owned);
-      grid.append(...owned.rows.slice(n).map(card));
+      grid.append(...unseen(owned));
       foot.replaceChildren(...(owned.next ? [button({ label: "Load more", onPress: () => void more() }).el] : owned.rows.length ? [] : [emptyState({ title: "No emotes yet", text: "Emotes you own show up here." })]));
     } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your emotes.", x, () => void more())); }
+  };
+  /** One may have been bought in another tab: the newest are on the first page. What failed is read at the next return. */
+  const newer = async (): Promise<void> => {
+    if (owned.next === "") return; // the first page is on its way, or its failure is shown
+    const now: Emotes = { rows: [], next: "" };
+    try { await read(ctx, inventoryUrl(EMOTE_ASSET_TYPE, null), { parse: (x) => x, private: true, maxAge: 0, retry: false }); await moreEmotes(ctx, now); } catch { return; } // asks Roblox whatever is kept; moreEmotes then finds that answer
+    if (ctx.signal.aborted) return;
+    const els = unseen(now);
+    grid.prepend(...els);
+    if (els.length && owned.next === null) foot.replaceChildren(); // "No emotes yet"
   };
   const byLink = async (v: string) => {
     if (!have) return link.set({ error: EARLY });
@@ -99,6 +110,7 @@ export const screen: Screen = (e, ctx) => {
   };
   const link = textField({ label: "Emote by link or ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void byLink(v) });
   void load(); void more();
+  ctx.back(65_000, () => void newer());
   ctx.undo(() => e.stage.act({ move: "idle" }, e.store.look.type));
   return h("div", { class: "form", style: { maxWidth: "none" } }, h("div", { style: { position: "sticky", top: "calc(-1 * var(--rx-s3))", zIndex: "2", background: "var(--rx-surface-1)", paddingBlock: "var(--rx-s2)" } }, slots, h("div", { class: "under" }, note, empty.el)), grid, foot, link.el);
 };

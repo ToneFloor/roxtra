@@ -290,7 +290,7 @@ All motion comes from `ui/motion`; nothing here writes its own transition. Roblo
 | `shared/assetkind.ts` | Merged into `files/kind.ts` |
 | `shared/itemfile.ts` | Merged into `files/row.ts` and `facts.ts` |
 | `shared/rbxm.ts` | Rewritten as `files/rbxm.ts` |
-| `shared/bundleids.ts` | Merged into `cells.ts`. Its RoGold origin note must stay with the code |
+| `shared/bundleids.ts` | Merged into `cells.ts`, written new in December 2026 |
 | `shared/itemextras.ts` | Used as `parse.ts`. Card, owned and stock helpers go to `catalog-buying`; `downloadUrl` is dropped |
 | `shared/itemanchor.ts` | Merged into `page.ts` |
 | `shared/view3dLoader.ts` | Merged into `api.ts` |

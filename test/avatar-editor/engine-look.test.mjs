@@ -11,14 +11,15 @@ import { loadPage } from "./frame.mjs";
 
 const DIR = "./features/avatar/editor/engine", E = await loadPage(["look", "files", "clip", "mesh", "zstd"].map((f) => `export * from "${DIR}/${f}";`).join("\n"));
 const enc = new TextEncoder(), xml = (x) => enc.encode(`<roblox version="4">${x}</roblox>`), file = (name, id) => `<Content name="${name}"><url>rbxassetid://${id}</url></Content>`, item = (cls, name, props, ...kids) => `<Item class="${cls}" referent="R${Math.random()}"><Properties><string name="Name">${name}</string>${props}</Properties>${kids.join("")}</Item>`;
-const MESH = enc.encode(`version 1.01\n1\n${[[0, 0, 0], [1, 0, 0], [0, 1, 0]].map((p) => `[${p}][0,0,1][0,0,0]`).join("")}`), HAT = 100, SKY = 200, IDLE = 300, SHIRT = 400, HEAD = 500;
+const MESH = enc.encode(`version 1.01\n1\n${[[0, 0, 0], [1, 0, 0], [0, 1, 0]].map((p) => `[${p}][0,0,1][0,0,0]`).join("")}`), HAT = 100, SKY = 200, IDLE = 300, SHIRT = 400, HEAD = 500, CUP = 600;
 const WORLD = {
+  [CUP]: xml(item("Tool", "Cup", "", item("Part", "Handle", `<Vector3 name="size"><X>1</X><Y>1</Y><Z>1</Z></Vector3>`, item("SpecialMesh", "Mesh", file("MeshId", 101) + `<token name="MeshType">5</token>`)))),
   [HAT]: xml(item("Accessory", "Hat", "", item("Part", "Handle", `<Vector3 name="size"><X>1</X><Y>1</Y><Z>1</Z></Vector3>`, item("Attachment", "HatAttachment", ""), item("SpecialMesh", "Mesh", file("MeshId", 101) + file("TextureId", 102) + `<token name="MeshType">5</token>`)))), 101: MESH, 102: enc.encode("a picture"),
   [SKY]: xml(item("Folder", "Sky", "", item("StringValue", "ImageId", `<string name="Value">rbxassetid://201</string>`))), 201: enc.encode("a picture"),
   [IDLE]: xml(item("Folder", "R15Anim", "", item("StringValue", "idle", "", item("Animation", "One", file("AnimationId", 301))))), 301: xml(item("KeyframeSequence", "Stand", "", item("Keyframe", "Keyframe", `<float name="Time">0</float>`, item("Pose", "Head", "")))),
   [SHIRT]: xml(item("Shirt", "Shirt", file("ShirtTemplate", 401))), 401: enc.encode("a picture"), [HEAD]: xml(item("SpecialMesh", "Mesh", file("MeshId", 501) + `<token name="MeshType">5</token>`)), 501: MESH,
 };
-const KINDS = { [HAT]: 8, [IDLE]: 51, [SHIRT]: 11, [HEAD]: 17 }, LOOK = (...ids) => ({ type: "R15", assets: ids.map((id) => ({ id, name: `${id}`, assetType: { id: KINDS[id], name: "" } })), colors: { headColor3: "#FFCC99", torsoColor3: "#112233", rightArmColor3: "#FFCC99", leftArmColor3: "#FFCC99", rightLegColor3: "#445566", leftLegColor3: "#445566" }, scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 } });
+const KINDS = { [CUP]: 19, [HAT]: 8, [IDLE]: 51, [SHIRT]: 11, [HEAD]: 17 }, LOOK = (...ids) => ({ type: "R15", assets: ids.map((id) => ({ id, name: `${id}`, assetType: { id: KINDS[id], name: "" } })), colors: { headColor3: "#FFCC99", torsoColor3: "#112233", rightArmColor3: "#FFCC99", leftArmColor3: "#FFCC99", rightLegColor3: "#445566", leftLegColor3: "#445566" }, scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 } });
 /** Makes a look. Files come in rounds: all that are asked for at one time arrive together. */
 async function make(look, { bg = null, world = WORLD, have = [], silent = null } = {}) {
   const rounds = [], shipped = path.join(SRC, "features/avatar/public/avatar/assets/rbxasset"); let asked = [], figure = null;
@@ -35,6 +36,14 @@ test("everything a look needs is asked for as soon as its name is known", async 
   for (const id of [HAT, SKY, IDLE, SHIRT]) assert.ok(one.includes(id), `item ${id} at once`); for (const id of [101, 102, 201, 301, 401]) assert.ok(two?.includes(id), `file ${id} with the second round`); assert.deepEqual(more, [], "nothing is left for a third one");
   const again = await make(LOOK(HAT, IDLE, SHIRT), { bg: SKY, have: [...f.keys, "clip 301"] }); assert.ok(![102, 201, 301].some((id) => again.rounds.flat().includes(id)), "what the page has isn't loaded again");
   const head = await make(LOOK(HEAD, SHIRT)); assert.deepEqual([501, 401].filter((id) => !head.rounds[1].includes(id)), [], "the shirt's picture doesn't wait for the shape of the head");
+});
+test("who holds something stands in Roblox's picture in the pose of a worn idle, and at rest without one", async () => {
+  const pose = async (...ids) => { const f = await make(LOOK(...ids)); return [f.armed, !!f.moves.pose]; };
+  assert.deepEqual([await pose(CUP), await pose(CUP, IDLE), await pose(HAT)], [[true, false], [true, true], [false, true]]);
+});
+test("Roblox's camera sees an old hat as big as its mesh on R15; on R6, and for gear, as big as its handle", async () => {
+  const seen = async (id, type) => { const { at, size } = (await make({ ...LOOK(id), type })).frames.at(-1); return [size, at[0]]; };
+  assert.deepEqual(await seen(HAT, "R15"), [[1, 1, 0], 0.5]); assert.deepEqual(await seen(HAT, "R6"), [[1, 1, 1], 0]); assert.deepEqual((await seen(CUP, "R15"))[0], [1, 1, 1]);
 });
 test("a painting that lacks a picture never passes for the whole one", async () => {
   const { 401: gone, ...world } = WORLD, half = await make(LOOK(SHIRT), { world }); assert.ok(gone); assert.deepEqual(half.lost, [SHIRT]);
