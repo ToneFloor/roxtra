@@ -25,10 +25,10 @@ const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-c
 
 const theme = (dark) => dark ? "dark-theme" : "light-theme";
 const bg = (dark) => dark ? "background:#121215;color:#f7f7f8" : "background:#fff;color:#202227";
-const sidebar = `<div id="left-navigation-container" class="left-nav"><nav><ul style="list-style:none;padding:0">
+const sidebar = `<div id="left-navigation-container"><div class="left-nav"><nav><ul style="list-style:none;padding:0">
 <li><a href="/users/friends" class="nav-friends">Friends <span class="foundation-web-status-indicator" style="background:#e2231a;color:#fff;border-radius:9px;padding:0 6px">7</span></a></li>
 <li><a href="/my/messages" class="nav-msg">Messages <span class="foundation-web-status-indicator" style="background:#e2231a;color:#fff;border-radius:9px;padding:0 6px">3</span></a></li>
-<li class="download-app-nav-item"><a href="/download">Download the app</a></li></ul></nav></div>`;
+<li class="download-app-nav-item"><a href="/download">Download the app</a></li></ul></nav></div></div>`;
 
 // ── profile stand-in ──
 const tile = (id, name) => `<div id="collection-carousel-item" style="flex:none;width:152px"><div class="base-tile"><a href="/communities/${id}/${name}"><span class="thumbnail-2d-container" style="display:block;width:152px;height:152px;background:#c9ccd3"></span><div class="base-tile-metadata"><div><span>${name}</span></div></div></a></div></div>`;
