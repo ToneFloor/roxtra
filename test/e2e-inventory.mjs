@@ -144,15 +144,14 @@ try {
   check("live: CSV has header + every shown row", csv.startsWith("Name,Asset ID,") && (csv.match(/\r\n/g) ?? []).length === nAll + 1, `lines=${(csv.match(/\r\n/g) ?? []).length} cards=${nAll}`);
   check("live: no non-GET requests (except catalog details lookup)", liveNonGet.length === 0, liveNonGet.join("|"));
   });
-  let only;
+  // one category is no choice: the menu says which one and can't be opened
+  const only = async (page) => { const c = panel(page).getByRole("button", { name: /^Category/ }); return await c.isDisabled() && /Limiteds/.test(await c.getAttribute("aria-label")); };
   await step("live: private with Limiteds", async () => {
   // user 1: can-view says false but the limiteds are still listed (real collectibles call; can-view answer is mocked to avoid its 1/min limit)
   await live.route(/inventory\.roblox\.com\/v1\/users\/1\/can-view-inventory/, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" }, body: '{"canView":false}' }));
   await live.goto("https://www.roblox.com/users/1/inventory/", { waitUntil: "domcontentloaded" });
   await press(live.locator(`${OPEN} button`), 20000);
-  if (await soon(() => cards(live).count(), (n) => n >= 5, 25000) < 5) { await live.waitForTimeout(20_000); await press(btn(live, "Try again")); await soon(() => cards(live).count(), (n) => n >= 5, 25000); } // Roblox limits a visitor who asked a lot
-  // one category is no choice: the menu says which one and can't be opened
-  only = async (page) => { const c = panel(page).getByRole("button", { name: /^Category/ }); return await c.isDisabled() && /Limiteds/.test(await c.getAttribute("aria-label")); };
+  await soon(() => cards(live).count(), (n) => n >= 5, 70_000); // a line to Roblox that went dead hangs for 20 s: the window says so after 15 s and then asks again by itself
   check("live: private inventory with public limiteds = banner + limiteds only", await only(live) && /private/i.test(await info(live)), await info(live));
   await live.screenshot({ path: path.join(OUT, "inventory-live-private-limiteds.png") });
   });
