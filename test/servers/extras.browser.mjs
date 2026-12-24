@@ -28,7 +28,7 @@ try {
     "https://gamejoin.roblox.com/*": (q) => { r.calls.push("gamejoin"); return { json: {} }; },
     "https://apis.roblox.com/universes/v1/places/*": { universeId: 99 },
   });
-  const c = await b.page("/charts", html(`<ul class="t">${tile("one", 11, "Tower Climb")}${tile("two", 12, "Second")}<li class="grid-tile" id="wide"><a class="game-card-link" href="/games/13/x"><span class="featured-game-icon-container"></span><div class="game-card-name">Wide</div></a></li></ul><div style="height:500px"></div>`), r.routes);
+  const c = await b.page("/charts", html(`<ul class="t">${tile("one", 11, "Tower Climb")}${tile("two", 12, "Second")}<li class="hover-game-tile grid-tile" id="wide"><a class="game-card-link" href="/games/13/x"><span class="featured-game-icon-container"></span><div class="game-card-name">Wide</div></a></li></ul><div style="height:500px"></div>`), r.routes);
   const lock = (id) => c.locator(`#${id} [data-act="private"]`);
   await part("tile", async () => {
     await c.hover("#one"); await lock("one").waitFor(); await c.waitForTimeout(300);

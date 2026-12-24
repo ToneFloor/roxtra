@@ -22,9 +22,9 @@ export const start: Start = async (ctx) => {
   const host = ctx.slot?.isConnected ? ctx.slot : h("div");
   if (host === ctx.slot) host.style.cssText += ROW;
   else { // no filters on this page, or not yet
-    const title = document.querySelector(".games-list-header");
-    ctx.place(host, document.querySelector(LIST) ? { at: LIST, where: "before" } : title ? { at: ".games-list-header" } : { at: () => document.querySelector(UNIT)?.closest("#content,main") ?? null, where: "first" });
-    host.style.cssText = "padding:8px 0 8px 10px";
+    const title = document.querySelector(".games-list-header"), list = document.querySelector(LIST);
+    ctx.place(host, list ? { at: LIST, where: "before" } : title ? { at: ".games-list-header" } : { at: () => document.querySelector(UNIT)?.closest("#content,main") ?? null, where: "first" });
+    host.style.cssText = `padding:8px ${list ? 12 : 0}px 8px 10px`; // the grid of a full list has 12 px at its sides
     ctx.each(PILLS, (row) => { host.style.cssText = ROW; row.append(host); });
   }
   host.setAttribute(LISTS, ""); host.setAttribute(TOOLS, ""); // reaching for the row loads both parts

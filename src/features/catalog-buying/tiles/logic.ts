@@ -3,7 +3,7 @@
 // The rules of the buttons on game tiles. Pure.
 
 /** Classic card, wide card, Roblox's newer tile (on a profile also items and communities), the row item around a community's game, a place under Favorites or Inventory, the rows at the end of a game's page (Roblox's and ours), Roblox's full lists ("Top Trending", "Continue") and the big first hit of a search. */
-export const TILE = 'li.game-card, li:is(.grid-tile,.event-tile), div[id="collection-carousel-item"], li.list-item:has(>.game-tile), li.place-item, :is(.game-carousel,.game-grid)>.game-card-container';
+export const TILE = "li.game-card,li.hover-game-tile,[id=collection-carousel-item],li:has(>.game-tile),li.place-item,:is(.game-carousel,.game-grid)>.game-card-container";
 /** The picture the buttons sit on. A tile without one gets none; Quick play keeps it. */
 export const THUMB = '.game-card-thumb-container, [data-testid="sdui-tile-image-container"], .featured-game-icon-container, .thumbnail-2d-container';
 
