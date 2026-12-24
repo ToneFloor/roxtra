@@ -77,7 +77,6 @@ export function profileRoutes(log = [], over = {}) {
       { insightCase: 5, userAgeVerifiedInsight: { verifiedAgeBandLabel: "18+" } },
       { insightCase: 8, playedTogetherInsight: { havePlayedTogether: true, mostFrequentUniverseId: 9001 } }] }] }),
     "https://apis.roblox.com/profile-platform-api/v1/profiles/get": say("social", { profileType: "User", profileId: String(THEM), components: { About: { socialLinks: { twitch: { url: "https://www.twitch.tv/target", target: "target" }, youtube: { url: "https://www.youtube.com/@target", target: "Target TV" }, x: { url: "javascript:alert(1)", target: "bad" } } } } }),
-    "https://apis.roblox.com/talent/v1/users/verification*": say("verified", { data: [{ userId: THEM, isVerified: true }] }),
     "https://presence.roblox.com/v1/presence/users": (q) => ({ json: { userPresences: (body(q).userIds ?? []).map((userId) => ({ userId, userPresenceType: 0, lastLocation: "", lastOnline: ago(3) })) } }),
     [`https://groups.roblox.com/v1/users/${THEM}/groups/roles*`]: say("roles", { data: [{ group: { id: 700, name: "Builders", memberCount: 1200, owner: { userId: THEM } }, role: { name: "Boss <b>x</b>", rank: 255 } }, { group: { id: 701, name: "Traders", memberCount: 9 }, role: { name: "Member", rank: 1 } }, { group: { id: 702, name: "Said already", memberCount: 9 }, role: { name: "Guard", rank: 9 } }] }),
     [`https://games.roblox.com/v2/users/${THEM}/games*`]: say("made", { data: [{ id: 61 }, { id: 62 }], nextPageCursor: null }),

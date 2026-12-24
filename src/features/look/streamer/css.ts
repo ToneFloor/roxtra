@@ -17,7 +17,7 @@ const COVERS: Record<Part, { gone?: readonly string[]; blur?: readonly string[] 
     "#robux-redesign-page [data-section-type$='_TRANSFERS'] .icon-filled-robux + *",
   ] },
   ownName: { blur: [
-    ".left-nav a[href*='/users/'][href*='/profile']", "#navigation-account-switcher-container",
+    ":is(#left-navigation-container,.left-nav) a[href*='/users/'][href*='/profile']", "#navigation-account-switcher-container",
     ".age-bracket-label-username", ".age-bracket-label", "h1.user-name-container", "#transactions-web-app .transactions-title-with-input > a",
   ] },
   friends: { gone: ["#rx-peek[data-kind='player']"], blur: [

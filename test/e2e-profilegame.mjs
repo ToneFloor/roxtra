@@ -1,5 +1,5 @@
 // MOCK ONLY: profile and game page features. Stand-in pages (class names of the live site and of the earlier ROXTRA fixtures), every Roblox API stubbed, nothing reaches Roblox.
-//   profile: social links (profile.socialLinks), Follows you (profile.followsYou), ID verification in About (profile.idVerified),
+//   profile: social links (profile.socialLinks), Follows you (profile.followsYou),
 //            roles on community tiles (profile.communityRoles); all off -> no element and no request
 //   game:    ALT button (games.altText), free badge quota (games.badgeQuota), server restart/shutdown (games.serverControls, default OFF,
 //            confirm first, only with canManage), the hide.* Cleanup sheet (Play in browser, sidebar counts, Download app)
@@ -25,10 +25,10 @@ const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-c
 
 const theme = (dark) => dark ? "dark-theme" : "light-theme";
 const bg = (dark) => dark ? "background:#121215;color:#f7f7f8" : "background:#fff;color:#202227";
-const sidebar = `<div id="left-navigation-container" class="left-nav"><nav><ul style="list-style:none;padding:0">
+const sidebar = `<div id="left-navigation-container"><div class="left-nav"><nav><ul style="list-style:none;padding:0">
 <li><a href="/users/friends" class="nav-friends">Friends <span class="foundation-web-status-indicator" style="background:#e2231a;color:#fff;border-radius:9px;padding:0 6px">7</span></a></li>
 <li><a href="/my/messages" class="nav-msg">Messages <span class="foundation-web-status-indicator" style="background:#e2231a;color:#fff;border-radius:9px;padding:0 6px">3</span></a></li>
-<li class="download-app-nav-item"><a href="/download">Download the app</a></li></ul></nav></div>`;
+<li class="download-app-nav-item"><a href="/download">Download the app</a></li></ul></nav></div></div>`;
 
 // ── profile stand-in ──
 const tile = (id, name) => `<div id="collection-carousel-item" style="flex:none;width:152px"><div class="base-tile"><a href="/communities/${id}/${name}"><span class="thumbnail-2d-container" style="display:block;width:152px;height:152px;background:#c9ccd3"></span><div class="base-tile-metadata"><div><span>${name}</span></div></div></a></div></div>`;
@@ -76,7 +76,6 @@ async function setup(page, dark = false) {
         discord: { url: "javascript:alert(1)", target: "bad" } } } } });
     }
     if (u === "https://friends.roblox.com/v1/user/following-exists") { posts.push(["follow", JSON.parse(req.postData())]); return json({ followings: [{ userId: 42, isFollowing: false, isFollowed: true }] }); }
-    if (u === "https://apis.roblox.com/talent/v1/users/verification?userIds=42") return json({ data: [{ userId: 42, isVerified: true }] });
     if (/groups\.roblox\.com\/v1\/users\/42\/groups\/roles/.test(u)) return json({ data: [{ group: { id: 1 }, role: { name: "Owner" } }, { group: { id: 2 }, role: { name: "Member" } }] });
     if (u === "https://badges.roblox.com/v1/universes/4242/free-badges-quota") return json(3);
     // the new page takes the game and its name from Roblox, not from the page around it, and asks who is signed in before it sends
@@ -121,11 +120,6 @@ try {
     await page.waitForSelector(".rx-crole", { timeout: 10000 }).catch(() => {});
     R = await page.evaluate(() => [...document.querySelectorAll("#collection-carousel-item")].map((t) => t.querySelector(".rx-crole")?.textContent ?? null));
     check("profile: role under community tiles (Owner, Member, none for a community not in the answer)", JSON.stringify(R) === JSON.stringify(["Owner", "Member", null]), JSON.stringify(R));
-    check("profile: talent not asked before the About dialog opens", !calls.some((c) => c.includes("talent")), calls.join("\n"));
-    await page.click(".more-btn");
-    await page.waitForSelector("#rx-idv", { timeout: 8000 }).catch(() => {});
-    R = await words(page.locator(".foundation-web-dialog-content #rx-idv").first());
-    check("profile: About dialog says 'ID verified'", String(R).replace(/\s+/g, "") === "IDverificationIDverified", String(R));
     await page.screenshot({ path: path.join(OUT, "profilegame-profile-light.png") });
     check("profile: no page errors", errs.length === 0, errs.join("\n"));
     await page.close();
@@ -144,21 +138,21 @@ try {
   }, shut);
 
   await part("profile, all off", async () => {
-    // ── profile: all four off -> nothing drawn, nothing asked ──
-    await setSettings({ "profile.socialLinks": false, "profile.followsYou": false, "profile.idVerified": false, "profile.communityRoles": false, "friends.categorize": false });
+    // ── profile: all off -> nothing drawn, nothing asked ──
+    await setSettings({ "profile.socialLinks": false, "profile.followsYou": false, "profile.communityRoles": false, "friends.categorize": false });
     calls.length = 0; posts.length = 0;
     page = await ctx.newPage(); await setup(page);
     await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2500); await page.click(".more-btn"); await page.waitForTimeout(1000);
-    R = await page.locator('.rx-social,.rx-follows,[data-rx="follows"],.rx-crole,#rx-idv').count();
-    const asked = calls.filter((c) => /profile-platform|following-exists|talent|groups\/roles/.test(c));
+    R = await page.locator('.rx-social,.rx-follows,[data-rx="follows"],.rx-crole').count();
+    const asked = calls.filter((c) => /profile-platform|following-exists|groups\/roles/.test(c));
     check("profile off: no element", R === 0, String(R));
     // groups/roles (creator stats) belongs to another feature; profiles/get is shared with friends.categorize, which is off here too
-    check("profile off: no social / follows / talent request", !asked.some((c) => /profiles\/get$|following-exists|talent/.test(c)), asked.join("\n"));
+    check("profile off: no social / follows request", !asked.some((c) => /profiles\/get$|following-exists/.test(c)), asked.join("\n"));
     await page.close();
   }, shut);
 
-  await setSettings({ "profile.socialLinks": true, "profile.followsYou": true, "profile.idVerified": true, "profile.communityRoles": true, "friends.categorize": true });
+  await setSettings({ "profile.socialLinks": true, "profile.followsYou": true, "profile.communityRoles": true, "friends.categorize": true });
 
   await part("game, as installed", async () => {
     // ── game: defaults (ALT on, quota off, server controls off) ──

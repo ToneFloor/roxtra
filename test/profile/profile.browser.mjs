@@ -102,14 +102,14 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   check("the last page has no next", await page.locator('#rx-pinv [aria-label="Next page"]').isDisabled() && await page.locator("#rx-pinv .rx-pi-pager").innerText() === "Page 2");
 
   // About
-  check("About asks nothing before somebody points at it", ["verified", "made"].every((w) => !count(w)), log);
+  check("About asks nothing before somebody points at it", !count("made"), log);
   await page.locator(".more-btn").click();
   const about = page.locator("#rx-about"), row = (key) => about.locator(`[data-rx="${key}"]`);
-  await row("creator").waitFor(); await row("together").waitFor(); await row("note").waitFor(); await about.locator("#rx-idv").waitFor();
+  await row("creator").waitFor(); await row("together").waitFor(); await row("note").waitFor();
   const now = () => about.locator("[data-rx]:visible").evaluateAll((es) => es.map((e) => e.dataset.rx));
-  await until(page, "all eight sections", async () => (await now()).length === 8);
+  await until(page, "all seven sections", async () => (await now()).length === 7);
   const keys = await now();
-  check("sections in their fixed order", keys.join() === "joined,online,mutual,age,together,creator,note,verified", keys);
+  check("sections in their fixed order", keys.join() === "joined,online,mutual,age,together,creator,note", keys);
   check("mutual friends as text", (await row("mutual").innerText()).includes("Amy <i>A</i>") && (await row("mutual").innerText()).includes("bo"));
   check("creator line", /200 playing now · 1\.2M visits · 2 games · owns 1 community \(1\.2K members\)/.test(await row("creator").innerText()), await row("creator").innerText());
   check("the other account's note is nowhere", !(await page.locator("body").innerText()).includes("other account's note"));
@@ -123,14 +123,14 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   await page.locator(".more-btn").click();
   await row("note").getByText("met in Tower Climb <3").waitFor();
   // a setting flipped while the dialog is open: its own section goes or comes, the others and a note being typed stay
-  await until(page, "all eight sections again", async () => (await now()).length === 8);
+  await until(page, "all seven sections again", async () => (await now()).length === 7);
   await still(page, "#rx-about"); await row("note").locator(".rx-note").click();
   await row("note").locator("textarea").fill("half a note");
-  const had = await row("creator").elementHandle();
-  await b.set({ "profile.idVerified": false, "profileExtras.friends": false });
-  await until(page, "two sections go", async () => (await now()).join() === "joined,online,age,together,creator,note");
-  check("two switched off: the others are the same, the note is still being typed", await had.evaluate((e) => e.isConnected) && await row("note").locator("textarea").inputValue() === "half a note" && await page.locator("#rx-idv").count() === 0);
-  await b.set({ "profile.idVerified": true, "profileExtras.friends": true });
+  const had = await row("together").elementHandle();
+  await b.set({ "profileExtras.creator": false, "profileExtras.friends": false });
+  await until(page, "two sections go", async () => (await now()).join() === "joined,online,age,together,note");
+  check("two switched off: the others are the same, the note is still being typed", await had.evaluate((e) => e.isConnected) && await row("note").locator("textarea").inputValue() === "half a note");
+  await b.set({ "profileExtras.creator": true, "profileExtras.friends": true });
   await until(page, "both come back in their place", async () => (await now()).join() === keys.join());
   check("...and still is when they come back", await row("note").locator("textarea").inputValue() === "half a note");
   await b.set({ "profileExtras.notes": false });
@@ -200,10 +200,10 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   await tabs(b, check);
 
   // everything of ours off
-  await b.set(Object.fromEntries(["profileExtras.enabled", "profile.idVerified", "profile.wearing", "profile.friendsRow", "profile.inventory", "profile.socialLinks", "profile.followsYou", "profile.communityRoles", "profile.copyOutfit", "friends.categorize"].map((k) => [k, false])));
+  await b.set(Object.fromEntries(["profileExtras.enabled", "profile.wearing", "profile.friendsRow", "profile.inventory", "profile.socialLinks", "profile.followsYou", "profile.communityRoles", "profile.copyOutfit", "friends.categorize"].map((k) => [k, false])));
   const log3 = [], off = await b.page(PROFILE, profilePage(), profileRoutes(log3));
   await off.locator(".more-btn").hover(); await off.waitForTimeout(2500);
-  const asked = log3.filter((w) => ["social", "follows", "friends", "roles", "inventory", "worn", "insights", "verified", "made"].includes(w));
+  const asked = log3.filter((w) => ["social", "follows", "friends", "roles", "inventory", "worn", "insights", "made"].includes(w));
   check("all off: nothing drawn, nothing asked", asked.length === 0 && await off.locator("#rx-wear,#rx-friends,#rx-pinv,#rx-about,.rx-social,.rx-crole").count() === 0, asked);
   await off.close();
 

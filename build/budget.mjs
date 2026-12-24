@@ -63,7 +63,7 @@ export function checkBudgets(b) {
   for (const [name, p] of b.parts) for (const [file, bytes] of p.inputs) if (!/\.(feature|shared)\.ts$|(^|\/)src\/core\//.test(file)) copies.set(file, [...(copies.get(file) ?? []), { name, bytes }]);
   const extra = (users) => users.reduce((n, u) => n + u.bytes, 0) - Math.max(...users.map((u) => u.bytes));
   for (const [file, users] of [...copies].sort((x, y) => extra(y[1]) - extra(x[1]))) if (extra(users) > 2048) console.log(`note: ${file} is in ${users.map((u) => u.name).join(", ")}: ${kb(extra(users)).trim()} KB of copies. Name it *.shared.ts to load it once.`);
-  if (b.out.size > 950) over.push(`${b.out.size} files: update.py from before 1.0.2 refuses a release of more than 1,000`);
+  if (b.out.size > 950) over.push(`${b.out.size} files: update.py from before 1.1.0 refuses a release of more than 1,000`);
   if (over.length && b.strict) throw new Error("Over budget:\n  " + over.join("\n  "));
   for (const o of over) console.warn("over budget: " + o);
   fs.mkdirSync(b.dir, { recursive: true });

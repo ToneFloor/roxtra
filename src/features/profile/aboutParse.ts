@@ -1,13 +1,6 @@
 // Readers for what the About dialog and the community tiles show. Same rules as parse.shared.ts.
 import { ago } from "../../core/format";
-import { flag } from "./flag";
 import { id, obj, rows, text } from "./parse.shared";
-
-/** Is this person's ID verified? Asked about one person, Roblox may leave the id out of the only row. */
-export function parseVerified(v: unknown, uid: number): boolean | null {
-  const list = rows(v), only = list.length === 1 ? list[0] : undefined;
-  return flag(only && only["userId"] == null ? [{ ...only, userId: uid }] : list, uid, "isVerified");
-}
 
 /** Community id to this person's role there. */
 export function parseRoles(v: unknown): Map<number, string> {

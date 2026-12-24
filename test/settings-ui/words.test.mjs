@@ -25,7 +25,7 @@ test("own choice names belong to real choices", () => {
   for (const s of SETTINGS) for (const v of Object.keys(TEXT[s.id].choices ?? {})) assert.ok(s.choices?.some((c) => c.value === v), `${s.id}: ${v}`);
 });
 test("what the page shows keeps the registry's facts", () => {
-  assert.equal(data.settings.length, 306 + added.length);
+  assert.equal(data.settings.length, 305 + added.length);
   assert.deepEqual(data.settings.map((o) => [o.id, o.default, o.risk, o.safety, o.parent]), data.settings.map((o) => by.get(o.id)).map((s) => [s.id, s.default, s.risk, s.safety, s.parent]));
   assert.deepEqual(data.settings.map((o) => o.choices?.map((c) => c.value)), data.settings.map((o) => by.get(o.id)).map((s) => s.choices?.map((c) => c.value)));
 });
