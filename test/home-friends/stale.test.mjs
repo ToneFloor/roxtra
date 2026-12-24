@@ -230,7 +230,7 @@ test("all requests: who was answered leaves the open window, and nobody else", a
     globalThis.__search("n25"); answer(250); w.drop(250);
     assert.ok(look() > 1500, "not twice in five seconds"); await soon(() => [asked, said(), document.querySelectorAll(".who a").map((a) => a.textContent)], [[200], "10 of 259", ["N25", "N251", "N252", "N253", "N254"]], "only their page is read, and the search stands");
     // their profile, opened from here in another tab, and back
-    const back = () => { w.page.show(false); w.page.show(true); };
+    const back = () => { skip += 5000; w.page.show(false); w.page.show(true); };
     document.querySelectorAll(".who a")[1].dispatchEvent(new Event("click")); answer(251); lost = true; back();
     look(); await soon(() => [asked, said(), timers.length], [[200, 200, 200], "10 of 259", 0], "no answer takes nobody away");
     lost = false; back(); look(); await soon(() => [asked, said(), timers.length], [[200], "9 of 258", 1]);

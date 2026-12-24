@@ -23,6 +23,7 @@ export const sortable: Sortable = (list, o) => {
   const put = (el: HTMLElement, to: number) => { const rest = items().filter((i) => i !== el); if (rest[to]) rest[to].before(el); else rest.at(-1)?.after(el); };
   const lift = (el: HTMLElement | null, on: boolean) => { if (el) attr(el, "data-rx-lifted", on); };
   list.addEventListener("focusin", () => { if (!say.isConnected) list.after(say); }, { signal: o.signal }); // not now: the list may not be on the page yet, and then it would never be
+  list.addEventListener("focusout", () => { setTimeout(() => { if (!list.matches(":focus-within")) say.remove(); }, 1000); }, { signal: o.signal }); // read out by then, and it can hold a name
   let drag: AbortController | null = null, held: { el: HTMLElement; from: number } | null = null;
   o.signal?.addEventListener("abort", () => { drag?.abort(); say.remove(); }, { once: true });
 
