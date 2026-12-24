@@ -78,8 +78,10 @@ Every feature can be switched on or off in ROXTRA settings.
 ## Privacy
 
 - Settings, notes, tags and categories stay in your browser on your computer.
-- ROXTRA only talks to Roblox itself, plus one cached request to Rolimons for Limited item values, used by the trade tools.
-- Account switcher data never leaves your computer.
+- ROXTRA talks to Roblox itself and to Rolimons: a cached list of Limited item values, and the value of a player whose profile you open. A Google font you pick comes from Google.
+- With Connect MCP on, what a chat reads goes to the AI service you use.
+- Saved accounts stay on your computer, encrypted with your passphrase. Logins only go to Roblox.
+- The full text: [privacy policy](docs/store/PRIVACY.md).
 
 ## Connect ROXTRA to chat
 
