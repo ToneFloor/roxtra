@@ -98,7 +98,7 @@ The 11 families in `userStores.ts` (`fr bm dc ev ps pn tg sv td tr of`) keep the
 | POST `apis/profile-insights-api/v1/multiProfileInsights` | 8, 9, 11 | two calls: `tc_info_boost`, `profile_info_boost`; signed in only |
 | POST `apis/profile-platform-api/v1/profiles/get` | 14 | About component; signed in only |
 | POST `friends/v1/user/following-exists` | 15 | `isFollowed` = they follow you |
-| GET `apis/talent/v1/users/verification?userIds=` | 16 | only when About opens |
+| GET `apis/talent/v1/users/verification?userIds=` | 16 | only when About opens. **Dead since at least 2026-12-24:** 503, and the Talent Hub itself sends people to the forum. Nothing shows then |
 | GET `groups/v1/users/N/groups/roles?includeLocked=true` | 12, 17 | same URL as tags: one request |
 | GET `games/v2/users/N/games` (4 pages of 50), `games/v1/games?universeIds=` (50) | 11, 12 | shows "200+" when cut |
 | POST `presence/v1/presence/users` | 11 | last online is often left out |

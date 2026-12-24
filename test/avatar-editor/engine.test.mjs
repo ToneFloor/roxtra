@@ -1,5 +1,5 @@
 // Our 3D engine without a screen: mesh files, the body's stretch, movements, the saved form, the camera, and that stopping leaves nothing behind.
-// Breaks if: a mesh version is read wrongly, a body gets other sizes than Roblox gives it, an animation or a face stands wrong at a moment, a saved avatar
+// Breaks if: a mesh version is read wrongly, a body gets other sizes than Roblox gives it, an animation or a face stands wrong at a moment, a reshaped head's face leaves the new shape when it moves, a saved avatar
 // changes when it is opened and saved again, a stranger's file fills the memory or never ends, a dead helper thread or a file server that says nothing leaves the editor loading for ever, a figure loses its pieces while another one is made, a higher `turn` moves the camera the wrong way, or the helper thread goes on after the editor closed.
 // The files in here are made up. The numbers of the stretch were measured on bodies Roblox built.
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import test, { mock } from "node:test";
 import { load } from "../kit.mjs";
 import { loadPage } from "./frame.mjs";
 
-const DIR = "./features/avatar/editor/engine", E = await loadPage([...["view", "mesh", "rbxm", "clip", "pack", "body", "link", "zstd"].map((f) => `export * from "${DIR}/${f}";`), `export { stretch } from "${DIR}/rig"; export { patient } from "./features/avatar/editor/page/wire";`].join("\n"));
+const DIR = "./features/avatar/editor/engine", E = await loadPage([...["view", "mesh", "mold", "rbxm", "clip", "pack", "body", "link", "zstd"].map((f) => `export * from "${DIR}/${f}";`), `export { stretch } from "${DIR}/rig"; export { patient } from "./features/avatar/editor/page/wire";`].join("\n"));
 const close = (a, b, by, what = "") => { assert.equal(a.length, b.length, `${what} length`); [...a].forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= by, `${what} [${i}] is ${v}, not ${b[i]}`)); };
 
 // ── the camera ──
@@ -209,6 +209,28 @@ test("a figure keeps its pieces while others come and go", async () => {
   await store.during(async (have) => { store.take(made("quick"), have); }); for (const k of ["1", "2", "3"]) await wear(k);
   assert.deepEqual(store.have, ["old", "1", "2", "3"], "nobody shows it, but the one on its way counts on it"); late.resolve(); await slow; assert.deepEqual(store.have, ["1", "2", "3"], "then what nobody uses goes"); assert.throws(() => store.take(made("alone"), []), /during/, "and nobody can forget to say so");
   await store.during(async (have) => { store.take(made("3", picture), have); store.forget(); assert.deepEqual([store.have, store.image("p")], [["1", "2", "3"], null], "after a driver reset every picture comes again"); });
+});
+
+// ── a head in another shape ──
+test("a reshaped head's face lies on the new shape, also while it moves, with the light of its mood", () => {
+  /** A bulging front; `tilt`: how much further back it lies towards the top. */
+  const sheet = (deep, wide, high, tilt) => {
+    const n = 29, spots = Array.from({ length: n * n }, (_, i) => [(i % n) / 20 - 0.7, Math.floor(i / n) / 20 - 0.7]), z = (x, y) => -deep + wide * x * x + high * y * y + tilt * y, way = (x, y) => { const v = [2 * wide * x, 2 * high * y + tilt, -1], l = Math.hypot(...v); return v.map((k) => k / l); };
+    const idx = spots.flatMap(([x, y], i) => x < 0.69 && y < 0.69 ? [i, i + 1, i + n, i + 1, i + n + 1, i + n] : []);
+    return { z, way, spots, pos: Float32Array.from(spots.flatMap(([x, y]) => [x, y, z(x, y)])), nor: Float32Array.from(spots.flatMap(([x, y]) => way(x, y))), uv: Float32Array.from(spots.flat()), tan: null, col: null, idx: Uint32Array.from(idx), bones: [], joint: null, weight: null, facs: null };
+  };
+  const plain = sheet(0.5, 0.3, 0, 0), goal = sheet(0.6, 0.3, 0.3, 0.4), lip = ([x, y]) => Math.hypot(x - 0.2, y + 0.2) < 0.08, face = ([x, y]) => Math.abs(x) < 0.48 && Math.abs(y) < 0.48;
+  for (const bones of [51, 50]) { // a newer head and an older one
+    const by = new Float32Array(bones * 6); by[1] = 0.1; // the lip goes straight up, which on the old head keeps it on the skin
+    const head = { ...plain, bones: [{ name: "Root", up: -1, at: O }, { name: "b0", up: 0, at: [0.2, -0.2, -0.3, ...O.slice(3)] }], joint: Uint16Array.from(plain.spots.flatMap((p) => [Number(lip(p)), 0, 0, 0])), weight: Uint8Array.from(plain.spots.flatMap(() => [255, 0, 0, 0])), facs: { bones: Array.from({ length: bones }, (_, i) => `b${i}`), controls: ["Up"], poses: [{ of: [0], by }] } };
+    const m = E.mold(head, O, plain, goal, O, "Blockhead", () => 1), go = m.facs.poses[0].by, seen = [0, 0];
+    for (let i = 0; i < m.pos.length / 3; i++) {
+      const from = [m.uv[i * 2], m.uv[i * 2 + 1]], [x, y, z] = m.pos.subarray(i * 3); if (!face(from)) continue; // the rest of the head has the colour of its back
+      const moves = lip(from), [u, v, w] = moves ? [x + go[0], y + go[1], z + go[2]] : [x, y, z]; seen[Number(moves)]++;
+      close([z], [goal.z(x, y)], 1e-3, `${bones} bones, at rest at ${from}`); close([w], [goal.z(u, v)], 6e-3, `${bones} bones, moved at ${from}`); if (bones > 50) close(m.nor.subarray(i * 3, i * 3 + 3), goal.way(u, v), 6e-3, `the light at ${from}`);
+    }
+    assert.ok(seen[0] > 300 && seen[1] > 5, `${seen}`); assert.ok(go[1] > 0.08, "it still moves");
+  }
 });
 
 // ── strangers' files ──

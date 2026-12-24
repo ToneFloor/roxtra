@@ -94,6 +94,7 @@ function arrange(): void {
 function place(): void {
   if (!set || !card || !pic) return;
   const p = pic.getBoundingClientRect(), now = set.getBoundingClientRect(), k = now.width / at.w, ready = p.width > 0 && p.height > 0 && k > 0;
+  const menu = card.querySelector(MENU), m = menu?.getBoundingClientRect(), there = m && m.width > 0; // asked before the first change below: later the page would lay out twice
   set.style.visibility = ready ? "" : "hidden"; // no size yet: `watch` tells
   if (!ready) return;
   at = { x: at.x + (p.left - now.left) / k, y: at.y + (p.top - now.top) / k, w: p.width / k, h: p.height / k };
@@ -102,7 +103,6 @@ function place(): void {
   inner.style.zoom = Math.abs(k - 1) < .01 ? "" : String(1 / k);
   const { width: w, height: high } = p, count = (el: Element) => el.childElementCount, n = count(lines.top) || 1, b = Math.min(32, Math.max(24, Math.min(.16 * w, .3 * high)), (w - 2 * PAD - (n - 1) * GAP) / n), run = (n: number) => n * b + (n - 1) * GAP;
   // the corner with Roblox's menu: beside it when the top row fits there, else under it
-  const menu = card.querySelector(MENU), m = menu?.getBoundingClientRect(), there = m && m.width > 0;
   const corner = there ? (m.left < p.right && m.top < p.bottom && m.bottom > p.top ? { w: p.right - m.left, h: m.bottom - p.top } : null) : menu || card.matches(".hover-game-tile") ? { w: 36, h: 36 } : null;
   const beside = !!corner && run(n) + PAD + GAP + corner.w <= w, down = corner && !beside ? corner.h + GAP - PAD : 0;
   const px = { "--b": b, "--big": Math.min(48, Math.max(b, Math.min(.34 * w, .5 * high))), "--free": corner && beside ? corner.w + GAP - PAD : 0, "--down": down };

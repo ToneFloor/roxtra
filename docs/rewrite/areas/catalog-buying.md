@@ -520,7 +520,7 @@ All 33 settings in the tables of section 1 are built, plus the payment gate and 
 
 ### Built later: featured collections (`catalog.heroUnits`, decision 48)
 
-`catalog/heroes.ts` (the parser) and `catalog/heroes.feature.ts`. Off by default. Tested on a stand-in page only (`heroes.browser.mjs`, `heroes.test.mjs`): **Roblox's real answer was never seen**, its shape is RoValra's.
+`catalog/heroes.ts` (the parser) and `catalog/heroes.feature.ts`. Off by default. Tested on a stand-in page only (`heroes.browser.mjs`, `heroes.test.mjs`): Roblox's real answer was read on 2026-12-24: one `HeroUnitWidget`, with the fields the parser reads.
 
 - One collection at a time, with arrows, so the height is known before the answer: RoValra stacks them. It starts at `now` and waits for the results, so the space is there in the same frame. The core's `slot` can't be used: it would also open on every search.
 - The picture comes through the thumbnails service (768x432), not straight from the asset server. Words stand on their own surface, never on the picture.

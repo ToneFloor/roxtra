@@ -4,7 +4,7 @@ import { DIGITS } from "../core/digits";
 import { elsewhere } from "../core/pages";
 import type { Confirm, Dialog, DialogOptions, OpenDialog } from "./api";
 import { iClose } from "./icons";
-import { attr, button, EASE, h, iconButton, mount, MS, real, run, seen, uid, use, windows } from "./index";
+import { attr, button, EASE, h, iconButton, mount, MS, real, run, uid, use, windows } from "./index";
 import { morph, unmorph } from "./motion/morph";
 
 const CSS = `

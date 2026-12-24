@@ -45,11 +45,12 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
 
 ## The 3D engine
 
-Our own since December 2026 (`engine/`, 36 files, about 2,700 lines). three.js draws, everything else is ours. `page/engine.ts` is the only door: no other file of the page touches three.js.
+Our own since December 2026 (`engine/`, 36 files, about 2,900 lines). three.js draws, everything else is ours. `page/engine.ts` is the only door: no other file of the page touches three.js.
 
 - **Two halves.** A helper thread (`engine/worker.ts`, shipped as `engine-build.js`) reads Roblox's files, stretches the body, fits layered clothes and paints the skin. It has no network and no three.js; the page hands it every file. The page gets a figure as plain data (`kinds.ts`) and only draws and moves it, so it never waits for the heavy part.
 - **What it reads:** mesh files of every version (`mesh.ts`), model files (`rbxm.ts`), animations (`clip.ts`). Files come from whoever made an item: every size and count has a limit in `caps.ts` (about five times the largest honest file), `link.ts` replaces a helper thread that hangs, and a file that never comes is given up after 30 s. A bad file costs one item, which is named, never the figure.
 - **Light and cameras** were fitted on Roblox's own pictures, so ours look the same (`material.ts`, `view.ts`). Layered clothes: `wrap.ts` and `rbf.ts`.
+- **Head shapes** (`mold.ts`): a head that can move wears the shape of a classic one, 30 of them. The face is laid on the front of the classic head, whose own surface is the rest. The table in that file was measured on heads Roblox built (the 3D models it hands out for such an avatar): where the face's edge lies, the neck, hats and glasses, each for heads with more than 50 face bones and for older ones. The face bones go so that every point ends where it does on the head as it was, on the new shape. On newer heads the light is that of the mood worn, because Roblox made them from smiling faces.
 - **Saved avatars** keep the byte form 0.8.0 wrote (`pack.ts`), so old saves still open.
 - **Assets:** 12 of Roblox's own files, unchanged (`../public/avatar/assets/rbxasset`). Google's Draco decoder is a file of its own.
 - **Tests:** `test/avatar-editor/engine.test.mjs` (files, body, save form), `editor.browser.mjs`, `size.test.mjs`.

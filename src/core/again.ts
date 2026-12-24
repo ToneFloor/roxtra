@@ -24,6 +24,7 @@ export const shown = (run: () => void): (() => void) => {
 /** The user comes back to this page, from another tab or from a window or game in front of it: a good moment to ask again. Once, unless `run` gives true.
  *  Not within `ms` of the last time: then when that is over, because what changed out there must not stay unseen. */
 export const back = (run: () => unknown, signal?: AbortSignal, ms = 60_000): void => {
+  if (signal?.aborted) return;
   let from = Date.now() + ms, away = document.hidden || !document.hasFocus(), soon: ReturnType<typeof setTimeout> | undefined;
   const hear = (on: "addEventListener" | "removeEventListener") => { for (const t of ["focus", "blur", "visibilitychange"]) window[on](t, here); };
   const end = () => { hear("removeEventListener"); clearTimeout(soon); };

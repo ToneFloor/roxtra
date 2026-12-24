@@ -124,7 +124,7 @@ No limit below is a documented number except where it says so. All reads skip th
 - `POST develop/v1/assets/latest-versions`: a read sent as POST.
 - `develop/v1/universes/multiget/permissions?ids=`: `canManage`.
 - `POST apis/core-content/v1/universe-eligibility/batch`: a read sent as POST. **Never seen live.**
-- `apis/music-discovery/v1/experience-songs?universeId=&limit=6`: shape never seen live; tested on a stand-in only.
+- `apis/music-discovery/v1/experience-songs?universeId=&limit=6`: `songs[]` with `assetId`, `title`, `artist`, `duration` in seconds, `albumArtAssetId`, and a `nextPageToken` (read 2026-12-24).
 - `apis/game-passes/v1/universes/{id}/game-passes?pageSize=50&passView=Full`: without `passView=Full` there is no price, owned flag or base price.
 - `apis/developer-products/v2/universes/{id}/developerproducts?limit=400`: PascalCase fields. The id is `ProductId`, not `DeveloperProductId`.
 - `apis/developer-products/v1/developer-products/{id}/details`: one request per product, for the dates.
@@ -400,7 +400,7 @@ No assertion is dropped or loosened. Each change gets confirmed when it happens.
 ### Not testable here
 
 - Roblox's signed-in Store cards were never captured. Matching is proven on made-up markup only.
-- Restart, shutdown, all-ages review and songs were never seen against the real service.
+- Restart and shutdown were never sent to the real service. The all-ages question was (2026-12-24): `{"universeEligibilities":{}}` for a game that is not under review.
 - Non-English stats rows: a saved page is needed.
 - Firefox.
 
@@ -453,7 +453,7 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 
 The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 
-All settings but the Events tab and Notify me (taken out on 2026-12-22, Roblox has both) are built, on stand-in pages only. Roblox's answers for events, media, the shop and discounts were taken from RoValra's code, never seen live.
+All settings but the Events tab and Notify me (taken out on 2026-12-22, Roblox has both) are built, on stand-in pages only. Roblox's answers for events, media and the shop were read on the real site on 2026-12-24. **Guess:** what a discount looks like in the shop's answer; none was there.
 
 | Setting | Where it is | Files |
 |---|---|---|

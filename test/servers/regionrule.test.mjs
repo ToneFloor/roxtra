@@ -68,7 +68,6 @@ assert.deepEqual(R.REGION_RULE.action.requestHeaders[0], { header: "User-Agent",
 assert.ok(!("responseHeaders" in R.REGION_RULE.action), "response headers are never touched");
 assert.ok(R.REGION_REGEX.startsWith("^") && R.REGION_REGEX.endsWith("$"), "anchored at both ends");
 assert.ok(!/\(\?[=!<]|\\[1-9]/.test(R.REGION_REGEX), "RE2 has no lookaround or backreferences");
-assert.equal(R.REGION_RULESET.path, "rules/region.json");
 
 // ── nothing else in the extension widens it: the join body stays the plain probe, and every region lookup uses the tagged URL ──
 assert.equal(S.JOIN_URL, J);

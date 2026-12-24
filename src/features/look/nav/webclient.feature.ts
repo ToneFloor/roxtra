@@ -2,10 +2,11 @@
 import type { Feature, Start } from "../../../core";
 import { enter } from "../../../ui";
 import { iPlay } from "../../../ui/icons";
+import { MENU } from "../shapes";
 import { rowLike } from "./row";
 
 /** Older menus lead to /my/groups. */
-const COMMUNITIES = `#left-navigation-container nav>ul>li>a:is([href$="/communities"],[href$="/my/groups"])`;
+const COMMUNITIES = `${MENU} nav>ul>li>a:is([href$="/communities"],[href$="/my/groups"])`;
 export const feature: Feature = { on: "bar.webClient", pages: "*", when: { near: COMMUNITIES } };
 
 /** 1818 is Crossroads: Roblox's own, public, always there and light. The setting's text names it. */

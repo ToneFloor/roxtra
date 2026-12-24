@@ -13,8 +13,6 @@ export const isCancelLabel = (label: string): boolean => /^(pending|requested|(f
 export const isHeaderLabel = (label: string): boolean => /^(message|chat|friends|connected|connections|unfriend|join|join game|join experience|pending|add friend|add connection)$/.test(label);
 
 const statusOf = (json: unknown, user: number): string => text(list(isObj(json) ? json["data"] : null).filter(isObj).find((r) => r["id"] === user)?.["status"]);
-/** Only when Roblox says a request YOU sent to `user` is waiting. Roblox answers in words (seen: NotFriends, Friends): anything else means "no". */
-export const isRequestSent = (json: unknown, user: number): boolean => statusOf(json, user) === "RequestSent";
 /** Withdrawing uses Roblox's "unfriend" call, so it must never run on someone who is a friend by now: the live status decides. Rejects, with nothing sent, when Roblox does not give it. */
 export async function cancelIfPending(user: number, getStatus: () => Promise<unknown>, send: () => Promise<unknown>): Promise<"sent" | "answered"> {
   const status = statusOf(await getStatus(), user);

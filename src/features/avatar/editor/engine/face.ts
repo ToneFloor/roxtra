@@ -11,6 +11,9 @@ const MIDDLE = "COR:Corrugator CR:ChinRaiser CRUL:ChinRaiserUpperLip ELD:EyesLoo
 const SIDES = "BL:BrowLowerer CHP:CheekPuff CHR:CheekRaiser DM:Dimpler EC:EyeClosed EULR:EyeUpperLidRaiser IBR:InnerBrowRaiser LCD:LipCornerDown LCP:LipCornerPuller LLD:LowerLipDepressor LS:LipStretcher NW:NoseWrinkler OBR:OuterBrowRaiser ULR:UpperLipRaiser";
 const NAMES = new Map<string, string>([...MIDDLE.split(" ").map((p) => { const [a, b] = p.split(":") as [string, string]; return [`c_${a}`, b] as const; }), ...SIDES.split(" ").flatMap((p) => { const [a, b] = p.split(":") as [string, string]; return [[`l_${a}`, `Left${b}`] as const, [`r_${a}`, `Right${b}`] as const]; })]);
 
+/** What an animation calls a control of a mesh. */
+export const control = (c: string): string => NAMES.get(c) ?? c;
+
 /** Where a point of the mesh that is no real point but a joint stands in the figure: moved with the stretch, turned as it was. */
 const joint = (p: Part, at: CF): CF => mul(p.cf, [...point(p.fit, at[0]!, at[1]!, at[2]!), ...at.slice(3)]);
 /** Adds the bones of a part's mesh that hang on a known one. */
@@ -22,5 +25,5 @@ export function extraBones(p: Part, m: Mesh, names: Map<string, number>, bones: 
 }
 export function faceOf(p: Part, m: Mesh, names: Map<string, number>): Face | null {
   const f = m.facs; if (!f) return null; const k = Math.cbrt(Math.abs(p.fit[3]! * p.fit[7]! * p.fit[11]!));
-  return { bones: f.bones.map((b) => names.get(b) ?? -1), controls: f.controls.map((c) => NAMES.get(c) ?? c), poses: f.poses.map((x) => ({ of: x.of, by: k === 1 ? x.by : x.by.map((v, i) => i % 6 < 3 ? v * k : v) })) };
+  return { bones: f.bones.map((b) => names.get(b) ?? -1), controls: f.controls.map(control), poses: f.poses.map((x) => ({ of: x.of, by: k === 1 ? x.by : x.by.map((v, i) => i % 6 < 3 ? v * k : v) })) };
 }

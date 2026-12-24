@@ -1,7 +1,6 @@
 // The settings page inside Roblox's own, loaded when it is opened or searched. Without account actions and custom CSS: those are only on
 // ROXTRA's own page, and the worker refuses them from here as well.
 import { send } from "../../../core/messages";
-import { iRight } from "../../../ui/icons";
 import { openPage } from "../../foundation/public";
 import { themes } from "../../look/public";
 import { matches, norm, ROBLOX_WORDS, tokens } from "../search";

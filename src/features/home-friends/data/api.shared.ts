@@ -6,7 +6,7 @@ import { read, type Life } from "../../../core/net";
 import { normalizeFriends } from "../friends/bulk-run";
 import { parsePlaceNames, PlaceNames } from "../home/row-model";
 import { presenceMap, type Presence } from "./presence";
-import { chunk, isObj, num, text } from "./read";
+import { chunk, isObj, text } from "./read";
 
 export type { Person } from "../../../core/lookups";
 /** Core sends single questions in groups of 100. What Roblox left out, or what failed, is missing in the map: unknown, never "gone". Rejects when not one got an answer. */

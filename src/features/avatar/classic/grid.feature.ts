@@ -8,13 +8,13 @@ import { iFilter } from "../../../ui/icons";
 import { classify } from "../look/cost";
 import { toPrice } from "../view.shared";
 import { inUse, named, NONE, passes, type Facts, type Filter } from "./gridFilter";
-import { THUMB } from "./page.shared";
+import { ITEMS, THUMB } from "./page.shared";
 
-const TAB = ".right-wrapper > .tab-content", CARD = `${TAB} ul.item-cards-stackable > li`, OUT = "data-rx-out";
+const CARD = `${ITEMS} ul.item-cards-stackable > li`, OUT = "data-rx-out";
 // aved.recent brings a search of its own, but only inside aved
 export const feature: Feature = {
   on: { all: ["avatar.gridSearch", { any: [{ id: "avatar.aved", not: true }, { id: "aved.recent", not: true }] }] }, pages: ["avatar"],
-  when: { near: "#avatar-react-container" }, slot: { at: TAB, where: "first", height: 52 },
+  when: { near: "#avatar-react-container" }, slot: { at: ITEMS, where: "first", height: 52 },
 };
 
 /** ms of quiet. Cards: Roblox adds a row in a few frames. Filter: between two keys. Fold: the next tab's items are on their way. First: a slow page has shown no items at all yet. */
@@ -60,7 +60,7 @@ export const start: Start = (ctx) => {
   async function look(): Promise<void> {
     const mine = ++turn;
     cancel();
-    const tab = document.querySelector(TAB); // the one of now: Roblox may replace it
+    const tab = document.querySelector(ITEMS); // the one of now: Roblox may replace it
     if (!tab) return;
     if (!tab.checkVisibility()) { cancel = ctx.near(tab, () => { void look(); }); return; } // behind the full editor: rest until Roblox's items are back
     if (cards.size) { folding?.(); folding = null; if (!open) { open = true; void collapse(slot!, true); } }
@@ -93,5 +93,5 @@ export const start: Start = (ctx) => {
   ctx.undo(() => { for (const card of document.querySelectorAll(`[${OUT}]`)) card.removeAttribute(OUT); });
   ctx.watch(["avatar.gridFilters"], buttonOn);
   btn.el.hidden = !ctx.get("avatar.gridFilters");
-  ctx.each(TAB, () => soon(CARDS));
+  ctx.each(ITEMS, () => soon(CARDS));
 };

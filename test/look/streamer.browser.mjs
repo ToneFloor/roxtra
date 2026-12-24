@@ -6,7 +6,13 @@ import { checks, closeWelcome, no, sitePage, store, stored, style, until } from 
 
 const b = await openBrowser({ settings: { "streamer.preset": "streaming" } });
 b.ctx.setDefaultTimeout(5000);
-const HTML = sitePage({ content: `<div id="chat-container">Hi, it's Bo</div><input id="account-field-phone" value="+49 1"><div id="late"></div>` });
+const HTML = sitePage({ content: `<div id="chat-container">Hi, it's Bo</div><input id="account-field-phone" value="+49 1"><div id="late"></div>
+<div id="running-game-instances-container"><div id="ps-new" class="flex justify-between">Create a private server</div><div id="ps-row" class="flex justify-between"><a href="/users/5/profile">Bo</a>Bo's base</div></div>
+<div id="transactions-web-app"><div class="transactions-title-with-input"><a id="tx-name" href="/users/1/profile">Me</a></div><div class="balance-label">Balance<span id="tx-left">1,234</span></div></div>
+<div id="robux-redesign-page"><div data-section-type="GIFT_TRANSFERS"><span class="icon-filled-robux"></span><span id="up-left">1,234</span></div></div>
+<div id="rbx-unified-purchase-heading"><span>Buy Item</span><span class="icon-robux-16x16"></span><span id="buy-left" class="text-robux">1,234</span></div>
+<div class="balance-disclaimer-text">Your balance after this is <span class="icon-robux-16x16"></span><span id="cart-left" class="text-robux">1,222</span></div>
+<div class="foundation-web-dialog-content">Buy 2 items for <span class="icon-regular-robux"></span><span id="cart-price">12</span>?<div class="text-caption-medium"><span>Your balance after this is <span><span class="icon-regular-robux"></span><span id="sum-left">1,222</span></span></span></div></div><input id="join-link" value="">` });
 const page = () => b.page("/home", HTML);
 const robux = (p) => p.locator("#nav-robux-amount"), pill = (p) => p.locator("#rx-streamer-pill"), preset = () => stored(b, "roxtra.settings").then((s) => s["streamer.preset"]);
 await closeWelcome(b.ctx);
@@ -17,7 +23,11 @@ await checks(() => b.close(), {
     assert.match(await style(p.locator("#chat-container"), "filter"), /blur/);
     await p.mouse.move(600, 120); await p.locator("#chat-container").evaluate((e) => e.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
     assert.match(await style(p.locator("#chat-container"), "filter"), /blur/);
-    assert.equal(await style(p.locator("#account-field-phone"), "visibility"), "hidden", "phone number"); await p.close();
+    assert.equal(await style(p.locator("#account-field-phone"), "visibility"), "hidden", "phone number");
+    assert.deepEqual([await style(p.locator("#ps-row"), "filter"), await style(p.locator("#ps-new"), "filter")], ["blur(16px)", "none"], "a private server in Roblox's list of December 2026");
+    assert.equal(await style(p.locator("#cart-price"), "visibility"), "visible", "a price is no secret");
+    for (const id of ["tx-left", "up-left", "buy-left", "cart-left", "sum-left"]) assert.equal(await style(p.locator("#" + id), "visibility"), "hidden", `the balance in ${id}`);
+    for (const id of ["tx-name", "join-link"]) assert.equal(await style(p.locator("#" + id), "filter"), "blur(16px)", id); await p.close();
   },
   async "the next page is masked before Roblox draws"() {
     await b.ctx.addInitScript(() => { addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.early = getComputedStyle(document.getElementById("nav-robux-amount")).visibility; }); });

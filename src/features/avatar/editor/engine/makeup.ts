@@ -1,6 +1,6 @@
 // Makeup: a picture made for the cage of a head, so it fits any head. Every point of the head gets the place in the picture of the cage's point beside it.
 import { CAP } from "./caps";
-import { point, type V3 } from "./math";
+import { point } from "./math";
 import type { Mesh } from "./mesh";
 import type { CF } from "./rbxm";
 

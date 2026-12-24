@@ -11,9 +11,9 @@ import { confirm } from "../../../ui/window.shared";
 import { asker } from "../ask";
 import { economyOf } from "../data";
 import { setFavorite, type FavoriteSaid } from "./messages";
-import { storeAsset } from "./parse";
+import { BUTTONS, storeAsset } from "./parse";
 
-const BUTTONS = '[data-testid="assetButtonsTestId"] > *', FAVORITES = "https://catalog.roblox.com/v1/favorites";
+const FAVORITES = "https://catalog.roblox.com/v1/favorites";
 /** Roblox says "no" with null or nothing. Anything else that is not a favorite is no answer. */
 export function parseFavorite(v: unknown): boolean {
   if (v === null || v === undefined || v === "") return false;
@@ -58,7 +58,7 @@ export const start: Start = async (ctx) => {
   };
   const b = button({ ...look(), icon: iStar, size: "s", kind: "quiet", onPress: () => press() }), host = h("div", { "data-rx": "store-favorite" });
   mount(host, { closed: true, css: ":host{display:inline-block}", signal: ctx.signal }).box.append(b.el);
-  ctx.style(`${BUTTONS}+[data-rx=store-favorite]{margin:8px 0}`); // in Download's row it takes the space of that row
+  ctx.style(`:is(${BUTTONS})+[data-rx=store-favorite]{margin:8px 0}`); // in Download's row it takes the space of that row
   ctx.place(host, { at: BUTTONS });
   void enter(host, { from: "fade" });
   ctx.each("#rx-create-download", (row) => { row.append(host); }); // one row with Download, whoever comes first. When that goes, place() puts it back

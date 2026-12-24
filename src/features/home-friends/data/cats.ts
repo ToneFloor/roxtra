@@ -107,7 +107,6 @@ export function assign(s: CategoryState, user: number, cat: string, on: boolean)
   if (next.length) all[user] = next; else delete all[user];
   return { ...s, assign: all };
 }
-export const toggleAssign = (s: CategoryState, user: number, cat: string): CategoryState => assign(s, user, cat, !s.assign[user]?.includes(cat));
 /** True when one more title would not fit. Titles are never dropped to make room (plan, decision 21). */
 export const titlesFull = (s: CategoryState, user: number): boolean => !s.titles?.[user] && Object.keys(s.titles ?? {}).length >= MAX_TITLES;
 /** A blank title takes it away. */

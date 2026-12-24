@@ -58,9 +58,4 @@ assert.equal(m.itemLine(look.assets[0]), "Deleted item (Shirt) #11", "a deleted 
 assert.equal(m.itemLine(look.assets[1]), "Cool Pants (Pants) #12");
 assert.equal(m.itemLine({ id: 9, name: "#9", assetType: { id: 0, name: "Unknown" } }), "#9 #9");
 
-// ── batching: <= 100 ids per thumbnails GET, unique and valid, none for none ──
-assert.deepEqual(m.idBatches([]), []);
-assert.deepEqual(m.idBatches([3, 3, -1, 0, 1.5, 4]), [[3, 4]]);
-const many = m.idBatches(Array.from({ length: 250 }, (_, i) => i + 1));
-assert.deepEqual(many.map((b) => b.length), [100, 100, 50]);
 console.log("brokenoutfit: ok");

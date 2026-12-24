@@ -128,7 +128,8 @@ export const pages = [
     known: [TWO, /^stays after switching off: html: data-rx-cab/] }), // the first paint marks <html>; what takes the mark off waits for the community's header, which this page has not
   page("community settings", "/communities/configure?id=609", configPage, groupRoutes()),
   page("charts", "/charts", charts(), { ...answers(shopWorld()), "https://games.roblox.com/v1/games/*/private-servers*": gameRoutes["https://games.roblox.com/v1/games/*/private-servers*"] }, { states: [["", null], ["tile", hover(".game-card-container")]] }),
-  page("avatar", "/my/avatar", avatarPage().replace(/([{;])width:600px/g, "$1width:min(600px,100%)").replace(".right-wrapper{", ".right-wrapper{min-width:0;"), avatarWorld().routes(), {
+  // Roblox's two columns never stack: its page is at least 970 px wide and scrolls sideways. Here the right one gives way, so nothing has to scroll
+  page("avatar", "/my/avatar", avatarPage().replace("float:left;width:600px", "float:left;width:min(600px,calc(100% - 324px))").replace(/([{;])width:600px/g, "$1width:min(600px,100%)"), avatarWorld().routes(), {
     known: [/avatar editor ApiError: No answer/, /^Roblox says it already: .*(Accessories|Clothing|Cap)"/] }), // the full editor asks from its own frame, which nothing answers here: so Roblox's editor stands, with all our tools. The list of what you wear names items and kinds
   page("account", "/my/account", ACCOUNT, {}),
   page("messages", "/my/messages", `<body><main><div id="content"><h1>Messages</h1><div id="own">Roblox's own messages</div></div></main>${chat}</body>`, { "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 } }),

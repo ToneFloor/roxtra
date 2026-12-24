@@ -1,10 +1,11 @@
 // The left menu and the top bar as they are on the page: every row gets its key, so the CSS needs nothing but the saved list.
+import { MENU } from "../shapes";
 import { numberKeys } from "./order";
 import { keyFromHref, type LiveItem } from "./model";
 
 export type Bar = "sidebar" | "topbar";
 /** Seen signed in 2026-12-15. The top bar exists twice: for wide and for narrow windows. */
-export const LISTS: Readonly<Record<Bar, string>> = { sidebar: "#left-navigation-container nav>ul", topbar: "#header ul.rbx-navbar" };
+export const LISTS: Readonly<Record<Bar, string>> = { sidebar: `${MENU} nav>ul`, topbar: "#header ul.rbx-navbar" };
 
 /** Roblox's icons on the right: your name, Robux, the gear. ROXTRA's own buttons stand in front of them (nav/button.shared.ts). They are part of the
  *  top bar's saved list; Roblox's icons are not. */

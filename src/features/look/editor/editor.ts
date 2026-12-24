@@ -10,6 +10,7 @@ import { copy, toast, undoable } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { addLink, emptyList, emptyLayout, exportLayout, importLayout, normalizeLayout, removeLink, type Entry, type LayoutCfg, type ListCfg, type Region } from "../layout/model";
 import { watchLayout, type LayoutTab } from "../public";
+import { MENU } from "../shapes";
 import { door } from "../door.shared";
 import { away, entries, liveItems, moved, shown } from "./lists";
 import { editLayout, undoLayout } from "./store";
@@ -29,7 +30,7 @@ const CSS = `
 .line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}`;
 
 /** Where Roblox's left menu ends; 0 when it is not on the screen. */
-const menuEdge = (): number => Math.round(Math.max(0, ...["#left-navigation-container", "#left-navigation-container .left-nav"].map((s) => { const e = document.querySelector(s), r = e?.getBoundingClientRect(); return r && r.width > 40 && r.height > 100 && r.left > -8 && r.right < innerWidth / 2 && getComputedStyle(e!).visibility === "visible" ? r.right : 0; })));
+const menuEdge = (): number => Math.round(Math.max(0, ...["#left-navigation-container", MENU].map((s) => { const e = document.querySelector(s), r = e?.getBoundingClientRect(); return r && r.width > 40 && r.height > 100 && r.left > -8 && r.right < innerWidth / 2 && getComputedStyle(e!).visibility === "visible" ? r.right : 0; })));
 type Editor = { show(tab: LayoutTab): void };
 let opened: Promise<Editor> | null = null;
 /** Open the editor on this tab, or go to the tab when it is open. */

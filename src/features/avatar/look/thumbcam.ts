@@ -47,7 +47,6 @@ const inUse = (c: ThumbCam): ThumbCam => normalizeCam(c.custom === true ? c : nu
 /** The one place that writes Roblox's row. */
 const row = (kind: ThumbKind, { poseAssetId, fieldOfView, yaw }: ThumbCam, distanceScale: number): ThumbModel =>
   ({ thumbnailType: TYPE[kind], emoteAssetId: poseAssetId ?? 0, camera: { fieldOfViewDeg: fieldOfView, yRotDeg: yaw, distanceScale } });
-export const defaultModel = (kind: ThumbKind): ThumbModel => row(kind, defaultCam(), OFF_DISTANCE);
 export function camToModel(kind: ThumbKind, cam: ThumbCam): ThumbModel {
   const used = inUse(cam), distance = kind === "headshot" ? used.distanceScale : BODY_DISTANCE;
   return row(kind, used, used.custom ? distance : OFF_DISTANCE);
@@ -89,11 +88,6 @@ export function thumbStep(next: Partial<ThumbState>, label = "Save profile pictu
   const models = THUMB_KINDS.flatMap((k) => { const cam = next[k]; return cam ? [camToModel(k, cam)] : []; });
   if (!models.length) throw new Error("No profile picture to change");
   return { label, method: "PATCH", url: "https://avatar.roblox.com/v4/avatar", body: { updateTypes: ["UpdateThumbnailCustomizations"], avatarDefinition: { updateAvatarConfig: { thumbnailCustomizationModels: models } } } };
-}
-export function resetStep(kinds: readonly ThumbKind[]): Step {
-  const untouched = defaultState(), back: Partial<ThumbState> = {};
-  for (const kind of kinds) back[kind] = untouched[kind];
-  return thumbStep(back, "Let Roblox frame your pictures again");
 }
 
 export function sameOnWire(kind: ThumbKind, a: ThumbCam, b: ThumbCam): boolean {

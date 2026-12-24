@@ -4,7 +4,7 @@ import { button, real } from "../../../ui";
 import { emptyState, noMatch, skeleton, tabs } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { searchField } from "../../../ui/forms.shared";
-import { addedUrl, filterQuick, parseAdded, parseRecent, QUICK_FILTERS, RECENT_URL, type QuickItem } from "../look/recent";
+import { filterQuick, parseRecent, QUICK_FILTERS, recentUrl, type QuickItem } from "../look/recent";
 import { read } from "../net";
 import { failed, picture } from "../view.shared";
 import type { Stage } from "./state";
@@ -29,8 +29,8 @@ export function makeRecent(ctx: Ctx, s: Stage): HTMLElement {
       const at = d.next;
       busy = true; foot.replaceChildren(skeleton("text", { count: 3 }));
       try {
-        if (tab === "equipped") d.items = await read(ctx, RECENT_URL, { parse: parseRecent, private: true, maxAge: 60_000, retry: false });
-        else { const p = await read(ctx, addedUrl(at), { parse: (raw) => parseAdded(raw, typeName), private: true, maxAge: 60_000, retry: false }); d.items = [...d.items, ...p.items.filter((i) => !d.items.some((x) => x.id === i.id))]; d.next = p.next === at ? null : p.next; }
+        const p = await read(ctx, recentUrl(tab === "equipped" ? "recentEquipped" : "recentAdded", at), { parse: (raw) => parseRecent(raw, typeName), private: true, maxAge: 60_000, retry: false });
+        d.items = [...d.items, ...p.items.filter((i) => !d.items.some((x) => x.id === i.id))]; d.next = p.next === at ? null : p.next;
         busy = false; d.got = true; draw();
       } catch (e) { busy = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load this list.", e, () => { void load(); })); }
     }

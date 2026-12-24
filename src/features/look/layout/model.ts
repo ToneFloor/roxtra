@@ -66,18 +66,6 @@ export function mergeLive(cfg: ListCfg, live: readonly LiveItem[]): Entry[] {
 /** Refused, not cut: a list that is too long would lose something without a word. */
 export const tooLong = (p: Plan): boolean => p.order.length > MAX_ITEMS || p.hidden.length > MAX_ITEMS;
 
-export function moveItem(order: readonly string[], key: string, by: number): string[] {
-  const from = order.indexOf(key), out = [...order];
-  if (from < 0) return out;
-  out.splice(from, 1);
-  out.splice(Math.max(0, Math.min(order.length - 1, from + by)), 0, key);
-  return out;
-}
-export function toggleHidden(cfg: ListCfg, key: string, hide = !cfg.hidden.includes(key)): ListCfg {
-  const rest = cfg.hidden.filter((k) => k !== key);
-  return { ...cfg, hidden: hide ? [...rest, key] : rest };
-}
-
 export function addLink(cfg: ListCfg, name: string, address: string): { list: ListCfg; error?: string } {
   const label = text(name, MAX_LABEL), url = safeUrl(address);
   if (!label) return { list: cfg, error: "Give the link a name." };

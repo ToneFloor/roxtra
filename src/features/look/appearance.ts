@@ -1,6 +1,6 @@
 // Every look setting as CSS. Pure: settings in, one string out. BODY makes a rule stronger than Roblox's own.
 import type { SettingId, SettingValue } from "../../core";
-import { BODY, CORNERS, FONTS, time, VERIFIED } from "./shapes";
+import { BODY, CORNERS, FONTS, MENU, time, VERIFIED } from "./shapes";
 import { onColor } from "../../ui/color";
 import { cleanImageUrl } from "./pack/css";
 
@@ -13,13 +13,13 @@ const BUTTONS = ".btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.
 const UPSELLS = "#verificationUpsell-container,#phoneVerificationUpsell-container,#contactMethodPrompt-container,#top-app-banner,.premium-upsell,[id*=phoneUpsell i],[id*=phone-upsell i],[class*=phone-upsell i]," +
   "[class*=phoneUpsell i],[data-testid*=phone-upsell i],#desktop-app-banner,.desktop-app-banner,[id*=app-banner i],[class*=app-banner i],[data-testid*=desktop-app-banner i]";
 /** The campaign picture under Gift Cards. Its link is the only one in the menu with nothing but the class "flex" (2026-12-17). */
-const PROMO = "#left-navigation-container li>a[class=flex],#left-navigation-container li>a>img.width-full.radius-medium";
+const PROMO = `${MENU} li>a[class=flex],${MENU} li>a>img.width-full.radius-medium`;
 /** Roblox Plus: the link at once, its row (and the gap) through the tag from nav/plus.feature.ts. */
-const PLUS = `#left-navigation-container nav>ul>li>a[href$="/plus"],#left-navigation-container nav>ul>li[data-rx-plus]`;
+const PLUS = `${MENU} nav>ul>li>a[href$="/plus"],${MENU} nav>ul>li[data-rx-plus]`;
 
 const PLAY = "#game-details-play-button-container";
 /** The number at a link of the left menu: one element inside the link (live menu, 2026-12-22). */
-const count = (path: string) => `#left-navigation-container a[href*="${path}"] .foundation-web-status-indicator`;
+const count = (path: string) => `${MENU} a[href*="${path}"] .foundation-web-status-indicator`;
 /** Whole beginnings: a game called "plus" ends in /plus too. Not a link in someone's own words. */
 const TO_PLUS = `a:is([href^="/plus"],[href^="https://www.roblox.com/plus"]):not(.text-link)`;
 
@@ -31,7 +31,7 @@ const GONE: readonly (readonly [SettingId, string])[] = [
   // These adverts were never seen signed in. So by the link: what directly holds one goes, unless it holds a button or a price too. The Plus page itself: lookCss
   ["hide.plusAds", `#content :has(>${TO_PLUS}):not(:has(button,[class*=robux],.private-server-price))`],
   ["hide.playInBrowser", `${PLAY} .play-on-web-button-container`],
-  ["hide.ignoreAll", ".request-tab-header .ignore-button"],
+  ["hide.ignoreAll", ".request-tab-header :is(.ignore-button,.foundation-web-button)"],
   ["hide.friendCount", count("/users/friends")],
   ["hide.messageCount", count("/my/messages")],
   ["hide.appButton", ".download-app-nav-item"],
@@ -43,7 +43,7 @@ const RETRO: readonly (readonly [SettingId, string])[] = [
   ["retro.header", `${B} #header.rbx-header,${B} #header.rbx-header .container-fluid{background:#0074bd!important;border-bottom:1px solid #005a93!important}
 ${B} #header :is(.rbx-navbar>li>a,.rbx-navbar .font-header-2,.rbx-navbar-right a,.rbx-navbar-right .text-header,#rx-ps-btn,.rx-age){color:#fff!important}${B} #header .rx-bar{--rx-bar-ink:#fff;--rx-bar-paper:#0074bd}`],
   ["retro.flat", `${B} :is(${BUTTONS},.btn-primary-lg,.btn-secondary-lg,.foundation-web-button){box-shadow:none!important;background-image:none!important;border:1px solid rgba(0,0,0,.35)!important;text-shadow:none!important}`],
-  ["retro.compact", `${B} #left-navigation-container nav>ul{gap:0!important}${B} #left-navigation-container nav>ul>li>a{padding-top:3px!important;padding-bottom:3px!important;min-height:0!important}
+  ["retro.compact", `${B} ${MENU} nav>ul{gap:0!important}${B} ${MENU} nav>ul>li>a{padding-top:3px!important;padding-bottom:3px!important;min-height:0!important}
 ${B} .container-header{margin-bottom:4px!important}${B} :is(.game-carousel,.game-grid){gap:6px!important}${B} #header .rbx-navbar>li>a{padding-left:8px!important;padding-right:8px!important}`],
   // Light mode only: there was no dark one in 2016. Colours through Roblox's own names and weak rules, so corners and a worn pack win.
   ["retro.page2016", `${B}:where(.light-theme){--color-surface-0:#e3e3e3;--color-surface-300:#fff;--color-content-muted:#5d6275}
@@ -109,7 +109,7 @@ function scrollbar(get: Get): string {
   if (kind !== "custom" || !HEX.test(thumb) || !HEX.test(track)) return "";
   const w = within(get("theme.scrollbarWidth"), 1, 32);
   // Chrome ignores its own rules where the standard ones are set, so those are taken back, but in the two rows our looks scroll without a bar. Firefox knows only the standard ones
-  return `@supports selector(::-webkit-scrollbar){:where(:not(#horizontal-tabs,#left-navigation-container nav>ul)){scrollbar-color:auto!important;scrollbar-width:auto!important}}::-webkit-scrollbar{width:${w}px;height:${w}px}::-webkit-scrollbar-thumb{background:${thumb};border-radius:${within(get("theme.scrollbarRadius"), 0, 12)}px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:${track}}
+  return `@supports selector(::-webkit-scrollbar){:where(:not(#horizontal-tabs,.left-nav nav>ul)){scrollbar-color:auto!important;scrollbar-width:auto!important}}::-webkit-scrollbar{width:${w}px;height:${w}px}::-webkit-scrollbar-thumb{background:${thumb};border-radius:${within(get("theme.scrollbarRadius"), 0, 12)}px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:${track}}
 @supports not selector(::-webkit-scrollbar){html{scrollbar-color:${thumb} ${track}!important}${w < 10 ? "html{scrollbar-width:thin!important}html :where(*){scrollbar-width:thin}" : ""}}`;
 }
 

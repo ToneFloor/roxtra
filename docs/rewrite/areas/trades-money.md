@@ -169,7 +169,7 @@ Items and inventory
 Money
 - `transaction-records/v1` transactions: **without `sortOrder=Desc` it returns oldest first.** Purchases are zero or negative. Amounts carry a currency type.
 - `transaction-totals` (Day, Week, Month, Year) and `transaction-types`.
-- `games/v1/private-servers/my-private-servers`: the meaning of tab 0 and tab 1 is unverified.
+- `games/v1/private-servers/my-private-servers`: tab 0 holds your own (12 of 12 rows), tab 1 other people's (none of 25), seen 2026-12-24.
 - `economy/v1/users/{id}/currency`: balance.
 - `developer-exchange/v1/info`: 401 when signed out. Rate accepted only between 0.001 and 0.02.
 - `user-profile-api` get-profiles: `hasRobloxSubscription`. It does not say which tier.

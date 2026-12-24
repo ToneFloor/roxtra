@@ -80,11 +80,6 @@ assert.deepEqual(entries.filter((e) => e.hidden).map((e) => e.key), ["event", "s
 const withGreeting = [{ key: "friends", label: "Friends" }, { key: "greeting", label: "Retro greeting" }, { key: "sort:standoutgames", label: "Standout Games" }, { key: "sort:favorites", label: "Favorites" }, { key: "sort:continue", label: "Continue" }];
 assert.deepEqual(m.homeEntries(m.homePlan(none, true, false), withGreeting).map((e) => e.key), ["greeting", "friends", "sort:continue", "sort:favorites", "sort:standoutgames"]);
 assert.deepEqual(m.homeEntries(null, withGreeting).map((e) => e.key), ["greeting", "friends", "sort:standoutgames", "sort:favorites", "sort:continue"], "no plan: ROXTRA's boxes first, then Roblox's order");
-// saving the editor's list round-trips (and never stores the banner as hidden)
-const back = m.toSaved(entries);
-assert.deepEqual(back.order, entries.map((e) => e.key));
-assert.deepEqual(back.hidden, ["sort:continue"]);
-assert.deepEqual(m.homeFrom({ home: back }).order, back.order);
 
 // ── CSS: tags only, never :has(); unknown sections share one order after the placed ones ──
 const css = m.homeCss(m.homePlan(saved, true, true), "[data-rx-ho]");

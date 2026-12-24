@@ -1,6 +1,6 @@
 // The five looks as CSS. Pure: choices in, one string out. The colours are new values for Roblox's own names, so every part of Roblox and ROXTRA
 // follows. Weights stay low and !important rare: these sheets stand before all others, so a worn pack and the user's own choices win.
-import { BODY, time, VERIFIED } from "../shapes";
+import { BODY, MENU, time, VERIFIED } from "../shapes";
 
 const B = BODY, LINE = "var(--color-stroke-default,rgba(128,128,128,.3))", R = "var(--rx-radius,14px)", R2 = `calc(${R}*.7)`, EMPH = "var(--rx-emph,currentColor)";
 /** Page, card, floating, filled block; small text; lines; corners; the top bar (else the page's colour). */
@@ -32,7 +32,7 @@ ${B},${B} :is(#wrap,.container-main,.content,.scroller:not(:hover,:focus)){backg
 ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a.fill}!important;border-color:${a.fill}!important;color:${a.on}!important}${B} .bg-action-emphasis .icon{background-color:${a.on}}.btn-primary-md .icon-expand-arrow-selected{filter:brightness(0)${a.on === "#ffffff" ? " invert(1)" : ""}}` : ""}`; // that arrow is a picture
 }
 
-const THUMB = ":is(.game-card-thumb-container,.featured-game-icon-container,[data-testid=sdui-tile-image-container],.item-card-thumb-container)", LINKS = "#left-navigation-container nav>ul>li:not(:first-child)>a";
+const THUMB = ":is(.game-card-thumb-container,.featured-game-icon-container,[data-testid=sdui-tile-image-container],.item-card-thumb-container)", LINKS = `${MENU} nav>ul>li:not(:first-child)>a`;
 /** The menu's link to this page, marked by look.feature.ts: Roblox only shows it with a class that also means "pointed at". */
 export const HERE = "data-rx-here";
 /** Bars, menu and cards, on every page. `tiny`: the user wants the menu's icons only (bar.sidebarTiny). */
@@ -46,11 +46,11 @@ ${THUMB}{border:2px solid ${LINE}}` : ""}
 @media (prefers-reduced-motion:no-preference){${LINKS}{transition:color ${time(1)},background-color ${time(2)}}${THUMB} img{transition:scale ${time(3)}}:is(.game-card-link,.sdui-game-tile-primary,.item-card-link):is(:hover,:focus-visible) ${THUMB} img{scale:1.04}}${top ? TOP + (tiny ? "" : NAMES) : ""}`;
 }
 // Along the top from the width where Roblox's menu always shows; below that it stays Roblox's drawer. Too many links for the window: the row scrolls.
-const NAV = `${B} #left-navigation-container .left-nav`;
+const NAV = `${B} ${MENU}`;
 const TOP = `
 @media (min-width:1141px){${NAV}{width:100%!important;height:54px!important;border-bottom:1px solid ${LINE}}${NAV} :is(div,nav){width:100%!important;height:auto}${NAV}>div{overflow:hidden;height:54px!important}${NAV}>div>div>div{padding:0 16px!important}
 ${NAV} nav>ul{flex-direction:row;align-items:center;gap:2px;height:54px;overflow:auto hidden;scrollbar-width:none}${NAV} nav>ul>li{flex:none}${NAV} nav>ul>li>a{padding-right:12px;position:relative;white-space:nowrap}${NAV} nav>ul>li:first-child,${NAV} nav>ul>li>a[class=flex]{display:none}
-${B} .no-gutter-ads.logged-in{--left-nav-reserved-width:0px!important}${B} .container-main{margin-left:0!important;padding-top:54px}}`;
+${B}.logged-in,${B} .no-gutter-ads.logged-in{--left-nav-reserved-width:0px!important}${B} .container-main{margin-left:0!important;padding-top:54px}${B} .left-nav-offset{padding-top:70px}}`;
 /** Not wide enough for icons and names: the names stay. */
 const NAMES = `@media (min-width:1141px) and (max-width:1500px){${NAV} nav>ul>li>a>span:first-of-type:not(:only-of-type){display:none}${NAV} nav>ul>li>a{padding:0 8px}}`;
 

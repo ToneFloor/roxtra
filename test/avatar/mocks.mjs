@@ -1,5 +1,5 @@
 // A stand-in for /my/avatar and the avatar API with a memory: what is worn changes when a request says so. Markup from the owner's live page
-// (2026-12-18/19). Nothing reaches Roblox. Build first with open roots:
+// (2026-12-24: two floated columns, the items beside the tab row's box, that box one row high). Nothing reaches Roblox. Build first with open roots:
 //   node build.mjs --test && RX_OUT=dist-test node test/avatar/<name>.browser.mjs
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
@@ -20,14 +20,15 @@ const card = (id, name, img, type) => `<li class="list-item item-card seven-colu
 
 /** `cards`: [id, name, picture, "Asset" | "Outfit"]. `after`: page script. */
 export const avatarPage = ({ me = ME, cards = [[13, "Red Cap", PNG, "Asset"], [15, "Blue Cap", PNG, "Asset"], [51, "New Shirt", PNG, "Asset"]], after = "" } = {}) => `<!doctype html><html><head><title>Avatar</title>${me ? `<meta name="user-data" data-userid="${me}" data-name="me">` : ""}<meta name="csrf-token" data-token="t"><style>
-body{margin:0;font:16px/1.3 Arial,sans-serif;background:#121215;color:#d5d7dd}#content{width:970px;margin:0 auto;padding:12px 16px}#avatar-react-container>div{display:flex;gap:24px}
-.left-wrapper{width:300px;flex:none}.avatar-thumbnail{width:300px;height:300px;background:#223}.thumbnail-holder{height:300px}.right-wrapper{width:600px}
-.avatar-tabs-scroller{position:relative;width:600px}.tab-wrapper{overflow:hidden}ul#horizontal-tabs{display:flex;flex-wrap:nowrap;overflow-x:hidden;width:600px;margin:0;padding:0;list-style:none}ul#horizontal-tabs>li{width:134px;flex:none}
-.rbx-tab-heading{display:block;height:48px;line-height:48px;padding:0 12px;cursor:pointer}.item-cards-stackable{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}.item-card,.item-card-thumb{width:126px}.item-card-thumb{height:126px}.item-card img{width:100%;height:100%;display:block}</style></head>
-<body class="rbx-body dark-theme"><div id="content"><div id="avatar-react-container"><div><div class="left-wrapper"><div class="section-content"><div class="avatar-back"><button class="toggle">3D</button><div class="avatar-thumbnail"><div id="UserAvatar" class="thumbnail-holder">Roblox picture</div></div></div>
+body{margin:0;font:16px/1.3 Arial,sans-serif;background:#121215;color:#d5d7dd}#content{width:970px;margin:0 auto;padding:12px 16px}#content::after{content:"";display:block;clear:both}
+.left-wrapper-placeholder{float:left;width:300px;height:600px;margin-right:24px}.avatar-thumbnail{position:relative;width:300px;height:300px;background:#223}.thumbnail-holder{height:300px}.toggle-three-dee{position:absolute;right:8px;bottom:8px}.right-panel{float:left;width:600px}
+.right-wrapper,.right-wrapper-placeholder{position:relative;z-index:10;height:39px}.scroller-new{position:absolute;top:0;right:0;width:24px;height:39px;background:#333}
+.avatar-tabs-scroller{position:relative;width:600px}ul#horizontal-tabs{display:flex;flex-wrap:nowrap;overflow-x:hidden;width:600px;margin:0;padding:0;list-style:none}ul#horizontal-tabs>li{width:134px;flex:none}
+.rbx-tab-heading{display:block;height:39px;line-height:39px;padding:0 12px;cursor:pointer}.item-cards-stackable{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}.item-card,.item-card-thumb{width:126px}.item-card-thumb{height:126px}.item-card img{width:100%;height:100%;display:block}</style></head>
+<body class="rbx-body dark-theme"><div id="content"><div id="avatar-react-container"><div><div class="avatar-editor-header">Avatar Editor</div><div class="left-wrapper-placeholder"><div class="left-wrapper"><div class="section-content remove-panel"><div class="avatar-back"><div class="avatar-thumbnail"><div id="UserAvatar" class="thumbnail-holder">Roblox picture</div><button class="toggle-three-dee">3D</button></div></div></div>
 <div class="redraw-avatar"><button onclick="window.redraws=(window.redraws||0)+1">Redraw</button></div></div></div>
-<div class="right-wrapper"><div class="rbx-tabs-horizontal avatar-tabs-scroller"><div class="tab-wrapper"><ul id="horizontal-tabs" class="nav nav-tabs">${TABS.map((t, i) => `<li id="tab-${i}" class="rbx-tab${i ? "" : " active"}"><a class="rbx-tab-heading" href="#t${i}"><span>${t}</span></a></li>`).join("")}</ul></div></div>
-<div class="tab-content"><ul class="item-cards-stackable">${cards.map((c) => card(...c)).join("")}</ul></div></div></div></div></div><script>${after}</script></body></html>`;
+<div class="right-panel seven-column"><div class="right-wrapper-placeholder"><div class="right-wrapper"><div class="tab-wrapper"><div class="rbx-tabs-horizontal avatar-tabs-scroller"><ul id="horizontal-tabs" class="nav nav-tabs">${TABS.map((t, i) => `<li id="tab-${i}" class="rbx-tab${i ? "" : " active"}"><a class="rbx-tab-heading" href="#t${i}"><span>${t}</span></a></li>`).join("")}</ul><div class="scroller-new next" role="button">›</div></div></div></div></div>
+<div class="tab-content rbx-tab-content"><div><ul class="breadcrumb-container">Recent › Recently Added</ul></div><div class="tab-pane active"><div id="avatar-items-container"><div class="avatar-item-list"><ul class="item-cards-stackable">${cards.map((c) => card(...c)).join("")}</ul></div></div></div></div></div></div></div></div><script>${after}</script></body></html>`;
 
 const url = (q) => new URL(q.url()), body = (q) => JSON.parse(q.postData() ?? "{}"), named = (a) => ({ ...(SHOP.find((x) => x.id === a.id) ?? asset(a.id, 8, "Hat", `Item ${a.id}`)), ...(a.meta ? { meta: a.meta } : {}) });
 /** Roblox's side. `sent`: every request that could change something, in order. `fail`: answer the next change with this. */
@@ -56,8 +57,7 @@ export function world(over = {}) {
     "https://avatar.roblox.com/v3/outfits/*/details": (q) => { const o = w.outfits.find((x) => x.id === Number(/outfits\/(\d+)/.exec(q.url())[1])); return o ? { json: o } : { status: 404, json: { errors: [{ code: 1, message: "Not found" }] } }; },
     "https://avatar.roblox.com/v3/outfits/*": write("replace", (b, q) => { const id = Number(/outfits\/(\d+)/.exec(q.url())[1]); w.outfits = w.outfits.map((o) => (o.id === id ? look(id, o.name, b.assets.map(named)) : o)); }),
     "https://avatar.roblox.com/v1/avatar/render": { state: "Completed", imageUrl: "https://t0.rbxcdn.com/repaired.png" },
-    "https://avatar.roblox.com/v1/avatar-inventory*": (q) => { const t = Number(url(q).searchParams.get("itemCategories[0].ItemSubType")); w.reads.push(`owned ${t}`); return { json: { avatarInventoryItems: SHOP.filter((a) => a.assetType.id === t).map((a) => ({ itemId: a.id, itemName: a.name, itemCategory: { itemType: 1, itemSubType: t } })), nextPageToken: "" } }; },
-    "https://avatar.roblox.com/v1/recent-items/all/list*": { data: SHOP.slice(0, 3).map((a) => ({ id: a.id, name: a.name, type: "Asset", assetType: a.assetType })) },
+    "https://avatar.roblox.com/v1/avatar-inventory*": (q) => { const ask = url(q).searchParams, kinds = [...ask].filter(([k]) => k.endsWith("ItemSubType")).map(([, v]) => Number(v)); w.reads.push(`owned ${kinds}`); return { json: { avatarInventoryItems: SHOP.filter((a) => kinds.includes(a.assetType.id)).slice(0, ask.get("sortOption") === "recentEquipped" ? 3 : 99).map((a) => ({ itemId: a.id, itemName: a.name, itemCategory: { itemType: 1, itemSubType: a.assetType.id } })), nextPageToken: "" } }; },
     "https://catalog.roblox.com/v1/catalog/items/details": (q) => ({ json: { data: (body(q).items ?? []).map((i) => ({ id: i.id, itemType: "Asset", name: named(i).name, assetType: named(i).assetType.id, price: 10, creatorName: "Maker" })) } }),
     "https://thumbnails.roblox.com/v1/users/outfits?*": states("userOutfitIds", w.broken), "https://thumbnails.roblox.com/v1/assets?*": states("assetIds", w.gone), "https://thumbnails.roblox.com/*": states("userIds", new Set()),
     "https://t0.rbxcdn.com/*": {}, "https://tr.rbxcdn.com/*": {} });

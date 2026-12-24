@@ -131,7 +131,7 @@ Per account means the key ends in `@<userId>`. Shapes stay exactly as they are.
 | friends `my/friends/requests?limit=100` | Requests | Cursor. Old code stops at 10 pages |
 | friends `users/{me}/friends/statuses?userIds=` | Check before a cancel | Private |
 | friends `users/{id}/unfriend` POST | Bulk removal, cancel a request | The cancel use is unverified |
-| friends `users/{me}/trusted-friends` | Trusted filter fallback | Unverified guess. Prefer Roblox's own Trusted button |
+| friends `users/{me}/friends/find?findFriendsType=FindTrustedFriends` | Trusted filter fallback | In pages: `PageItems`, `NextCursor`. What Roblox's own page asks (2026-12-24). **A wrong type word gives all friends.** `users/{me}/trusted-friends` is gone (404). Prefer Roblox's own Trusted button |
 | friends `my/trusted-friends/{id}/status`, `users/{id}/{send,accept,decline}-trusted-friend-request`, `users/{id}/remove-trusted-friend` | Trusted friend | Status must be a known word; anything else hides the control |
 | presence `v1/presence/users` POST | Status | 100 ids per call |
 | users `v1/users` POST | Names, banned people | 100 ids, `excludeBannedUsers:false` |
@@ -557,11 +557,11 @@ Each names the break it catches.
 
 ### To check once on a real account
 
-1. Are names in the friends list still empty? Does it ever come back incomplete?
+1. Are names in the friends list still empty? 2026-12-24: yes, in all 11 rows. Does it ever come back incomplete?
 2. Does Roblox's profile menu stay open while our box is up?
 3. Does cancelling a sent request through `unfriend` work?
-4. Does the trusted-friends list endpoint exist?
-5. Which status words does Roblox send for friend and trusted status?
+4. Answered 2026-12-24: no, 404. Roblox asks `friends/find` with a type.
+5. Which status words does Roblox send for friend and trusted status? 2026-12-24: `Friends` from both for a plain friend.
 6. The Requests tab and profile button markup.
 7. Does the Friends list element survive a page change? Selected people depend on it.
 8. Does Roblox move between profiles without a reload?

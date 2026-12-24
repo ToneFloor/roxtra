@@ -596,17 +596,16 @@ The code was written new in December 2026, from descriptions only: `../CLEANROOM
 | `servers.psAutoFriends` | `private/created.feature.ts` | No page-world script. The browser's list of finished requests hints that a server was created; Roblox's own list, read before and after, says which one is new. The change is `private/change.ts`, as for the ticks |
 | `discover.quickPlayPrivate` | `tiles/private.feature.ts`, `tiles/privateMenu.ts` | One of the tile buttons (`tileButtons` in `catalog-buying/public`) |
 | `servers.privateBulk` | `private/bulk*.ts` | Core's `bulk`. Sends `{ active }` only. Before turning one on it is read again; expired, repriced or unreadable ones are skipped |
-| `plus.psTooltip` | `private/plusPrice.feature.ts` | Near the price only, Plus members only |
+| `plus.psTooltip` | `private/plusPrice.feature.ts` | Near the price only, Plus members only. Where you have no server yet, Roblox shows the old price itself (seen 2026-12-24). **Guess:** in a paid game where you have one it does not; none was there to look at. The price: `private-servers-api/Universe-Private-Server-Settings`, what you pay plus what Plus takes off (`discounts`, `RobloxSubscription`); 200 in a paid game, 0 in two free ones (seen 2026-12-24) |
 
 Overlaps and how they are solved:
 - **Game pictures:** the lock sits in the shared button set, bottom row, right end. Play stays large in the middle. The paid price tag is bottom left. With the tile buttons off nothing sits over the picture: the lock stands beside Quick play's own Play.
 - **Inventory title:** the button stands beside "Browse inventory" through `titleButton` in `trades-money/public`, which now holds several. ROXTRA's page mode there (`inventory.redesign`) leaves them visible.
-- **Private server price:** `hide.plusAds` must leave `.create-server-banner-text` alone; its builder knows.
 - **Launch notice:** extended, not doubled. `e2e-play-layout` accepts both words now. A city the server list already wrote is not written again.
 - **Private servers block, overview, quick ticks:** the same reader (`private/lists.ts`), pins, rules and confirm. The bulk run does not call `changeServer`: that one asks for each server.
 - **Streamer mode:** server IDs and private server names are `servers` parts.
 
-Guesses until a signed-in look: `POST games/v1/games/vip-servers/{universe}` creates a server; `privateServersTab=0` is "mine"; the inventory tab's hash holds `private-server`; `.create-server-banner-text .private-server-price`; `cloud/v2/universes/{id}` answers with the page's login; presence shows you your own server ID; whether turning a paid server on costs Robux.
+Guesses until a signed-in look: `POST games/v1/games/vip-servers/{universe}` creates a server; presence shows you your own server ID; whether turning a paid server on costs Robux.
 
 Browser check: `extras.browser.mjs`, in two halves (`tiles`, `pages`) that can run side by side.
 

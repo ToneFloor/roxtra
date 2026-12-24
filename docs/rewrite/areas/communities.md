@@ -121,7 +121,7 @@ GET unless noted. "Not checked live" means the shape comes from other extensions
 | `games/v2/groups/{id}/gamesV2?accessFilter=1 or 2` | visits, hidden games | 50 a page; 1 = all, 2 = public |
 | `games/v2/groups/{id}/games?accessFilter=2&limit=100` | hover card visits | first 100 only |
 | `games/v2/users/{id}/games?accessFilter=Public` | banned user's games | 50, one page |
-| `develop/v1/user/universes`, `develop/v1/groups/{id}/universes` | dashboard list with private games | refused without a role; not checked live |
+| `develop/v1/user/universes`, `develop/v1/groups/{id}/universes` | dashboard list with private games | refused without a role. The first one was read on 2026-12-24 |
 | `games/v1/games`, `games/v1/games/votes` | playing, visits, votes | 50 ids a call |
 | `games/v1/games/{id}/favorites/count` | favourites fallback | one id a call, at most 30 |
 | `thumbnails/v1/...` icons and headshots | pictures | 100 ids a call; can answer "Pending" |

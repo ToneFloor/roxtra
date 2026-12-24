@@ -1,5 +1,5 @@
 // Requests from a page: roblox.com or one of our own. See netcore.ts for read, write, batch, pages and download.
-import { ApiError, createNet, type Life } from "./netcore";
+import { ApiError, createNet, onScreen, type Life } from "./netcore";
 export { ApiError, type Life, type Outcome, type ReadOptions, type WriteOptions } from "./netcore";
 
 const positive = (v: unknown): number | null => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : null; };
@@ -39,13 +39,7 @@ let token = "";
 const net = createNet({
   shown: viewer,
   token: { get: () => token || (token = meta("csrf-token")?.["token"] ?? ""), set: (t) => { token = t; } }, // Roblox's page carries its own token: no first refusal needed
-  awake: (signal) => new Promise((ok, no) => {
-    if (signal.aborted) return no(new DOMException("Stopped", "AbortError"));
-    if (!document.hidden) return ok();
-    const done = new AbortController();
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) { done.abort(); ok(); } }, { signal: done.signal });
-    signal.addEventListener("abort", () => { done.abort(); no(new DOMException("Stopped", "AbortError")); }, { signal: done.signal });
-  }),
+  awake: onScreen,
   kept,
 });
 export const { read, write, batch, pages, download, freshViewer, sleep } = net;

@@ -17,7 +17,7 @@ try {
     [TRACK]: { snapshot: [{ id: 101, name: "Zed Z" }, { id: 901, name: "Old Pal" }], gone: [{ id: 902, name: "", at: Date.now() - 86_400_000 }] },
     [CATS]: { defs: [{ id: "c1", name: "Family", color: "#3d7fd9" }, { id: "c2", name: "Duo", color: "#c2410c" }, { id: "c3", name: "Trade", color: "#2e9e4f" }], assign: { 102: ["best", "c1", "c2", "c3"], 105: ["c2"] }, titles: { 101: "brother" } },
   });
-  const log = [], routes = { ...homeRoutes(log, friendRoutes(log)), "https://friends.roblox.com/v1/users/*/trusted-friends": () => ({ status: 500 }) }, WHO = "https://presence.roblox.com/v1/presence/users", who = routes[WHO];
+  const log = [], routes = { ...homeRoutes(log, friendRoutes(log)), "https://friends.roblox.com/v1/users/*/friends/find*": () => ({ status: 500 }) }, WHO = "https://presence.roblox.com/v1/presence/users", who = routes[WHO];
   let hold = null; routes[WHO] = async (q) => { await hold; return who(q); };
   const page = await b.page("/users/friends", friendsPage(), routes);
   const shown = () => page.evaluate(() => [...document.querySelectorAll("li.avatar-card")].filter((e) => e.getBoundingClientRect().width).sort((x, y) => x.style.order - y.style.order).map((e) => e.id).join());

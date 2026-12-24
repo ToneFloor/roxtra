@@ -28,9 +28,9 @@ assert.deepEqual(m.camToModel("headshot", cam), { thumbnailType: 1, emoteAssetId
 assert.deepEqual(m.camToModel("fullBody", cam), { thumbnailType: 2, emoteAssetId: 507, camera: { fieldOfViewDeg: 20, yRotDeg: -15, distanceScale: 1 } }, "full body always sends distance 1");
 assert.deepEqual(m.camToModel("fullBody", { ...cam, custom: false }), { thumbnailType: 2, emoteAssetId: 0, camera: { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: -1 } }, "not custom = Roblox's default");
 assert.deepEqual(m.camToModel("headshot", { ...cam, poseAssetId: null }).emoteAssetId, 0, "no pose = emote 0");
-assert.deepEqual(m.defaultModel("headshot"), { thumbnailType: 1, emoteAssetId: 0, camera: { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: -1 } });
+assert.deepEqual(m.camToModel("headshot", m.defaultCam()), { thumbnailType: 1, emoteAssetId: 0, camera: { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: -1 } });
 assert.deepEqual(m.modelToCam(m.camToModel("headshot", cam)), cam, "round trip");
-assert.equal(m.modelToCam(m.defaultModel("fullBody")).custom, false);
+assert.equal(m.modelToCam(m.camToModel("fullBody", m.defaultCam())).custom, false);
 assert.equal(m.modelToCam({ thumbnailType: 1, emoteAssetId: 0, camera: { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: -1 } }, { ...m.defaultCam(), distanceScale: 3 }).distanceScale, 3, "'not set' keeps the slider's distance");
 assert.equal(m.modelToCam({ thumbnailType: 2, emoteAssetId: 12, camera: { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: -1 } }).custom, true, "a pose alone is a customization");
 assert.equal(m.modelToCam({ thumbnailType: 2, emoteAssetId: 0, camera: { fieldOfViewDeg: 200, yRotDeg: 0, distanceScale: 1 } }).fieldOfView, 45, "out-of-range answers are clamped");
@@ -55,9 +55,8 @@ assert.equal(step.method, "PATCH"); assert.equal(step.url, "https://avatar.roblo
 assert.deepEqual(step.body, { updateTypes: ["UpdateThumbnailCustomizations"], avatarDefinition: { updateAvatarConfig: { thumbnailCustomizationModels: [{ thumbnailType: 1, emoteAssetId: 507, camera: { fieldOfViewDeg: 20, yRotDeg: -15, distanceScale: 2 } }] } } });
 assert.deepEqual(m.thumbStep({ fullBody: cam, headshot: cam }).body.avatarDefinition.updateAvatarConfig.thumbnailCustomizationModels.map((x) => x.thumbnailType).sort(), [1, 2], "both when both are given");
 assert.throws(() => m.thumbStep({}));
-assert.deepEqual(m.resetStep(["fullBody", "headshot"]).body.avatarDefinition.updateAvatarConfig.thumbnailCustomizationModels.sort((a, b) => a.thumbnailType - b.thumbnailType), [m.defaultModel("headshot"), m.defaultModel("fullBody")]);
+assert.deepEqual(m.thumbStep(m.defaultState()).body.avatarDefinition.updateAvatarConfig.thumbnailCustomizationModels.sort((a, b) => a.thumbnailType - b.thumbnailType), [m.camToModel("headshot", m.defaultCam()), m.camToModel("fullBody", m.defaultCam())], "back to Roblox's own pictures");
 assert.doesNotThrow(() => av.assertAllowedStep(step), "the thumbnail PATCH is whitelisted");
-assert.doesNotThrow(() => av.assertAllowedStep(m.resetStep(["headshot"])));
 assert.doesNotThrow(() => av.assertAllowedStep(av.emoteStep([{ assetId: 1, name: "a" }, null, null, null, null, null, null, null])), "the emote PATCH still passes");
 
 // ── the v4 guard: no other update type, never the avatar model half ──

@@ -25,7 +25,7 @@ test("my avatar: the value counts the Limiteds with an answer, names the others,
 });
 
 const api = `export const viewer = () => 5, onWorn = () => {}, change = 0, applyOrders = 0, buildPlan = 0, capsFrom = 0, getOutfit = 0, outfitPage = 0, wornNow = async () => { all.reads++; if (all.down) throw new Error("No answer"); return { n: all.reads }; }, getRules = async () => { all.rules++; if (all.down) throw new Error("No answer"); return {}; };`;
-const touch = `export const onTouched = (_, run) => { all.touched.push(run); }, assetOf = 0, redraw = 0, staged = {};`;
+const touch = `export const ITEMS = ".items", onTouched = (_, run) => { all.touched.push(run); }, assetOf = 0, redraw = 0, staged = {};`;
 /** Three presses in an outage, then the first wait is over twice, then Roblox is back. How often the avatar and the rules were read each time. */
 async function outage() {
   const [press] = all.touched.splice(0), steps = [], count = async (run) => { const { reads, rules } = all; await run(); await later(5); steps.push([all.reads - reads, all.rules - rules]); };
@@ -37,7 +37,7 @@ test("avatar tools: in an outage only the newest press goes on asking, and the r
 });
 test("staged editor: in an outage only the newest press goes on asking", async () => {
   const part = `${EL} const`, box = (cls, ...kids) => Object.assign(el("div", { class: cls }, ...kids), { classList: { contains: (c) => c === cls }, getBoundingClientRect: () => ({ height: 200 }) }), line = box("redraw-avatar"), slot = el("div"), taken = globalThis.taken = [];
-  page.body.append(box("left-wrapper", box("avatar-thumbnail", box("thumbnail-holder")), line), box("right-wrapper", Object.assign(el("ul", { id: "horizontal-tabs" }), { classList: { contains: () => false } }), box("tab-content")));
+  page.body.append(box("left-wrapper", box("avatar-thumbnail", box("thumbnail-holder")), line), box("right-wrapper", el("ul", { id: "horizontal-tabs" })), box("items"));
   const { open } = await load(`${AV}/staged/editor.ts`, { stub: { [`${AV}/api/avatar.shared`]: api, [`${AV}/classic/page.shared`]: touch, "ui": `${part} mount = () => ({ box: el() });`, [`${AV}/api/items.shared`]: "export const findItems = 0;", [`${AV}/classic/advancedPanel.shared`]: `${part} reporter = () => ({ el: el(), say() {} });`,
     [`${AV}/look/recent`]: "export const tabIcon = 0;", [`${AV}/view.shared`]: `export const VIEW_CSS = "";`, [`${AV}/staged/tabicons`]: `export const TAB_CSS = "";`, [`${AV}/staged/state`]: "export const makeStage = () => ({ draft: [], watch() {}, take: (l) => { taken.push(l.n); }, dirty: () => false });",
     [`${AV}/staged/model`]: `${part} MODEL_CSS = "", makeModel = () => ({ el: el() });`, [`${AV}/staged/bar`]: `${part} makeBar = el, keys = () => {};`, ...Object.fromEntries(["adjust:makeAdjust", "recent:makeRecent", "wearing:makeWearing"].map((x) => x.split(":")).map(([f, name]) => [`${AV}/staged/${f}`, `${part} ${name} = el;`])) } });

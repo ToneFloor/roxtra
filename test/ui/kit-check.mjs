@@ -414,8 +414,8 @@ const parts = {
   await p.evaluate(() => sf.input.focus()); await p.keyboard.type("hat"); const early = await p.evaluate(() => log.length); await p.waitForTimeout(200); await p.keyboard.press("Escape"); await p.waitForTimeout(20);
   await p.evaluate(() => tf.input.focus()); await p.keyboard.type("x"); await p.keyboard.press("Enter");
   const r = await p.evaluate(() => log.join()); check("search waits for a pause, Escape clears at once; Enter submits a field", early === 0 && r === "s:hat,s:,t:x,ok:x", { early, r });
-  await p.evaluate(() => { log = []; tf.el.style.opacity = "0"; tf.input.focus(); }); await p.keyboard.type("y"); await p.waitForTimeout(60); const dark = await p.evaluate(() => { const l = log.join(); tf.el.style.opacity = ""; return l; }); await p.waitForTimeout(300);
-  check("typed while the field fades in: heard once it can be seen, not before", dark === "" && (await p.evaluate(() => log.join())) === "t:xy", { dark, now: await p.evaluate(() => log.join()) });
+  await p.evaluate(() => { log = []; tf.el.style.opacity = "0"; tf.input.focus(); }); await p.keyboard.type("y"); await p.waitForTimeout(60); const dark = await p.evaluate(() => { const l = log.join(); tf.el.style.opacity = ""; return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(l)))); });
+  check("typed while the field fades in: heard in the frame it can be seen, not before", dark === "" && (await p.evaluate(() => log.join())) === "t:xy", { dark, now: await p.evaluate(() => log.join()) });
   await p.evaluate(() => { log = []; df.input.focus(); }); await p.keyboard.press("ArrowUp"); const d = await p.evaluate(() => [log.at(-1), df.input.value]); check("date field: keys change it, the value is year-month-day", /^d:\d{4}-\d\d-\d\d$/.test(d[0] ?? "") && d[1] !== "2026-01-05", d);
   await p.evaluate(() => { log = []; window.nf = kit.textField({ label: "Folder", value: "One", onSave: (v) => log.push(v) }); root.box.append(nf.el); nf.input.focus(); nf.input.select(); });
   await p.keyboard.type("Two"); await p.keyboard.press("Escape"); const kept = await p.evaluate(() => nf.input.value);

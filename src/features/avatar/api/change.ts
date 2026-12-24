@@ -172,4 +172,3 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     }),
   };
 }
-export type Changer = ReturnType<typeof makeChanger>;

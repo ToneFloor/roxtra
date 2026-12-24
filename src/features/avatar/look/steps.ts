@@ -1,5 +1,4 @@
 // Every request of the classic avatar tools that changes the account, as plain data, and the guard that refuses all others. Sending: api/change.ts.
-import { applyLayerMeta } from "./plan";
 import { typeCode } from "./read";
 import { COLOR_KEYS, isObj, needId, SCALE_KEYS, type AvatarType, type Colors, type Look, type Scales, type WAsset } from "./types";
 
@@ -37,7 +36,6 @@ export const wearingPayload = (assets: readonly WAsset[]): { assets: Record<stri
 const post = (label: string, path: string, body: unknown): Step => ({ label, method: "POST", url: HOST + path, body });
 /** Replaces the whole worn list. */
 export const wearStep = (assets: readonly WAsset[], label = "Wear items"): Step => post(label, "/v2/avatar/set-wearing-assets", wearingPayload(assets));
-export const layerOrderStep = (assets: readonly WAsset[]): Step => wearStep(applyLayerMeta(assets), "Set the layer order");
 export const colorsStep = (c: Colors): Step => post("Set body colors", "/v2/avatar/set-body-colors", only(COLOR_KEYS, c));
 export const scalesStep = (s: Scales): Step => post("Set body scales", "/v1/avatar/set-scales", only(SCALE_KEYS, s));
 export const typeStep = (t: AvatarType): Step => post(`Switch to ${t}`, "/v1/avatar/set-player-avatar-type", { playerAvatarType: typeCode(t) });

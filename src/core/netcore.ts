@@ -94,6 +94,16 @@ const isRaw = (b: unknown): b is BodyInit => b instanceof FormData || b instance
 function json(a: Answer): unknown { try { return a.text.trim() ? JSON.parse(a.text) : {}; } catch { if (a.ok) throw new ApiError(0, "Roblox's answer is not readable"); return undefined; } }
 
 type Refused = Extract<Outcome<never>, { state: "refused" }>;
+
+/** `awake` of a page: when the tab is on the screen. */
+export const onScreen = (signal: AbortSignal): Promise<void> => new Promise((ok, no) => {
+  if (signal.aborted) return no(new DOMException("Stopped", "AbortError"));
+  if (!document.hidden) return ok();
+  const done = new AbortController();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { done.abort(); ok(); } }, { signal: done.signal });
+  signal.addEventListener("abort", () => { done.abort(); no(new DOMException("Stopped", "AbortError")); }, { signal: done.signal });
+});
+
 export function createNet(env: Env) {
   const cache = new Map<string, { at: number; value: unknown }>();
   const running = new Map<string, { answer: Promise<unknown>; stop: AbortController; users: number }>();

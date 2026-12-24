@@ -2,9 +2,7 @@
 // our own feature loads and draws the heavy part when it is almost on screen. Nothing here runs on import.
 import { h, type Ctx } from "../../core";
 import { send } from "../../core/messages";
-import { read } from "../../core/net";
 import { askPlayer } from "./messages";
-import { parseDevexInfo } from "./money/fiat";
 import type { Point } from "./money/market";
 import type { Tier } from "./money/plus";
 import type { RolimonsPlayer } from "./rolimons/table";
@@ -16,7 +14,7 @@ export { percent, signed } from "./money/format";
 export { premiumPct, trendPct, windowStats, type Point, type Window } from "./money/market";
 export { plusQuote, type Quote, type Tier } from "./money/plus";
 export { robuxAfterTax, sideSum, sidesOf, summarize, type Summary, type TradeDetail, type TradeOffer } from "./money/sum";
-export { itemLink as rolimonsItemLink, playerLink as rolimonsPlayerLink, type RolimonsItem, type RolimonsPlayer } from "./rolimons/table";
+export { playerLink as rolimonsPlayerLink, type RolimonsItem, type RolimonsPlayer } from "./rolimons/table";
 /** For the worker only: the Rolimons table as it was saved last. */
 export { savedTable } from "./rolimons/saved";
 export { acquiredAt } from "./inventory/rows";

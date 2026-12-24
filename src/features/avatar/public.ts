@@ -54,8 +54,6 @@ export const outfitsPanel = async (ctx: Ctx, host: HTMLElement, o: OutfitsOpts):
   const { panel } = await import("./pieces/gallery"), signal = o.life && AbortSignal.any([ctx.signal, o.life]);
   return panel(signal ? { ...ctx, signal, undo: (run) => signal.addEventListener("abort", run, { once: true }) } : ctx, host, o);
 };
-/** Everything in a look, in groups, with its colours and a 3D button. */
-export const lookPanel = async (ctx: Ctx, host: HTMLElement, look: Look, o: { prices(): boolean }): Promise<void> => (await import("./pieces/gallery")).look(ctx, host, look, o);
 
 export type WearItem = { id: number; name: string; assetTypeId: number };
 /** Wear / Take off for an item the viewer owns. It asks before anything changes. false: this kind can't be worn, or the avatar can't be read; `host` stays empty. */

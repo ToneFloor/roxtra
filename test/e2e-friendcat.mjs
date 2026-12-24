@@ -78,7 +78,7 @@ try {
     json(r, { userPresences: b.userIds.map((id) => ({ userId: id, userPresenceType: type[id] ?? 0, lastLocation: type[id] === 2 ? "Obby" : "", placeId: null, rootPlaceId: null, gameId: null, universeId: null })) });
   });
   let trustedCalls = 0;
-  await api(/friends\.roblox\.com\/v1\/users\/10\/trusted-friends$/, (r) => { track(r); trustedCalls++; json(r, { data: [{ id: 102 }, { id: 103 }] }); });
+  await api(/friends\.roblox\.com\/v1\/users\/10\/friends\/find\?.*FindTrustedFriends$/, (r) => { track(r); trustedCalls++; json(r, { PageItems: [{ id: 102 }, { id: 103 }], NextCursor: null }); });
   await api(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => { track(r); json(r, { data: [{ id: 101, name: "zed", displayName: "Zed Z" }, { id: 102, name: "amy", displayName: "Amy A" }, { id: 103, name: "bo", displayName: "bo" }, { id: 104, name: "cy", displayName: "Cy" }] }); });
   await api(/users\.roblox\.com\/v1\/users$/, (r) => { track(r); const b = JSON.parse(r.request().postData()); usersPosts.push(b.userIds); json(r, { data: b.userIds.filter((i) => KNOWN[i]).map((i) => ({ id: i, name: KNOWN[i][0], displayName: KNOWN[i][1], hasVerifiedBadge: false })) }); });
   await api(/users\.roblox\.com\/v1\/users\/(\d+)$/, (r) => { track(r); const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); json(r, { id, name: "x", displayName: "X", isBanned: false, created: "2016-01-01T00:00:00Z" }); });

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
 const m = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tagrules.shared.ts\";export * from \"./features/home-friends/data/read.ts\";" });
+const toggle = (s, user, cat) => m.assign(s, user, cat, !s.assign[user]?.includes(cat));
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 15);
 const kinds = (tags) => tags.map((t) => t.kind);
@@ -102,15 +103,15 @@ assert.equal(m.addCategory(cs, "   ", "#000000", "c3").id, null, "blank refused"
 assert.equal(m.addCategory(cs, "Close friend", "red", "c4").state.defs[1].color, m.DEFAULT_CATEGORY_COLOR, "bad colour falls back");
 assert.equal(m.addCategory(cs, "x".repeat(60), "#000000", "c5").state.defs[1].name.length, m.MAX_CAT_NAME);
 cs = m.addCategory(cs, "Close friend", "#00ff00", "c6").state;
-cs = m.toggleAssign(cs, 42, "c1"); cs = m.toggleAssign(cs, 42, "c6");
+cs = toggle(cs, 42, "c1"); cs = toggle(cs, 42, "c6");
 assert.deepEqual(m.categoriesOf(cs, 42).map((c) => c.name), ["Family", "Close friend"]);
 assert.deepEqual(m.categoriesOf(cs, 43), []);
 assert.deepEqual(m.computeTags({ id: 42 }, { now: NOW, cats: cs }).map((t) => [t.key, t.kind, t.label, t.color]), [["cat:c1", "custom", "Family", "#ff0000"], ["cat:c6", "custom", "Close friend", "#00ff00"]]);
 assert.deepEqual(m.computeTags({ id: 42 }, { now: NOW, cats: cs, on: { custom: false } }), [], "custom toggle");
-assert.strictEqual(m.toggleAssign(cs, 42, "nope"), cs, "unknown category ignored");
-assert.strictEqual(m.toggleAssign(cs, -5, "c1"), cs, "bad user id ignored");
-const t2 = m.toggleAssign(cs, 42, "c1"); assert.deepEqual(t2.assign[42], ["c6"], "toggle removes");
-assert.equal(42 in m.toggleAssign(t2, 42, "c6").assign, false, "empty list removes the user entry");
+assert.strictEqual(toggle(cs, 42, "nope"), cs, "unknown category ignored");
+assert.strictEqual(toggle(cs, -5, "c1"), cs, "bad user id ignored");
+const t2 = toggle(cs, 42, "c1"); assert.deepEqual(t2.assign[42], ["c6"], "toggle removes");
+assert.equal(42 in toggle(t2, 42, "c6").assign, false, "empty list removes the user entry");
 assert.deepEqual(cs.assign[42], ["c1", "c6"], "input not mutated");
 cs = m.editCategory(cs, "c1", { name: "Relatives", color: "#123456" });
 assert.deepEqual(m.categoriesOf(cs, 42).map((c) => c.name), ["Relatives", "Close friend"], "rename keeps assignments");
