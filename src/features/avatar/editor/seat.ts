@@ -54,6 +54,7 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   // Roblox's header is one line high in a wide window and two in a small one: all of our frame, with Save at its end, fits below it
   const fit = () => { const y = el.getBoundingClientRect().top + scrollY; if (y > 0) inner.style.setProperty("--top", `${Math.round(y) + 12}px`); };
   const take = ctx.place(el, { at: () => anchor() ?? document.getElementById("content")?.firstElementChild ?? null, where: "before" });
+  fit(); // now, not when the frame has loaded: it would shrink a second later
   if (box.id !== ROBLOX) mark("all");
   const end = (why: "switch" | "fail", text: string) => {
     if (off.signal.aborted) return;
