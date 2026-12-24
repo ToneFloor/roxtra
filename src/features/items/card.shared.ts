@@ -18,8 +18,8 @@ b{font-weight:600;line-height:32px;color:var(--rx-text-strong)}
 @container (width<600px){div{display:block;padding:12px 0}b{display:block;line-height:24px}}`;
 
 /** While Roblox starts, it empties the page and fills it again, the price chart last: the card, Roblox's rows of other items and its star would stand
- *  at the top for seconds and then jump away. So they wait unseen, their room kept. Not long for the chart: when its data don't come, it spins on for good. */
-const UNDRAWN = "#item-details-container:is(:has(>item-details:empty),:has(#item-list-container-recommendations):not(:has(#item-info-container-frontend>:not(.spinner))))";
+ *  at the top for seconds and then jump away. So they wait unseen, their room kept. */
+const FACTS = "#item-info-container-frontend>:not(.spinner)", UNDRAWN = `#item-details-container:is(:has(>item-details:empty),:has(#item-list-container-recommendations):not(:has(${FACTS})))`;
 const WAIT = `${UNDRAWN} #rx-item,${UNDRAWN} :is(#sponsored-catalog-items,[id^=item-list-container-],#favorites-button)`;
 
 const EMPTY = "data-rx-empty";
@@ -63,7 +63,10 @@ function putCard(): HTMLElement | null {
 /** The features with a row in the card. The first one looks after the card for all of them; when it stops, the next one does. */
 const users = new Set<Ctx>();
 function tend(ctx: Ctx): void {
-  unseen(ctx, WAIT, 15_000); unseen(ctx, "#asset-resale-data-container:has(.price-chart-spinner)~#rx-item", 5000);
+  unseen(ctx, WAIT, 15_000);
+  // the chart gets 5 s more than the rest: when its data don't come, it spins on for good
+  const show = unseen(ctx, "#asset-resale-data-container:has(.price-chart-spinner)~#rx-item", 15_000);
+  void ctx.find(FACTS).then(() => ctx.after(5000, show));
   // Roblox draws the resale part later than the rest: then the card moves up to it
   ctx.each("#asset-resale-data-container, #price-chart, #asset-resale-data-container :is(h1,h2,h3,h4)", () => { putCard(); });
 }

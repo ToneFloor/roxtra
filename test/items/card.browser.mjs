@@ -88,6 +88,13 @@ await run("card", {}, async (b, check, part) => {
     await shop.close();
   });
 
+  await part("Roblox's price chart that never loads", async () => { // breaks when the card stays away with it, or comes before the chart had its time and then jumps
+    const spins = await b.page("/catalog/5/Blue-hat", itemPage({ limited: true }).replace('<div id="price-chart" style="height:200px">chart</div>', '<div class="price-chart-spinner" style="height:24px"></div>').replace('<div id="item-details">', '<div id="item-info-container-frontend"></div><div id="item-details">'), routes(item)), c = spins.locator("#rx-item");
+    const seen = () => c.evaluate((e) => getComputedStyle(e).visibility === "visible"); await c.waitFor({ state: "attached" }); await spins.waitForTimeout(1500); check("the card waits while Roblox still draws", !await seen());
+    const from = await spins.evaluate(() => { document.querySelector("#item-info-container-frontend").append(document.createElement("p")); return Date.now(); }); await until(spins, "the card without the chart", seen);
+    const took = await spins.evaluate((t) => Date.now() - t, from); check("5 s after Roblox's facts it comes without the chart", took > 4500 && took < 8000, took); await spins.close();
+  });
+
   await part("a name that Roblox draws late", async () => {
     await b.set({ "items.recent": true }); // switched off further up
     const late = await b.page("/catalog/8/Late-hat", itemPage().replace("<h1>Blue hat</h1>", ""), routes({ ...hat, id: 8, name: "Late hat" }, { "https://catalog.roblox.com/v1/assets/8/bundles*": { data: [] } })), c4 = late.locator("#rx-item"), names = () => c4.locator(".rec > li a").allTextContents();

@@ -1,4 +1,5 @@
-// "Updated" and "Sales" in Roblox's own list under "Created", in its own style.
+// "Updated" and "Sales" in Roblox's own list under "Created", in its own style. Asked for before Roblox draws that list: a row that comes later pushes
+// the whole page down.
 import type { Feature, Start } from "../../core";
 import { date, dateTime, number } from "../../core/format";
 import { asker } from "./ask";
@@ -7,7 +8,7 @@ import { created, factsAfter, infoRow, ROW } from "./info";
 import { itemOf } from "./page.shared";
 import { assetFacts, wasUpdated } from "./parse.shared";
 
-export const feature: Feature = { on: "item.updatedSales", pages: ["item"], when: { near: ROW } };
+export const feature: Feature = { on: "item.updatedSales", pages: ["item"], when: "dom" };
 export const start: Start = async (ctx) => {
   const item = itemOf(ctx);
   if (!item) return;

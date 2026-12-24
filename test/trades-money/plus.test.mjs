@@ -54,7 +54,7 @@ test("who has Plus is asked before any price is made", async () => {
   await assert.rejects(tierFor(ctx, true), /did not say/); assert.equal(await tierFor(ctx), null);
   world.has = false; assert.equal((await tierFor(ctx, true)).member, false);
   world.has = true; assert.equal((await tierFor(ctx, true)).member, true, "bought Plus a minute ago");
-  world.has = false; get["plus.showFor"] = "member"; kept.clear(); await tierFor(ctx, true); const n = world.asked; assert.equal(await tierFor(ctx, true), null); assert.equal(world.asked, n, "without a price at stake: once in ten minutes");
+  world.has = false; get["plus.showFor"] = "member"; kept.clear(); await tierFor(ctx, true); const n = world.asked; assert.equal(await tierFor(ctx), null); assert.equal(world.asked, n, "a purchase waits for nothing it can't use"); assert.equal(await tierFor(ctx, true), null); assert.equal(world.asked, n, "without a price at stake: once in ten minutes");
   get["plus.showFor"] = "always"; Object.assign(world, { me: null, has: null }); assert.equal((await tierFor(ctx, true)).pct, 20, "signed out: nobody has a discount already");
 });
 

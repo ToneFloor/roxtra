@@ -55,7 +55,7 @@ export async function managed(ctx: Ctx, universeId: number): Promise<boolean> {
 
 /** For what stands in a reserved box at the end of About. Roblox's part comes empty, sometimes spins, and is filled a second or two later: ours would stand
  *  alone at the top and then jump away. So it waits unseen, its room kept. */
-export const waitForAbout = (ctx: Ctx): void => unseen(ctx, "#about:is(:has(>#game-details-about-tab-container):not(:has(.game-about-tab-container>*)),:has(.game-about-tab-container>.spinner))>[data-rx-slot]", 15_000);
+export const waitForAbout = (ctx: Ctx) => unseen(ctx, "#about:is(:has(>#game-details-about-tab-container):not(:has(.game-about-tab-container>*)),:has(.game-about-tab-container>.spinner))>[data-rx-slot]", 15_000);
 
 // ── your avatar changed on this page ──
 const wearers = new Set<() => void>();

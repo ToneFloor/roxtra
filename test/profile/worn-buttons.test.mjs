@@ -10,10 +10,10 @@ const feature = (file) => load("", { code: `export { start } from "./${file}"; e
 test("the line in Roblox's \"...\" menu comes with a late menu too, and never into another one (break: a limit of 2 s, or no look at other presses)", async () => {
   const page = fakePage("https://www.roblox.com/users/42/profile"), { el } = page, life = new AbortController(), on = {}, m = await feature("features/profile/copyButton.feature.ts");
   const dots = el("button", { id: "user-profile-header-contextual-menu-button" }); page.body.append(dots);
-  void m.start({ page: { id: 42 }, signal: life.signal, get: () => false, on: (at, type, run) => { on[type] = run; }, undo() {}, watch() {}, find: (sel, ms) => m.find(sel, ms / 50, life.signal) }); // fifty times as fast
+  void m.start({ page: { id: 42 }, signal: life.signal, get: () => false, on: (at, type, run) => { on[type] = run; }, undo() {}, watch() {}, find: (sel, ms) => m.find(sel, ms / 10, life.signal) }); // ten times as fast
   const press = (target) => { on.pointerdown?.({ target }); on.click({ target }); };
   const lines = async () => { const menu = el("div", { role: "menu" }, el("div", {}, el("a", { role: "menuitem" }))); page.body.append(menu); await later(60); menu.remove(); return menu.querySelectorAll("[data-rx=co-item]").length; };
-  press(dots); await later(100); assert.equal(await lines(), 1, "five seconds late");
+  press(dots); await later(500); assert.equal(await lines(), 1, "five seconds late");
   press(dots); press(page.body); assert.equal(await lines(), 0, "somebody pressed another button meanwhile");
   life.abort();
 });

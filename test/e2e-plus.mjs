@@ -77,7 +77,7 @@ try {
   check("search page: Limited cards (reseller price) never get a Plus line, others do", lim.limited > 0 && lim.limitedWithLine === 0 && lim.others > 0, JSON.stringify(lim));
 
   // ── Settings gating on a SYNTHETIC item page (DOM copied from the live structure; no live load) ──
-  const synthHtml = (price, label) => `<!doctype html><html><head><title>Synthetic</title></head><body class="light-theme"><div class="item-details-section"><div class="price-row-container"><div class="price-container-text"><div class="item-info-row-container"><div class="text-label">${label}</div><div class="price-info row-content"><div class="item-price-value icon-text-wrapper clearfix icon-robux-price-container"><span class="text-robux-lg">${price}</span></div><button>Buy</button></div></div></div></div></div></body></html>`;
+  const synthHtml = (price, label) => `<!doctype html><html><head><title>Synthetic</title></head><body class="light-theme logged-out"><div class="item-details-section"><div class="price-row-container"><div class="price-container-text"><div class="item-info-row-container"><div class="text-label">${label}</div><div class="price-info row-content"><div class="item-price-value icon-text-wrapper clearfix icon-robux-price-container"><span class="text-robux-lg">${price}</span></div><button>Buy</button></div></div></div></div></div></body></html>`;
   let synth = { price: "17,000", label: "Price" };
   await ctx.route("https://www.roblox.com/bundles/192/Synthetic", (r) => r.fulfill({ status: 200, contentType: "text/html", body: synthHtml(synth.price, synth.label) }));
   const SYN = "https://www.roblox.com/bundles/192/Synthetic";

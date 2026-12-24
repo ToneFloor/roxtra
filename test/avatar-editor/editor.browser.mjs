@@ -30,7 +30,7 @@ try { await checks("full editor", b, async (check) => {
 
   // ── a big inventory scrolls, and only then asks for more ──
   const again = async () => { await f.getByRole("button", { name: "Recently worn" }).click(); await f.getByRole("button", { name: "All", exact: true }).click(); };
-  w.many = 6; await again(); await f.getByText("Thing 3", { exact: true }).waitFor(); await page.waitForTimeout(700);
+  w.many = 6; await again(); await f.getByText("Thing 3", { exact: true }).last().waitFor(); await page.waitForTimeout(700); // last: the list before it may still fade out
   const early = w.pages, spot = await f.getByText("Thing 3", { exact: true }).boundingBox();
   await page.mouse.move(spot.x + 20, spot.y - 40);
   await until("the last item is reached with the wheel", async () => { await page.mouse.wheel(0, 1500); return f.getByText("Thing 299", { exact: true }).isVisible(); });

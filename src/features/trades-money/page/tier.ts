@@ -16,10 +16,11 @@ async function keptPlus(ctx: Ctx, sure: boolean): Promise<boolean | null> {
 }
 
 /** A member's prices have the discount already, so who has Plus is always asked: a guess would take it off twice. `looking`: only for a price that is shown
- *  on the page; rejects when Roblox did not say. A purchase leaves it out: never the copy in the tab, and null for no answer. */
+ *  on the page; rejects when Roblox did not say. A purchase leaves it out: never the copy in the tab, null for no answer, and no question where only members
+ *  see prices with Plus: theirs is the price in the window. */
 export async function tierFor(ctx: Ctx, looking = false): Promise<Tier | null> {
   const setting = ctx.get("plus.tier") as TierSetting, showFor = ctx.get("plus.showFor") as ShowFor;
-  if (setting === "off") return null;
+  if (setting === "off" || !looking && showFor !== "always") return null;
   const has = await (looking ? keptPlus(ctx, showFor === "always") : hasPlus(ctx)).catch(() => null);
   if (has !== null || !await whoIs(ctx)) return resolveTier({ setting, showFor, hasPlus: has });
   if (looking) throw new Error("Roblox did not say who has Plus");

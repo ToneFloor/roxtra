@@ -213,11 +213,15 @@ test("unseen while Roblox draws: the rule stays until some time after the page h
   await boot({}); const { unseen } = await load("core/loaded.ts"), timers = []; let loaded, text;
   const ctx = { style: (t) => { text = t; return (t2) => { text = t2; }; }, after: (ms, run) => { timers.push([ms, run]); }, on: (at, type, run) => { assert.equal(at === window && type, "load"); loaded = run; } };
   Object.defineProperty(document, "readyState", { value: "interactive", configurable: true }); unseen(ctx, "#a>#b", 3000);
-  let took = 900; const entries = performance.getEntriesByType; performance.getEntriesByType = () => [{ loadEventEnd: took }];
-  assert.deepEqual([text, timers.length], ["#a>#b{visibility:hidden}", 0]); loaded(); assert.deepEqual([text, timers[0][0]], ["#a>#b{visibility:hidden}", 3000]); timers.pop()[1](); assert.equal(text, "");
+  let took = 900, late = 0; const { getEntriesByType: entries, now } = performance; performance.getEntriesByType = () => [{ loadEventStart: took }]; performance.now = () => took + late;
+  assert.deepEqual([text, timers.map(([ms]) => ms)], ["#a>#b{visibility:hidden}", [30_000]]); loaded(); await null; assert.deepEqual([text, timers[1][0]], ["#a>#b{visibility:hidden}", 3000]);
+  timers[0][1](); await null; assert.equal(timers.length, 2, "one clock"); timers[1][1](); assert.equal(text, "");
+  timers.length = 0; took = 0; late = 30_000; unseen(ctx, "#a>#b", 3000); timers.pop()[1](); await null; assert.equal(timers.pop()[0], 3000, "a load that never ends");
   Object.defineProperty(document, "readyState", { value: "complete", configurable: true });
-  for (const [ms, wait] of [[900, 3000], [5000, 15_000], [40_000, 30_000]]) { took = ms; unseen(ctx, "#a>#b", 3000); assert.equal(timers.pop()[0], wait, `loaded in ${ms} ms`); }
-  performance.getEntriesByType = entries;
+  for (const [ms, since, wait] of [[900, 0, 3000], [3000, 0, 3000], [6000, 0, 9000], [40_000, 0, 23_000], [6000, 4000, 5000], [40_000, 60_000, 3000]]) {
+    took = ms; late = since; const show = unseen(ctx, "#a>#b", 3000); await null; assert.equal(timers.pop()[0], wait, `loaded in ${ms} ms, started ${since} ms later`); show(); assert.equal(text, "", "ended sooner");
+  }
+  Object.assign(performance, { getEntriesByType: entries, now });
 });
 
 test("an element taken away with the exit animation shows again when it is placed again", async () => {

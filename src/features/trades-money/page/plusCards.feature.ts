@@ -10,7 +10,8 @@ import { tierFor } from "./tier";
 const CARD = ".item-card-container,ul.item-cards-stackable>li.list-item", PRICE = ".item-card-container .text-robux-tile,ul.item-cards-stackable>li.list-item .text-robux-tile";
 export const feature: Feature = { on: "plus.tier", pages: ["catalog", "avatar"], when: { near: PRICE } };
 export const start: Start = async (ctx) => {
-  let tier = await tierFor(ctx, true), turn = 0, going = false;
+  const ask = async () => ctx.get("plus.showFor") === "always" ? tierFor(ctx, true) : null; // else nobody gets a line
+  let tier = await ask(), turn = 0, going = false;
   const lines = new Set<() => void>();
   const go = () => {
     if (!tier || tier.member || going || ctx.signal.aborted) return;
@@ -38,7 +39,7 @@ export const start: Start = async (ctx) => {
     const mine = ++turn;
     void ctx.again(async () => {
       let lost: unknown;
-      const t = await tierFor(ctx, true).catch((e: unknown) => { lost = e; return null; });
+      const t = await ask().catch((e: unknown) => { lost = e; return null; });
       if (mine !== turn || ctx.signal.aborted) return;
       tier = t; go(); for (const draw of lines) draw(); // not known: no price, not the old one
       if (lost) throw lost;

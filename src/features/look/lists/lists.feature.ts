@@ -36,6 +36,6 @@ export const start: Start = (ctx) => {
     if (!locked.has(row)) lock();
     return () => { if (!row.isConnected) { rows.delete(row); locked.delete(row); } };
   });
-  afterLoad(ctx, 2500, lock);
+  afterLoad(ctx, 5000, lock);
   ctx.undo(() => { for (const r of rows) r.removeAttribute("data-rx-gl"); for (const e of locked.values()) e.removeAttribute("data-rx-lock"); });
 };
