@@ -6,9 +6,10 @@ import { experience } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
 import { enter, onScreen, pageCss } from "../../../ui";
 import { texts } from "../buy/texts";
+import { THUMB } from "../tiles/logic";
 import { chunk, freshPrices, GAMES_BATCH, paidPrices, playableIds, saysRobux, universeIdOfCard, type Known } from "./prices";
 
-const LINK = "a.game-card-link,a.sdui-game-tile-primary", PICTURE = '.game-card-thumb-container,[data-testid="sdui-tile-image-container"]', NAME = ".game-card-name,[data-sdui-text].text-title-medium,.rx-paid", CARD = ".game-card-container,.sdui-game-tile,li";
+const LINK = "a.game-card-link,a.sdui-game-tile-primary", NAME = ".game-card-name,[data-sdui-text].text-title-medium,.rx-paid", CARD = ".game-card-container,.sdui-game-tile,li";
 const TTL = 600_000, GATHER = 200 /* one screen of cards is one request, and nobody sees the wait */, LATER = 30_000, TRIES = 3 /* a minute and a half: after that Roblox is really down */;
 // :where: a box that Roblox places itself keeps its own position. Bottom left: our buttons over a picture come on hover only, and lie above it
 const CSS = `:where([data-rx-paid]){position:relative}
@@ -33,8 +34,9 @@ export const start: Start = (ctx) => {
   const cards = new Map<HTMLElement, number>() /* those near the screen */, queue = new Set<number>(), asking = new Set<number>(), tries = new Map<number, number>(), maybe = new Map<number, number>() /* prices of games that may be yours: shown, never saved */;
 
   const tag = (link: HTMLElement, price: number) => {
-    if (link.querySelector(".rx-paid") || saysPrice(link)) return;
-    const box = link.querySelector<HTMLElement>(PICTURE) ?? link, el = h("span", { class: "rx-paid", title: `This game costs ${number(price)} Robux, paid once` }, robux(price));
+    const box = link.querySelector<HTMLElement>(THUMB);
+    if (!box || link.querySelector(".rx-paid") || saysPrice(link)) return; // no picture we know: no tag, it would lie over the text
+    const el = h("span", { class: "rx-paid", title: `This game costs ${number(price)} Robux, paid once` }, robux(price));
     box.setAttribute("data-rx-paid", ""); box.append(el);
     void enter(el, { from: "fade" });
   };

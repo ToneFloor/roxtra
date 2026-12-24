@@ -4,7 +4,7 @@ import { parsePath } from "./path";
 
 export const feature: Feature = { on: "inventory.panel", pages: ["inventory"], when: "dom" };
 export const start: Start = async (ctx) => {
-  const where = parsePath(location.pathname);
+  const path = location.pathname, where = parsePath(path) ?? parsePath(path, (await import("../../../core/net")).viewer()); // that file only where the address has no number
   if (!where) return;
   const inline = ctx.get("inventory.redesign"), title = where.mode === "favorites" ? "Browse favorites" : "Browse inventory";
   // in the page's place only under a title: without one there is nothing to put it under, so it opens as a window

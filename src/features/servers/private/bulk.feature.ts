@@ -6,6 +6,6 @@ import { titleButton } from "../../trades-money/public";
 export const feature: Feature = { on: "servers.privateBulk", pages: ["inventory"], when: "idle" };
 export const start: Start = async (ctx) => {
   const me = viewer();
-  if (!me || ctx.page.id !== me) return;
+  if (!me || (ctx.page.id ?? me) !== me) return;
   await titleButton(ctx, "rx-ps-bulk", "Bulk private servers", async () => (await import("./bulkWindow")).bulkWindow(ctx, me), false, () => /private-?servers/i.test(location.hash) && !/other/i.test(location.hash));
 };

@@ -11,7 +11,7 @@ those files and in `docs/port/RESUSE-LOG.md`, both in tag `v1.0.1`. On 2026-12-2
 | Builders | the clean copy and the pages | the new files |
 | Checkers | both sides | a list of differences in behaviour, in words that hold no old code |
 
-The builders were AI agents in fresh sessions. They were told never to open the old code, its history, the three projects or anything based on them, and to report it if they did by accident. Afterwards every command of all eight builder sessions, and of the 63 helpers that changed files later, was read by a script: none of them opened an old file, the history or one of the three projects.
+The builders were AI agents in fresh sessions. They were told never to open the old code, its history, the three projects or anything based on them, and to report it if they did by accident. Afterwards every command of all eight builder sessions, and of the 64 helpers that changed files later, was read by a script: none of them opened an old file, the history or one of the three projects.
 
 What they did see of the old side, named here so nobody has to guess:
 - The start of each session showed a short list of folder names and export names of this repository. Names only, no code.

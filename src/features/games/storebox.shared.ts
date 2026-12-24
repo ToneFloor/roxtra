@@ -18,8 +18,8 @@ export function setStoreBox(b: StoreBox): () => void {
   for (const go of [...waiting]) go(b);
   return () => { if (box === b) box = null; };
 }
-/** The box, now or once it is there. null: the feature stopped first. A box on its way out (inert) is not used. */
-export const storeBox = (ctx: Ctx): Promise<StoreBox | null> => box && !box.host.inert ? Promise.resolve(box) : new Promise((done) => {
+/** The box, now or once it is there. null: the feature stopped first. A box on its way out (inert, or its slot is) is not used. */
+export const storeBox = (ctx: Ctx): Promise<StoreBox | null> => box && !box.host.closest("[inert]") ? Promise.resolve(box) : new Promise((done) => {
   waiting.add(go);
   ctx.undo(() => { waiting.delete(go); done(null); });
   function go(b: StoreBox) { waiting.delete(go); done(b); }

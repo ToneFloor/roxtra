@@ -38,8 +38,8 @@ export function rearrange(cards: readonly HTMLElement[], change: () => void): vo
 }
 
 const ROW = ".catalog-search-options-filters", NARROW = ".search-bar .mobile-menu-button", LIST = "#results, .results-container, .catalog-results";
-/** A button in Roblox's own filter row. In a narrow window Roblox has a filter icon instead, and the row is hidden or never comes: right above the results then.
- *  With neither of them the row is still on its way, up to 7 s after the first cards: above the list until then, the button would push the list down and let it up again.
+/** A button in Roblox's own filter row. Under 1500 px our two don't fit behind Roblox's (measured; under 992 Roblox has a filter icon instead of the row): right above the results then,
+ *  where room.feature.ts keeps their place. In a wide window without a row it is still on its way, up to 7 s after the first cards: above the list until then, the button would push the list down and let it up again.
  *  `where`: "Hide owned" stands first, whichever comes first. The result takes the button out. */
 export function filterButton(ctx: Ctx, el: HTMLElement, where: "first" | "last"): () => void {
   styles();
@@ -47,13 +47,14 @@ export function filterButton(ctx: Ctx, el: HTMLElement, where: "first" | "last")
   let gone = false, away: (() => Promise<void>) | undefined, row: boolean | undefined;
   const shown = (sel: string) => document.querySelector(sel)?.checkVisibility();
   const settle = () => {
-    const now = shown(ROW) ?? (shown(NARROW) ? false : row);
+    const now = innerWidth < 1500 ? false : shown(ROW) ?? (shown(NARROW) ? false : row);
     if (gone || now === row) return;
     row = now; void away?.();
     // a box each, and a new one for each place: a shared one would go with the feature that placed it, and the old one is still on its way out
     const spot = () => { const list = document.querySelector(LIST); return where === "first" && list?.parentElement?.querySelector(":scope>.rx-last") || list; };
     away = ctx.place(h("div", { class: `rx-filters rx-${where}` }, el), { at: now ? ROW : spot, where: now ? "last" : "before" });
   };
+  settle();
   ctx.each(`${ROW},${NARROW}`, () => { settle(); return settle; });
   ctx.on(window, "resize", settle);
   void enter(el, { from: "fade" });

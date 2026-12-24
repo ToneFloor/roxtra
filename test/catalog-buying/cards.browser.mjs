@@ -9,6 +9,7 @@ await run("cards", {}, async (b, check) => {
   // a narrow window: a filter icon beside the search box, and the row hidden. The row comes seconds after the first cards, as on Roblox
   const html = market().replace("}, 600)", "}, 2500)").replace("</head>", "<style>.mobile-menu-button{display:none}@media (max-width:900px){.mobile-menu-button{display:inline}.catalog-search-options-filters{display:none!important}}</style></head>").replace('<div id="content">', '$&<div class="search-bar"><button class="mobile-menu-button">Filter</button></div>').replace('id="results"', '$& class="catalog-results" style="margin:0"');
   const p = await b.page("/catalog", html, { ...all, [LIST]: async (q) => { lists++; return broken-- > 0 ? { status: 500 } : all[LIST](q); } });
+  await p.setViewportSize({ width: 1600, height: 900 });
   const cell = (n) => p.locator(".cell").nth(n);
   await cell(3).locator(".rx-own").waitFor(); check("Owned on what you own", await p.locator(".rx-own").count() === 1);
   check("one request for ticks, stock and makers", lists === 1, lists);
@@ -37,6 +38,7 @@ await run("cards", {}, async (b, check) => {
   await p.addInitScript(() => { window.tops = []; const look = () => { const e = document.querySelector("#results"), y = e?.firstElementChild && Math.round(e.getBoundingClientRect().top); if (y) window.tops[+!!document.querySelector(".rx-filters")] = y; requestAnimationFrame(look); }; look(); }); // [the last place before the buttons, with them]
   await p.reload(); await until("narrow from the start", () => placed(false), 15_000); check("also when it opens narrow", true);
   const stood = await p.evaluate(() => window.tops); check("the results stand still when the buttons come", stood[0] > 0 && stood[0] === stood[1], stood);
+  await p.setViewportSize({ width: 1366, height: 768 }); await p.reload(); await p.locator(".catalog-search-options-filters").waitFor(); await until("a laptop's window", () => placed(false)); const [m, n] = await ours(p); check("a window in which only one of them fits behind Roblox's filters: both above the results, on one line", m.y === n.y, [m, n]);
   await p.setViewportSize({ width: 1600, height: 900 }); await until("both are back in the row", () => placed(true)); check("a wide window: both in Roblox's row", true); await p.waitForTimeout(500); await shot("cards-1600");
 
   // a narrow window for which Roblox draws no row at all

@@ -166,7 +166,8 @@ try {
   });
 
   await part("catalog", async () => {
-    // 4. Catalog: "Block list" joins Roblox's own filter row (live markup, 2026-12-17)
+    // 4. Catalog: "Block list" joins Roblox's own filter row (live markup, 2026-12-17), in a window wide enough for it
+    await page.setViewportSize({ width: 1600, height: 800 });
     const cards = Array.from({ length: 6 }, (_, i) => `<div class="catalog-item-container"><div class="item-card-container"><a class="item-card-link" href="https://www.roblox.com/catalog/${100 + i}/x"><div class="item-card-name" title="Item ${i}">Item ${i}</div></a></div></div>`).join("");
     await go("https://www.roblox.com/catalog?Category=1", PAGE(`<div id="content"><div class="catalog-header"><div class="catalog-search-options-top-bar"><div class="catalog-search-options-filters" style="display:flex;gap:12px;align-items:center"><div><button class="filter-select btn-secondary-md" style="height:32px">All</button></div><div><button class="filter-select btn-secondary-md" style="height:32px">Sort</button></div></div></div></div><div id="results"><ul class="hlist item-cards-stackable">${cards}</ul></div></div>`, { meta: true }));
     const inRow = await button(/^Block list/).waitFor({ timeout: 15000 }).then(() => button(/^Block list/).evaluate((b) => { for (let e = b; e; e = rxDeep.up(e)) if (e.matches(".catalog-search-options-filters")) return true; return false; }), () => false);

@@ -41,7 +41,7 @@ export const jobButton = (ctx: Ctx, j: Job, say: Say): HTMLElement => {
 };
 /** Its line is in the card further down, so a failure is also said in a message. */
 export const jobIcon = (ctx: Ctx, j: Job, icon: string, label: string, say: Say): HTMLElement => {
-  const b = iconButton({ icon, label, size: "s", onPress: () => act(ctx, b, (text, bad) => { say(text, bad); if (bad) toast({ text, kind: "bad" }); }, j.run) });
+  const b = iconButton({ icon, label, onPress: () => act(ctx, b, (text, bad) => { say(text, bad); if (bad) toast({ text, kind: "bad" }); }, j.run) });
   return b.el;
 };
 /** One line for all its buttons: a "Saved" doesn't wipe what went wrong with another one meanwhile. */

@@ -23,7 +23,7 @@ export const start: Start = async (ctx) => {
   mount(row, { signal: ctx.signal, css: `.files{display:flex;flex-wrap:wrap;gap:8px}${VERSIONS_CSS}` }).box.append(box);
 
   const [main] = all, tree = all.find((j) => j.label === "Explorer"), icons = h("span", { id: "rx-item-tools" });
-  const set = mount(icons, { signal: ctx.signal, css: `:host{flex:none;margin-right:4px}.set{display:inline-flex}` });
+  const set = mount(icons, { signal: ctx.signal, css: `:host{flex:none;margin-right:4px}.set{display:inline-flex}.set .k-ic{width:26px;height:26px}` }); // drawn as big as the cart beside them
   set.box.append(h("span", { class: "set" }, main ? jobIcon(ctx, main, iSave, main.label === "Download" ? main.title : `${main.label}: ${main.title.replace(/^Save /, "save ")}`, say) : null, tree ? jobIcon(ctx, tree, iTree, "Explorer: see what is inside this item's file", say) : null));
   ctx.style(`${CART}:has(#rx-item-tools){display:flex!important;flex-flow:row nowrap!important;align-items:center;width:auto!important;max-width:none!important}`);
   ctx.place(icons, { at: CART, where: "first" });

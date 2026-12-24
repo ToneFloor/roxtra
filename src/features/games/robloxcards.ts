@@ -10,7 +10,7 @@ export type View = { shown: readonly StoreItem[]; sorted: boolean; line: (i: Sto
 
 export function robloxCards(ctx: Ctx, own: HTMLElement, changed: () => void) {
   // a card has room for our line before the line comes
-  ctx.style('.rx-gs-inl{margin-top:4px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}#store li.real-game-pass:not(:has(>.rx-gs-inl))::after{content:"";display:block;height:20px}');
+  ctx.style('.rx-gs-inl{margin-top:4px;padding:0 6px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}#store li.real-game-pass:not(:has(>.rx-gs-inl))::after{content:"";display:block;height:20px}');
   let cards = new Map<number, HTMLElement>(), first = new Map<HTMLElement, HTMLElement[]>(), moved = false;
   const lines = new Map<HTMLElement, HTMLElement>();
 

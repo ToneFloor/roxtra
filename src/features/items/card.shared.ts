@@ -1,6 +1,6 @@
 // The ROXTRA card on item pages: one box, its rows in a fixed order, and its place on the page. Small: it is there from the start.
 import { h, type Ctx } from "../../core";
-import { unseen } from "../../core/loaded";
+import { afterLoad, unseen } from "../../core/loaded";
 
 const ROWS = { market: "", details: "Details", wear: "Avatar", file: "File", watch: "Watch", history: "History" } as const;
 export type ItemRow = keyof typeof ROWS;
@@ -64,9 +64,11 @@ function putCard(): HTMLElement | null {
 const users = new Set<Ctx>();
 function tend(ctx: Ctx): void {
   unseen(ctx, WAIT, 15_000);
-  // the chart gets 5 s more than the rest: when its data don't come, it spins on for good
+  // the chart gets 5 s from the facts and from the load: when its data don't come, it spins on for good
   const show = unseen(ctx, "#asset-resale-data-container:has(.price-chart-spinner)~#rx-item", 15_000);
-  void ctx.find(FACTS).then(() => ctx.after(5000, show));
+  let one = false;
+  const both = () => { if (one) show(); one = true; }; // on a busy computer the facts are there long before the page has loaded
+  void ctx.find(FACTS).then(() => ctx.after(5000, both)); afterLoad(ctx, 5000, both);
   // Roblox draws the resale part later than the rest: then the card moves up to it
   ctx.each("#asset-resale-data-container, #price-chart, #asset-resale-data-container :is(h1,h2,h3,h4)", () => { putCard(); });
 }

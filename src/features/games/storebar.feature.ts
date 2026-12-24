@@ -1,6 +1,7 @@
 // The box on top of Roblox's Store tab, or in our own tab. Its parts are features of their own: store.feature.ts, storespent.feature.ts.
 // Starts when the tab is first shown; nothing is asked before that.
 import { h, type Feature, type Start } from "../../core";
+import { viewer } from "../../core/net";
 import { mount } from "../../ui";
 import { PIC } from "./pic";
 import { setStoreBox, type StoreBox } from "./storebox.shared";
@@ -20,6 +21,7 @@ export const start: Start = (ctx) => {
   const host = h("div", { id: "rx-store", hidden: true }), tools = h("div", { class: "tools" }), bar = h("div", { class: "bar" }, tools), main = h("div"), below = h("div");
   mount(host, { signal: ctx.signal, css: CSS }).box.append(bar, main, below);
   const room = store.id === "store" ? ctx.slot : null, high = room?.style.minHeight;
+  if (room && !ctx.get("store.passes")) room.style.minHeight = viewer() ? "65px" : "0"; // only the line with what you spent, and that for an account
   const b: StoreBox = { store, host, tools, main, below,
     home() { bar.append(tools); },
     fit() { bar.hidden = !bar.contains(tools); host.hidden = !tools.childElementCount && !main.childElementCount; if (room) room.style.minHeight = main.childElementCount ? high! : "0"; } };

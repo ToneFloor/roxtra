@@ -8,7 +8,7 @@ export const PAGES = {
   catalog: ["/catalog", "/catalog/"],
   profile: ["/users/*/profile*"],
   friends: ["/users/friends*", "/users/*/friends*"],
-  inventory: ["/users/*/inventory*", "/users/*/favorites*"],
+  inventory: ["/users/*inventory*", "/users/*/favorites*"], // also without a number: your own, where Roblox's menu leads
   communities: ["/communities*", "/groups*"],
   avatar: ["/my/avatar*"],
   account: ["/my/account*"],

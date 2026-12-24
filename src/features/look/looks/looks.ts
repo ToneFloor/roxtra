@@ -32,7 +32,7 @@ ${B},${B} :is(#wrap,.container-main,.content,.scroller:not(:hover,:focus)){backg
 ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a.fill}!important;border-color:${a.fill}!important;color:${a.on}!important}${B} .bg-action-emphasis .icon{background-color:${a.on}}.btn-primary-md .icon-expand-arrow-selected{filter:brightness(0)${a.on === "#ffffff" ? " invert(1)" : ""}}` : ""}`; // that arrow is a picture
 }
 
-const THUMB = ":is(.game-card-thumb-container,.item-card-thumb-container)", LINKS = "#left-navigation-container nav>ul>li:not(:first-child)>a";
+const THUMB = ":is(.game-card-thumb-container,.featured-game-icon-container,[data-testid=sdui-tile-image-container],.item-card-thumb-container)", LINKS = "#left-navigation-container nav>ul>li:not(:first-child)>a";
 /** The menu's link to this page, marked by look.feature.ts: Roblox only shows it with a class that also means "pointed at". */
 export const HERE = "data-rx-here";
 /** Bars, menu and cards, on every page. `tiny`: the user wants the menu's icons only (bar.sidebarTiny). */
@@ -43,7 +43,7 @@ ${LINKS}{color:var(--color-content-muted);border-radius:${R2}}${LINKS}:is(:hover
 ${B} ${THUMB},${B} ${THUMB} :is(.thumbnail-2d-container,img){border-radius:${R}!important}${THUMB}{overflow:hidden}${B} .game-card-name{font-size:16px;line-height:1.3}${B} .foundation-web-button{border-radius:${R2}}
 ${B} :is(.container-header h2,[data-testid=section-header-title-subtitle-container] h2){font-size:22px;font-weight:700;letter-spacing:-.01em}${style === "block" ? `
 ${THUMB}{border:2px solid ${LINE}}` : ""}
-@media (prefers-reduced-motion:no-preference){${LINKS}{transition:color ${time(1)},background-color ${time(2)}}${THUMB} img{transition:scale ${time(3)}}:is(.game-card-link,.item-card-link):is(:hover,:focus-visible) ${THUMB} img{scale:1.04}}${top ? TOP + (tiny ? "" : NAMES) : ""}`;
+@media (prefers-reduced-motion:no-preference){${LINKS}{transition:color ${time(1)},background-color ${time(2)}}${THUMB} img{transition:scale ${time(3)}}:is(.game-card-link,.sdui-game-tile-primary,.item-card-link):is(:hover,:focus-visible) ${THUMB} img{scale:1.04}}${top ? TOP + (tiny ? "" : NAMES) : ""}`;
 }
 // Along the top from the width where Roblox's menu always shows; below that it stays Roblox's drawer. Too many links for the window: the row scrolls.
 const NAV = `${B} #left-navigation-container .left-nav`;

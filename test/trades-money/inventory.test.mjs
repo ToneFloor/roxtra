@@ -8,6 +8,7 @@ assert.deepEqual(m.parsePath("/users/3/inventory/"), { uid: 3, mode: "inventory"
 assert.deepEqual(m.parsePath("/users/261/favorites"), { uid: 261, mode: "favorites" });
 assert.deepEqual(m.parsePath("/users/12/inventory/something"), { uid: 12, mode: "inventory" });
 assert.equal(m.parsePath("/users/friends"), null);
+assert.deepEqual([m.parsePath("/users/inventory", 5), m.parsePath("/de/users/favorites/", 5), m.parsePath("/users/3/inventory", 5), m.parsePath("/users/inventory")], [{ uid: 5, mode: "inventory" }, { uid: 5, mode: "favorites" }, { uid: 3, mode: "inventory" }, null], "Roblox's menu leads to your own one, without a number");
 assert.equal(m.parsePath("/users/abc/inventory"), null, "non numeric id");
 assert.equal(m.parsePath("/users/12/profile"), null);
 assert.equal(m.parsePath("/users/12/inventoryx"), null, "must be a whole path segment");
