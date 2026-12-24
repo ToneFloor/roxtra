@@ -57,9 +57,16 @@ await checks(b, {
     await b.set({ "store.passes": false, "store.spent": false }); await until(() => theirs.evaluateAll((l) => l.filter((x) => x.offsetParent && !x.style.order).length), 2, "off: as Roblox drew them");
     await b.set({ "store.passes": true, "store.spent": true });
   },
+  async "Roblox's cards come later"() { // breaks if: ours stand there first and push what Roblox draws a second later down and up again
+    const p = await b.page("/games/500/x", gamePage({ store: "" }), { ...ROUTES, [PASSES]: passes() }), count = p.locator("#rx-store .count").first(); await p.click("#tab-store a"); await until(async () => /4 loaded/.test(await count.innerText()), true, "read"); await p.waitForTimeout(400);
+    assert.deepEqual(await p.evaluate(() => [document.querySelector("#rx-store").shadowRoot.querySelectorAll(".in").length, document.querySelector('[data-rx-slot="games/storebar"]').offsetHeight]), [0, 101], "only the bar");
+    await p.evaluate((html) => document.getElementById("store").insertAdjacentHTML("beforeend", html), CARDS); await until(() => tiles(p), "Mine", "then what Roblox does not show");
+  },
   async "Roblox redraws the inside of a card"() { // breaks if: our line on it stays away because the card itself is the same one
     const p = await b.page("/games/500/x", gamePage({ store: CARDS.replace("</ul>", '<li class="list-item"><a href="https://www.roblox.com/game-pass/14/x"><span>Mine</span></a></li></ul>') }), { ...ROUTES, [PASSES]: passes() }), line = p.locator(".store-cards .rx-gs-inl"); await p.click("#tab-store a");
-    await until(() => line.allInnerTexts().then(String), "Owned", "our line"); await p.locator(".store-cards > li").last().evaluate((li) => { li.innerHTML = '<a href="https://www.roblox.com/game-pass/14/x"><span>Mine</span></a>'; }); await until(() => line.allInnerTexts().then(String), "Owned", "back again");
+    await until(() => line.allInnerTexts().then(String), "Owned", "our line");
+    assert.equal(await p.locator('[data-rx-slot="games/storebar"]').evaluate((e) => e.offsetHeight), 101, "the room kept for our bar is its height: Roblox's cards stay where they are");
+    await p.locator(".store-cards > li").last().evaluate((li) => { li.innerHTML = '<a href="https://www.roblox.com/game-pass/14/x"><span>Mine</span></a>'; }); await until(() => line.allInnerTexts().then(String), "Owned", "back again");
   },
   async "developer products"() {
     const products = record({ developerProducts: [{ ProductId: 21, Name: "100 coins", PriceInRobux: 25, IsForSale: true, IconImageAssetId: 0, UniverseId: 7 }], nextPageCursor: null });

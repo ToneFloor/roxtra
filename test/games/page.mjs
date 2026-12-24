@@ -14,7 +14,7 @@ addEventListener("click", (e) => { const li = e.target.closest("#horizontal-tabs
   for (const x of document.querySelectorAll("#horizontal-tabs > li, .tab-pane")) x.classList.toggle("active", x === li || x.id === li.id.slice(4)); });</script>`;
 
 /** `store`: what Roblox drew in its Store tab, or null for a page without one. `managed`: the "..." menu has Roblox's own item too. */
-export const gamePage = ({ signedIn = true, store = "", badges = [1, 2, 3], root = PLACE } = {}) => `<!doctype html><html><head><title>mock</title>
+export const gamePage = ({ signedIn = true, store = '<p class="section-content-off">No passes available.</p>', badges = [1, 2, 3], root = PLACE } = {}) => `<!doctype html><html><head><title>mock</title>
 <meta name="csrf-token" data-token="t">${signedIn ? `<meta name="user-data" data-userid="${USER}" data-name="me">` : ""}
 <style>.tab-pane{display:none}.tab-pane.active{display:block}ul{list-style:none;margin:0;padding:0}.stack-row{min-height:80px}#pad{height:1400px}.game-creator{display:flex;align-items:center}</style></head><body class="rbx-body dark-theme"><div id="content">
 <div id="game-detail-meta-data" data-universe-id="${UNIVERSE}" data-root-place-id="${root}" data-place-id="${PLACE}" data-place-name="Page name"></div>

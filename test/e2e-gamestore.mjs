@@ -69,7 +69,7 @@ try {
   check("nothing requested before the Store tab is opened", apiCalls.length === 0, apiCalls.join(" "));
   await openStore(a);
   await part(a, PASSES).getByRole("listitem").first().waitFor({ timeout: 30000 });
-  check("toolbar sits at the top of Roblox's Store pane", await a.$eval("#rx-store", (e) => e.parentElement?.id === "store" && e.parentElement.firstElementChild === e));
+  check("toolbar sits at the top of Roblox's Store pane", await a.$eval("#rx-store", (e) => document.getElementById("store").firstElementChild === e.closest("[data-rx-slot]")));
   const passCalls = apiCalls.filter((u) => /game-passes/.test(u));
   check("one game-passes request with passView=Full", passCalls.length === 1 && /passView=Full/.test(passCalls[0]), passCalls.join(" "));
   check("no spending / private-server / transaction requests logged out", !apiCalls.some((u) => /transaction-records|private-servers|vip-servers/.test(u)));
@@ -258,11 +258,11 @@ try {
   await b.screenshot({ path: path.join(OUT, "gs-native.png"), clip: { x: 90, y: 380, width: 1100, height: 650 } });
   // Roblox re-renders its pane (our toolbar and inline lines wiped): the observer puts the toolbar back on top and re-applies the filter
   await choose(b, "Sale filter", "Owned");
-  await b.evaluate((m) => { const st = document.getElementById("store"); document.getElementById("rx-store").remove(); st.innerHTML = m; }, MOCK);
-  await b.waitForFunction(() => document.getElementById("store").firstElementChild?.id === "rx-store", null, { timeout: 3000 }).catch(() => {});
+  await b.evaluate((m) => { document.getElementById("store").innerHTML = m; }, MOCK);
+  await b.waitForFunction(() => document.getElementById("store").firstElementChild?.firstElementChild?.id === "rx-store", null, { timeout: 3000 }).catch(() => {});
   await settle(vis, "2", 3000);
   await b.waitForTimeout(300);
-  check("after a re-render: toolbar back on top, filter re-applied, inline line back", await b.evaluate(() => document.getElementById("store").firstElementChild?.id === "rx-store") && (await vis()) === "2" && (await b.locator(".rx-mock .rx-gs-inl").count()) >= 1, await vis());
+  check("after a re-render: toolbar back on top, filter re-applied, inline line back", await b.evaluate(() => document.getElementById("store").firstElementChild?.firstElementChild?.id === "rx-store") && (await vis()) === "2" && (await b.locator(".rx-mock .rx-gs-inl").count()) >= 1, await vis());
   check("observer is scoped: no ROXTRA store nodes outside #store", await b.evaluate(() => [...document.querySelectorAll(".rx-gs-inl, #rx-store")].every((e) => document.getElementById("store").contains(e))));
   check("part B: no page errors", errsB.length === 0, errsB.join("|"));
 

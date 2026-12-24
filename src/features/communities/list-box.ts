@@ -30,7 +30,7 @@ export function holdRoom(): void {
   try { px = Number(localStorage.getItem(ROOM)); } catch { /* blocked */ }
   if (!(px > 0 && px < 200)) return; // the page can write there too
   const el = document.createElement("style");
-  el.id = HOLD; el.textContent = `${BOX}::before{content:"";display:block;height:${px}px}`;
+  el.id = HOLD; el.textContent = `${BOX}{margin-top:${px}px!important}`;
   (document.head ?? document.documentElement).append(el);
 }
 export const freeRoom = (): void => { document.getElementById(HOLD)?.remove(); };

@@ -1,6 +1,7 @@
 // Roblox's own pass cards in its Store tab: which card is which pass, and hiding, ordering and labelling them.
 // Their signed-in markup was never captured, so a card is found by its link or name, never by a class.
 import { h, type Ctx } from "../../core";
+import { afterLoad } from "../../core/loaded";
 import { reorder } from "../../ui/flow.shared";
 import { matchCards, type StoreItem } from "./logic/items";
 import { positiveId } from "./logic/read";
@@ -8,9 +9,14 @@ import { positiveId } from "./logic/read";
 export type View = { shown: readonly StoreItem[]; sorted: boolean; line: (i: StoreItem) => string };
 
 export function robloxCards(ctx: Ctx, own: HTMLElement, changed: () => void) {
-  ctx.style(".rx-gs-inl{margin-top:4px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}");
+  // a card has room for our line before the line comes
+  ctx.style('.rx-gs-inl{margin-top:4px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}#store li.real-game-pass:not(:has(>.rx-gs-inl))::after{content:"";display:block;height:20px}');
   let cards = new Map<number, HTMLElement>(), first = new Map<HTMLElement, HTMLElement[]>(), moved = false;
   const lines = new Map<HTMLElement, HTMLElement>();
+
+  // Roblox fills its pane a second or two after the tab opens. Until then every pass counts as one it will show: ours would stand above its cards and go away again
+  let drawn = false;
+  afterLoad(ctx, 5000, () => { if (!drawn) { drawn = true; changed(); } }); // nothing came: ours are all there is
 
   /** From the link or name up to the whole card: a list row, or the last box that holds no other pass. */
   const cardOf = (el: HTMLElement, others: readonly HTMLElement[]): HTMLElement => {
@@ -58,6 +64,7 @@ export function robloxCards(ctx: Ctx, own: HTMLElement, changed: () => void) {
   return {
     /** Find the cards again. Call it when the items or Roblox's pane changed, not for a search. */
     match(items: readonly StoreItem[]): ReadonlyMap<number, HTMLElement> {
+      if (!(drawn ||= !!document.querySelector("#store :is(li,.section-content-off)"))) return new Map(items.map((i) => [i.id, own]));
       const now = find(items), same = now.size === cards.size && [...now].every(([id, c]) => cards.get(id) === c);
       if (same) return cards;
       cards = now; moved = false; first = new Map();

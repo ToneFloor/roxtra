@@ -6,7 +6,7 @@ import { PIC } from "./pic";
 import { setStoreBox, type StoreBox } from "./storebox.shared";
 import { TILE } from "./storetile.shared";
 
-export const feature: Feature = { on: { any: ["store.passes", "store.spent"] }, pages: ["game"], when: { near: "#store, #rx-store-tools" } };
+export const feature: Feature = { on: { any: ["store.passes", "store.spent"] }, pages: ["game"], when: { near: "#store, #rx-store-tools" }, slot: { at: "#store", where: "first", height: 101 } }; // as high as the bar and its margin: Roblox's cards stand still
 
 const CSS = `:host([hidden]){display:none!important}:host{display:block;margin:0 0 16px;padding-bottom:16px;border-bottom:1px solid var(--rx-line)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bar>.find{flex:1 1 200px;max-width:320px}.bar>.tools{display:flex;flex-wrap:wrap;margin-left:auto}
@@ -19,9 +19,10 @@ export const start: Start = (ctx) => {
   if (!store) return;
   const host = h("div", { id: "rx-store", hidden: true }), tools = h("div", { class: "tools" }), bar = h("div", { class: "bar" }, tools), main = h("div"), below = h("div");
   mount(host, { signal: ctx.signal, css: CSS }).box.append(bar, main, below);
+  const room = store.id === "store" ? ctx.slot : null, high = room?.style.minHeight;
   const b: StoreBox = { store, host, tools, main, below,
     home() { bar.append(tools); },
-    fit() { bar.hidden = !bar.contains(tools); host.hidden = !tools.childElementCount && !main.childElementCount; } };
-  ctx.place(host, { at: `#${store.id}`, where: "first" });
+    fit() { bar.hidden = !bar.contains(tools); host.hidden = !tools.childElementCount && !main.childElementCount; if (room) room.style.minHeight = main.childElementCount ? high! : "0"; } };
+  if (room) { room.append(host); ctx.after(15_000, b.fit); } else ctx.place(host, { at: `#${store.id}`, where: "first" }); // no part came: no room
   ctx.undo(setStoreBox(b));
 };
