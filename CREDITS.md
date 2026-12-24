@@ -1,6 +1,6 @@
 # ROXTRA: credits and licence
 
-Roxtra is licensed under the **GNU General Public License v3.0** (see `LICENSE`). No store publishing.
+Roxtra is private: all rights reserved (see `LICENSE`). Versions up to 1.0.1 were given out under the GNU General Public License v3.0 and stay under it.
 
 ## Libraries
 - three.js (MIT, https://threejs.org): draws the avatar editor's 3D view.

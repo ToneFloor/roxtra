@@ -376,4 +376,4 @@ The retro Home greeting picks a random line from `messages/motd.txt`. To add one
 
 ## Credits and licence
 
-GPL-3.0. Credits for the projects ROXTRA builds on are in [CREDITS.md](CREDITS.md).
+Private, all rights reserved: see [LICENSE](LICENSE). The parts by others keep their own licences: [CREDITS.md](CREDITS.md).

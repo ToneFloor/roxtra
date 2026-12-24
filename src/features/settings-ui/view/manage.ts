@@ -124,7 +124,7 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
   } }));
 
   const about = h("section", { class: "part", id: "about" }, h("h2", null, "About"), h("div", { class: "in" },
-    h("p", null, h("b", null, `ROXTRA ${chrome.runtime.getManifest().version}`), " · License: GPL-3.0"),
+    h("p", null, h("b", null, `ROXTRA ${chrome.runtime.getManifest().version}`), " · All rights reserved"),
     h("p", { class: "muted" }, "Many ideas come from RoGold, BTRoblox, RoSeal, RoValra and RoAvatar. None of their code is in ROXTRA."),
     h("p", { class: "muted" }, "Contains three.js, Draco and TweetNaCl.js.", ...(inRoblox ? [] : [" ", h("a", { href: "/licences.txt", target: "_blank", rel: "noreferrer" }, "Their licences")])), // a web page may not open our files
     h("p", { class: "muted" }, "Private build: not for distribution")));
