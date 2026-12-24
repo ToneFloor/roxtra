@@ -19,7 +19,7 @@ const pick = (p, label) => choose(p, ".rx-bsort", "Sort badges", label);
 const names = (p) => p.locator(".rx-sorted-list .badge-name").allInnerTexts();
 await checks(b, {
   async "dates, dimming, compact numbers"() {
-    const dates = record(ROUTES[DATES]), p = await show(gamePage(), { ...ROUTES, [DATES]: dates });
+    const dates = record(ROUTES[DATES]), p = await show(gamePage().replace("</style>", "p{line-height:24px}</style>"), { ...ROUTES, [DATES]: dates }); // Roblox's rule for every p
     await until(() => p.locator(".rx-badge-earned").count(), 1, "one earned"); assert.match(await p.locator(".rx-badge-earned").innerText(), /You earned this: .*2026/);
     assert.equal(await p.locator(".rx-badge-unowned").count(), 2, "two dimmed"); assert.equal(dates.sent.length, 1, "one request for all rows");
     assert.match(await p.locator(".rx-badge-progress").innerText(), /You have 1 of 3 badges/);

@@ -9,6 +9,7 @@ import { CONTENT, enter, FRIENDS, HEADING } from "./page.shared";
 import { people } from "./people.shared";
 import { enterAll, picture, sideways } from "./row.shared";
 
+// Only Roblox's full row hides ours. Its empty place, come late, does not: that would be a hole until the friends are there
 const CSS = `
 .profile-content:has(>.react-friends-carousel-container)>#rx-friends{display:none}
 #rx-friends{margin-bottom:24px;--rx-at:25px}

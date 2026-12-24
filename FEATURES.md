@@ -187,7 +187,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Send Robux from a profile (off by default): a whole amount you type, always a confirm, sent once. A transfer without a clear answer blocks the next one until Roblox's own history shows it, or until you looked and confirm that it was not sent. When Roblox wants a security check it stops and says so. Tested with stand-in answers; needs a check on real Roblox
 - ✅ Community funds in the top bar (off by default): the Robux of the communities you own, or of the IDs you list; its panel has each community and what is pending
 - ✅ Text style of the worth in Robux tips: bold, italic or plain
-- ✅ Roblox Plus prices and discount (auto or manual tier; auto assumes one, see the limits below). Offers over R$ 1,000,000 get no Plus line
+- ✅ Roblox Plus: a member's discount beside an item's price (Roblox's prices have it already) and, with "Show Plus prices" on Always, what things would cost with Plus for someone without. Offers over R$ 1,000,000 get no Plus line
 - ✅ Spending panel on Transactions: chart, filters, CSV download, private-server subscriptions, and an estimate of your pending Robux
 - ✅ Revenue analytics under Roblox's Summary table on Transactions (loads on Show): revenue per day or week, this period vs the previous one, pending Robux, balance, DevEx value, revenue by category, best sellers, CSV. Tested with stand-in pages; needs a check on a real logged-in Transactions page
 
@@ -279,7 +279,7 @@ Off until you choose **Connect MCP** in the toolbar popup. It needs the [Windows
 - Limited hold period: skipped.
 - Community joined date is unavailable. API requirements are unverified.
 - Firefox builds successfully. Browser behavior is unverified.
-- Roblox Plus tier: Roblox doesn't tell the site which tier you have, so it's set by hand or assumed.
+- Roblox Plus prices for someone without Plus reckon with 10%, or with 20% when set by hand.
 - BTRoblox features still missing (small chat button, hide friend activity on tiles, bulk remove from inventory, and a few others): see docs/port/specs/btroblox-gap.md for why.
 
 ## Desktop item previews

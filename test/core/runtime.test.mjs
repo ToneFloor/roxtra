@@ -213,8 +213,11 @@ test("unseen while Roblox draws: the rule stays until some time after the page h
   await boot({}); const { unseen } = await load("core/loaded.ts"), timers = []; let loaded, text;
   const ctx = { style: (t) => { text = t; return (t2) => { text = t2; }; }, after: (ms, run) => { timers.push([ms, run]); }, on: (at, type, run) => { assert.equal(at === window && type, "load"); loaded = run; } };
   Object.defineProperty(document, "readyState", { value: "interactive", configurable: true }); unseen(ctx, "#a>#b", 3000);
+  let took = 900; const entries = performance.getEntriesByType; performance.getEntriesByType = () => [{ loadEventEnd: took }];
   assert.deepEqual([text, timers.length], ["#a>#b{visibility:hidden}", 0]); loaded(); assert.deepEqual([text, timers[0][0]], ["#a>#b{visibility:hidden}", 3000]); timers.pop()[1](); assert.equal(text, "");
-  Object.defineProperty(document, "readyState", { value: "complete", configurable: true }); unseen(ctx, "#a>#b", 3000); assert.equal(timers.length, 1);
+  Object.defineProperty(document, "readyState", { value: "complete", configurable: true });
+  for (const [ms, wait] of [[900, 3000], [5000, 15_000], [40_000, 30_000]]) { took = ms; unseen(ctx, "#a>#b", 3000); assert.equal(timers.pop()[0], wait, `loaded in ${ms} ms`); }
+  performance.getEntriesByType = entries;
 });
 
 test("an element taken away with the exit animation shows again when it is placed again", async () => {

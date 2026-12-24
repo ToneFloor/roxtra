@@ -7,6 +7,7 @@ import { target } from "./header";
 export const feature: Feature = { on: "tags.profile", pages: ["profile"], when: "now" };
 export const start: Start = (ctx) => {
   const user = target(), line = h("div", { id: "rx-tags", style: { minHeight: "32px" } });
+  ctx.style(".user-profile-header :has(>.stylistic-alts-username:empty)+#rx-tags{visibility:hidden}"); // the name comes up to seconds after its place: until then our line would stand there alone
   if (user) ctx.place(line, { at: () => {
     const name = document.querySelector(".user-profile-header :has(>.stylistic-alts-username)");
     if (name && !line.isConnected && viewer() === user) line.style.minHeight = "0"; // this early the page may not have said yet who you are

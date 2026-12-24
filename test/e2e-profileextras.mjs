@@ -234,7 +234,7 @@ try {
   });
   await part("Rolimons: RAP alone", async () => {
   rol.mode = "rap"; await go(46); await graph.waitFor();
-  check("RAP alone is never called value", await graph.textContent() === "Rolimons RAP 432,413,636");
+  check("RAP alone is never called value", await graph.textContent() === "Rolimons RAP R$ 432,413,636", await graph.textContent());
   });
   await part("Rolimons off", async () => {
   await setSettings({ "profile.rolimons": false }); rol.mode = "ok"; const r0 = rol.calls.length; await go(45); await page.waitForTimeout(1200);

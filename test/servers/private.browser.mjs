@@ -1,6 +1,6 @@
 // Private servers and regions on a game page, and the overview on Roblox's configure page:  node build.mjs --test && RX_OUT=dist-test node test/servers/private.browser.mjs
 // Breaks if: a tick acts without a yes, what became of a change is lost with the page, a script-made click acts, a hidden server stays, Undo loses a pin or a link's place, name or date, a lookup runs for a full server, a renewal is sent, a price
-// Roblox did not send reads as free, the summary or its link stays as it was before a change in Roblox's own form, or the height kept for a card leaves out its region line.
+// Roblox did not send reads as free, the summary or its link stays as it was before a change in Roblox's own form, the height kept for a card leaves out its region line, or a card grows when that line comes late.
 import { openBrowser } from "../browser.mjs";
 import { cardHeights, catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, press, roblox, soon, target } from "./mock.mjs";
 
@@ -121,6 +121,11 @@ try {
   const facts = await two.locator("#rx-ps .facts").innerText(); check("no price from Roblox: unknown, not free", /Unknown/.test(facts) && !/free/i.test(facts), facts);
   const three = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes); await three.click("#tab"); await three.waitForSelector("#rx-priv-btn"); await three.click("#rx-priv-btn");
   const line = three.locator('[data-pid="91"] .rx-renew', { hasText: "Renews on" }); await line.waitFor(); check("in the list too", /^Price unknown/.test(await line.textContent()), await line.textContent()); await three.close();
+  // the dice asked for the list, so the first cards are drawn before the region file is here
+  const four = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes), lists = r.count("/servers/Public"); await four.click("#rx-quick-rand"); await soon(() => r.count("/servers/Public"), (n) => n > lists); await soon(() => four.locator("#rx-quick-rand").isEnabled(), Boolean);
+  await four.evaluate(() => { const card = () => document.querySelector("#rx-servers")?.shadowRoot.querySelector("#rx-list > li")?.offsetHeight; new MutationObserver(() => { window.first ??= card(); }).observe(document, { childList: true, subtree: true }); });
+  await four.click("#tab"); await four.waitForSelector("#rx-list .rx-region"); const grown = await four.locator("#rx-list > li").first().evaluate((e) => [window.first, e.offsetHeight]);
+  check("a card has the room for its region line from the start", grown[0] === grown[1], grown); await four.close();
   await b.set({ "servers.privateManage": false }); await two.waitForTimeout(500);
   check("read-only without a reload", !await two.locator('[data-do="remove"]').first().isVisible().catch(() => false) && !await two.locator('[data-do="renew"]').isVisible());
   await b.set({ "streamer.preset": "streaming" }); await two.waitForTimeout(500);

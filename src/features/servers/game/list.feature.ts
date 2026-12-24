@@ -6,6 +6,7 @@ import { chip, collapse, emptyState, failed as failure, noMatch, reorder, skelet
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { iFilter, iRefresh, iServer } from "../../../ui/icons";
+import { unseen } from "../../../core/loaded";
 import { viewer } from "../../../core/net";
 import { arrange, CARD_CSS, LINE_CSS, line, plain, serverCard, type Card } from "./card";
 import { heads } from "./heads";
@@ -22,8 +23,8 @@ export const feature: Feature = { on: "servers.enabled", pages: ["game"], when: 
 const PAGE = 24;
 /** Friends' servers shown before "Show all". */
 const FRIENDS = 8;
-/** The height of a card, kept for one that is not drawn yet. The region is a line more. */
-const tall = (region: unknown) => region ? 264 : 220;
+/** The height of a card, kept for one that is not drawn yet (there the browser adds the padding, 32). The region is a line more. */
+const tall = (region: unknown) => region === null ? 220 : 264;
 const LOST = "Couldn't load the servers";
 /** A list this old is asked for again when the user comes back. */
 const OLD = 300_000;
@@ -38,18 +39,18 @@ const CSS = `${CARD_CSS}${LINE_CSS}
 export const start: Start = async (ctx) => {
   const known = serverStore(ctx);
   if (!known) return;
-  const store = known, { placeId } = store, uid = viewer(), signedIn = !!uid;
+  const store = known, { placeId } = store, uid = viewer(), signedIn = !!uid, regions = () => signedIn && ctx.get("servers.region");
   const p = readPrefs((() => { try { return localStorage.getItem(PREFS_KEY); } catch { return null; } })());
   const save = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* for this visit only */ } };
-  let shown = PAGE, note = "", region: RegionPart | null = null;
+  let shown = PAGE, note = "", region: RegionPart | null | undefined = regions() ? undefined : null; // undefined: its file is not here yet. A card keeps the room of its line all the same, and never grows
 
   // ── the frame ──
-  // Roblox fills its own part about a second late and pushes ours down: ours stays unseen until then, its room kept. After 5 s it shows anyway: an error line may look like the loading line
-  ctx.style("#game-instances:has(>#rx-servers) #rbx-public-running-games,#game-instances:has(>#rx-servers)>.section-content-off{display:none}" +
-    "#running-game-instances-container:is(:empty,:has(>.items-center))~#rx-servers{visibility:hidden;animation:rx-late 0s 5s forwards}@keyframes rx-late{to{visibility:visible}}");
+  ctx.style("#game-instances:has(>#rx-servers) #rbx-public-running-games,#game-instances:has(>#rx-servers)>.section-content-off{display:none}");
+  // Roblox fills its own part a second late, on a busy computer much later, and pushes ours down. Not forever: an error line may look like the loading line
+  unseen(ctx, "#running-game-instances-container:is(:empty,:has(>.items-center))~#rx-servers", 5000);
   const root = h("div", { id: "rx-servers" }), ui = mount(root, { signal: ctx.signal, css: CSS });
   const status = h("div", { class: "muted small rx-msg", role: "status", style: { minHeight: "16px" } });
-  const list = h("ul", { id: "rx-list", class: "grid", "aria-label": "Servers" }), none = h("div", { role: "status", hidden: true }), wait = skeleton("box", { count: 8, height: tall(signedIn && ctx.get("servers.region")) });
+  const list = h("ul", { id: "rx-list", class: "grid", "aria-label": "Servers" }), none = h("div", { role: "status", hidden: true }), wait = skeleton("box", { count: 8, height: tall(region) });
   wait.classList.add("grid");
   const part = (id: string) => h("div", { id, class: "part", hidden: true });
   const friendBox = part("rx-friends-box"), recentBox = part("rx-recent-box"), privateBox = part("rx-priv-box"), regionBox = part("rx-region-box");
@@ -107,7 +108,7 @@ export const start: Start = async (ctx) => {
       for (const server of rows) {
         const d = { server, friends: names.get(server.id) ?? [], health: healthy, tokens: store.tokens.get(server.id) ?? [] };
         let c = cards.get(server.id);
-        if (c) c.set(d); else { cards.set(server.id, c = serverCard(ctx, placeId, d, join, (s) => region?.cell(s) ?? null)); c.el.style.containIntrinsicSize = `auto ${tall(region)}px`; fresh.add(c); }
+        if (c) c.set(d); else { cards.set(server.id, c = serverCard(ctx, placeId, d, join, (s) => region ? region.cell(s) : region === null ? null : h("div", { style: { height: "32px" } }))); c.el.style.containIntrinsicSize = `auto ${tall(region) - 32}px`; fresh.add(c); }
         while (at?.hasAttribute("data-rx-leaving")) at = at.nextElementSibling;
         if (at === c.el) at = at.nextElementSibling; else list.insertBefore(c.el, at);
       }
@@ -226,11 +227,10 @@ export const start: Start = async (ctx) => {
   const options = async () => {
     privates.el.hidden = !signedIn || !ctx.get("servers.private");
     if (privates.el.hidden && privateOpen) { privateOpen = false; privates.set({ pressed: false }); show(privateBox, false); }
-    const on = () => signedIn && ctx.get("servers.region");
     let lost: unknown = null;
-    const file = on() && !region ? await import("./region").catch((e: unknown) => { lost = e; return null; }) : null;
+    const file = regions() && !region ? await import("./region").catch((e: unknown) => { lost = e; return null; }) : null;
     if (ctx.signal.aborted) return;
-    const next = on() ? region ?? file?.regionPart(ctx, store) ?? null : null; // looked at again: it may have been switched while the file came
+    const next = regions() ? region ?? file?.regionPart(ctx, store) : null; // looked at again: it may have been switched while the file came
     if (next !== region) {
       region?.end(); region = next;
       regionBox.replaceChildren(...(region ? [region.bar] : [])); show(regionBox, !!region);

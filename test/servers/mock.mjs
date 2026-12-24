@@ -35,8 +35,12 @@ export function roblox(over = {}) {
   };
   return { calls, routes, state, count: (part) => calls.filter((c) => c.includes(part)).length };
 }
-/** A card's height and the one kept while it is not drawn. The first row: no friends' line in it. */
-export const cardHeights = async (page) => { const c = page.locator('#rx-list [data-id="a00"]'); await c.scrollIntoViewIfNeeded(); return c.evaluate((e) => [e.offsetHeight, parseInt(getComputedStyle(e).containIntrinsicHeight.replace("auto ", ""))]); };
+/** A card's height, and the one it has while it is not drawn. The first row: no friends' line in it. In a font that makes its number line 21 px high when nothing holds it, as on the real site. */
+export const cardHeights = async (page) => { const c = page.locator('#rx-list [data-id="a00"]'); await c.scrollIntoViewIfNeeded(); return c.evaluate((e) => {
+  const was = e.style.cssText; document.body.style.setProperty("--rx-font", "Segoe UI"); e.style.alignSelf = "start"; const drawn = e.offsetHeight;
+  e.style.containIntrinsicSize = e.style.containIntrinsicSize.replace("auto ", ""); e.style.contentVisibility = "hidden"; const kept = e.offsetHeight; // "auto" would be the height it had
+  e.style.cssText = was; document.body.style.removeProperty("--rx-font"); return [drawn, kept];
+}); };
 /** Links to the Roblox app, caught instead of opened. Call it before the page opens. */
 export async function catchLaunches(ctx) {
   const list = [];

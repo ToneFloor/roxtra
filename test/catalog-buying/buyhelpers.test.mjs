@@ -56,15 +56,16 @@ test("0.8.0's checks", () => {
   assert.equal(d.plusText, null);
 
   // ── Plus quote in the dialog (rules shared with src/shared/plus.ts: floor, no resale, cap) ──
-  const t10 = { pct: 10, assumed: false, source: "setting", member: true, label: "x" };
+  const t10 = { pct: 10, assumed: false, source: "setting", member: false, label: "x" };
   assert.deepEqual(m.dialogPlusQuote({ price: 100, tier: t10, resale: false, alreadyDiscounted: false }), { plus: 90, pct: 10, assumed: false });
   assert.equal(m.dialogPlusQuote({ price: 15, tier: t10, resale: false, alreadyDiscounted: false }).plus, 13);        // floor of 13.5, round would be 14
   assert.equal(m.dialogPlusQuote({ price: 100, tier: t10, resale: true, alreadyDiscounted: false }), null);          // resale excluded
   assert.equal(m.dialogPlusQuote({ price: 100, tier: t10, resale: false, alreadyDiscounted: true }), null);          // never discount twice
+  assert.equal(m.dialogPlusQuote({ price: 100, tier: { ...t10, member: true }, resale: false, alreadyDiscounted: false }), null); // nor for a member: the dialog's price has it already
   assert.equal(m.dialogPlusQuote({ price: 1_000_001, tier: t10, resale: false, alreadyDiscounted: false }), null);  // over the cap
   assert.equal(m.dialogPlusQuote({ price: 0, tier: t10, resale: false, alreadyDiscounted: false }), null);
   assert.equal(m.dialogPlusQuote({ price: 100, tier: null, resale: false, alreadyDiscounted: false }), null);
-  assert.equal(m.dialogPlusQuote({ price: 1, tier: t10, resale: false, alreadyDiscounted: false }).plus, 0);       // follows plus.ts: floor(0.9) = 0
+  assert.equal(m.dialogPlusQuote({ price: 1, tier: t10, resale: false, alreadyDiscounted: false }), null);         // follows plus.ts: nothing under 10 Robux
 
   // ── which clicks open a purchase dialog ──
   assert.equal(m.looksLikeBuyButton("Buy"), true);

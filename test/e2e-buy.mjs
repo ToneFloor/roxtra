@@ -182,10 +182,10 @@ try {
   check("MOCK clicking an unrelated link adds nothing", (await mp.locator(".rx-after").count()) === 0);
 
   // Plus
-  calls.profiles = 0; hasPlusFlag = true; await mp.evaluate(() => sessionStorage.clear());
-  await setSettings({ "plus.tier": "10", "plus.showFor": "member", "buy.plusPrice": true });
+  calls.profiles = 0; await mp.evaluate(() => sessionStorage.clear());
+  await setSettings({ "plus.tier": "10", "plus.showFor": "always", "buy.plusPrice": true });
   r = await open({ heading: "1,000", price: "250" });
-  check("MOCK Plus member, tier 10%: 'R$ 225 with Plus' and the balance with it (R$ 775)", /R\$ 225 with Plus \(10% off\), balance after: R\$ 775/.test(r?.text ?? "") && /Balance after: R\$ 750/.test(r.text), JSON.stringify(r));
+  check("MOCK without Plus, set to Always, 10%: 'R$ 225 with Plus' and the balance with it (R$ 775)", /R\$ 225 with Plus \(10% off\), balance after: R\$ 775/.test(r?.text ?? "") && /Balance after: R\$ 750/.test(r.text), JSON.stringify(r));
   await mp.screenshot({ path: path.join(OUT, "buy-dialog-plus.png"), clip: { x: 330, y: 100, width: 640, height: 330 } });
   check("MOCK Plus flag looked up once", calls.profiles === 1, `profiles=${calls.profiles}`);
   r = await open({ heading: "1,000", price: "250", plusMark: true });
@@ -198,9 +198,9 @@ try {
   await setSettings({ "plus.tier": "10", "buy.plusPrice": false });
   r = await open({ heading: "1,000", price: "250" });
   check("MOCK buy.plusPrice off: balance line only", r?.text === "Balance after: R$ 750", JSON.stringify(r));
-  hasPlusFlag = false; await mp.evaluate(() => sessionStorage.clear()); await setSettings({ "buy.plusPrice": true });
+  hasPlusFlag = true; await mp.evaluate(() => sessionStorage.clear()); await setSettings({ "buy.plusPrice": true });
   r = await open({ heading: "1,000", price: "250" });
-  check("MOCK no Plus on the account: balance line only", r?.text === "Balance after: R$ 750", JSON.stringify(r));
+  check("MOCK a member: the dialog's price has the discount already, balance line only", r?.text === "Balance after: R$ 750", JSON.stringify(r));
 
   await setSettings({ "buy.balanceAfter": false });
   r = await open({ heading: "1,000", price: "250" }, { expectNone: true });

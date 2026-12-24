@@ -17,7 +17,9 @@ await checks(b, {
   async passes() {
     const asked = passes(), p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: asked }); await p.waitForSelector(".rx-live"); assert.equal(asked.sent.length, 0, "nothing before the tab opens");
     assert.equal(await p.locator("#tab-rx-store").count(), 0, "no second tab beside Roblox's Store");
+    let go; const hold = new Promise((r) => { go = r; }), plus = (text) => until(() => p.locator("#rx-store .in small").first().innerText(), text, "the price with Plus"); await p.route("**/get-profiles", (r) => hold.then(() => r.fallback()));
     await p.click("#tab-store a"); await until(() => tiles(p), "Zebra,Apple,Mine", "on sale first");
+    await b.set({ "plus.showFor": "always" }); await b.set({ "plus.tier": "off" }); go(); await p.waitForTimeout(300); await plus(""); await b.set({ "plus.tier": "20" }); await plus("R$ 40 with Plus"); await b.set({ "plus.tier": "auto", "plus.showFor": "member" }); await plus(""); // breaks if: the open tab keeps the old prices, or the late answer to the setting before wins
     assert.match(await p.locator("#rx-store .count").first().innerText(), /4 loaded: 3 on sale, 1 off sale, 1 owned/);
     await choose(p, "#rx-store", "Sale filter", "Off sale"); await until(() => tiles(p), "Old one", "off sale");
     await choose(p, "#rx-store", "Sale filter", "All"); await choose(p, "#rx-store", "Sort", "Price: low to high"); await until(() => tiles(p), "Zebra,Mine,Apple,Old one", "by price, no price last");

@@ -17,7 +17,7 @@ export default [
     keywords: "robux left afford purchase buy" },
   { id: "buy.plusPrice", group: "Items", type: "toggle", default: true, parent: "buy.balanceAfter",
     label: "Show the Plus price in the purchase dialog",
-    desc: "Adds \"With Plus: R$ X\" and the balance you would have with it, using the tier from the Roblox Plus settings. Not shown for resale prices, items over 1,000,000 Robux, or when the dialog already shows a Plus discount. Needs \"Balance after purchase\"." },
+    desc: "For someone without Plus who set \"Show Plus prices\" to Always: adds \"With Plus: R$ X\" and the balance you would have with it. With Plus, the price in the dialog has your discount already. Not shown for resale prices or items over 1,000,000 Robux. Needs \"Balance after purchase\"." },
   { id: "items.hidden", group: "Items", type: "toggle", default: true,
     label: "Hidden and moderated items: show public details",
     desc: "When Roblox answers an item page with \"Page not found\", adds a card with what Roblox's public records still say: name, creator, type, created and updated dates, last known price and picture (if not removed). One to three requests, only on such pages." },

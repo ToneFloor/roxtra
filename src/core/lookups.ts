@@ -54,18 +54,11 @@ export const presence = /* @__PURE__ */ batch<number, Presence>({ max: 100, maxA
   .flatMap((r) => { const u = id(r["userId"]), t = r["userPresenceType"]; return u && typeof t === "number" ? [[u, { userId: u, kind: t === 1 ? "online" : t === 2 ? "ingame" : t === 3 ? "studio" : "offline", location: text(r["lastLocation"]) ?? "",
     placeId: id(r["placeId"]), rootPlaceId: id(r["rootPlaceId"]), universeId: id(r["universeId"]), gameId: text(r["gameId"], 60), lastOnline: text(r["lastOnline"], 40) }] as const] : []; })) });
 
-let plus: { uid: number; answer: Promise<boolean | null> } | undefined;
-/** Does the viewer have Roblox Plus? null: signed out, or Roblox did not say. */
+/** Does the viewer have Roblox Plus? null: signed out, or Roblox did not say. At most a minute old: it may just have been bought. */
 export async function hasPlus(life: Life): Promise<boolean | null> {
   const uid = await whoIs(life).catch(() => null);
-  if (!uid) return null;
-  if (plus?.uid !== uid) {
-    const answer = read({ signal: new AbortController().signal }, "https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles", { body: { userIds: [uid], fields: ["hasRobloxSubscription"] }, private: true, maxAge: 600_000, retry: false,
-      parse: (v) => { const has = rows(v, "profileDetails").find((r) => r["userId"] === uid)?.["hasRobloxSubscription"]; if (typeof has !== "boolean") throw new Error("Roblox did not say"); return has; } }).catch(() => null); // thrown, so it is not kept
-    plus = { uid, answer };
-    void answer.then((v) => { if (v === null) setTimeout(() => { plus = undefined; }, 10_000); });
-  }
-  return life.signal.aborted ? null : plus.answer;
+  return uid ? read(life, "https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles", { body: { userIds: [uid], fields: ["hasRobloxSubscription"] }, private: true, maxAge: 60_000, retry: false,
+    parse: (v) => { const has = rows(v, "profileDetails").find((r) => r["userId"] === uid)?.["hasRobloxSubscription"]; if (typeof has !== "boolean") throw new Error("Roblox did not say"); return has; } }).catch(() => null) : null; // thrown, so it is not kept
 }
 
 // ── communities ──

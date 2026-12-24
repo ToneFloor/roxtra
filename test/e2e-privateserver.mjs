@@ -88,7 +88,7 @@ try {
   await nameField.fill("  ");
   await act("rename");
   await page.waitForTimeout(200);
-  check("an empty name is refused before any confirm", await dialog.count() === 0 && await note("Type a name first.") === "Type a name first." && writes.length === 0);
+  check("an empty name is refused before any confirm", await dialog.count() === 0 && await page.locator("#rx-ps").getByText("Type a name first.").count() === 1 && writes.length === 0);
   await nameField.fill("Chill zone");
   await act("rename");
   await answer("Rename");

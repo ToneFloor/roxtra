@@ -35,7 +35,7 @@ export const start: Start = async (ctx) => {
     void enter(line, { from: "fade" });
   }
 
-  const say = h("p", { style: { margin: "0" } }), host = h("div"), line = h("div", { class: "rx-badge-progress" }, say, host), bar = progress({ label: "Badges you have", value: null });
+  const say = h("span"), host = h("div"), line = h("div", { class: "rx-badge-progress" }, say, host), bar = progress({ label: "Badges you have", value: null });
   mount(host, { signal: ctx.signal }).box.append(bar.el);
   let out: (() => void) | undefined;
   function tell(): void {

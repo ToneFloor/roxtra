@@ -1,6 +1,6 @@
 // The server list, quick join, dice and play mode in the built extension:  node build.mjs && node test/servers/list.browser.mjs
 // Breaks if: something is asked before the tab opens, sorting asks again, one press asks twice, a script-made click launches, Play does nothing, a friend's row blinks or stands beside
-// Roblox's own, the page jumps while you scroll, because the height kept for a card is not a card's, who comes back to the page after a while still gets the servers from before,
+// Roblox's own, our list is seen before Roblox's part above it and jumps down, the page jumps while you scroll, because the height kept for a card is not a card's, who comes back to the page after a while still gets the servers from before,
 // the menu stays open after its join, or "Load more" can't show loaded servers during a wait, or doesn't say why it waits.
 import { openBrowser } from "../browser.mjs";
 import { inExtension } from "../items/old.mjs";
@@ -147,6 +147,13 @@ try {
   const refusal = (e) => /status of 403/.test(e) || /^\[ROXTRA\] servers\/list ApiError: 403 from \S+\/servers\/Friend\s/.test(e), told = b.errors.filter(refusal);
   check("the refusal is logged once", told.filter((e) => e.startsWith("[ROXTRA]")).length === 1 && told.length === 2, told);
   b.errors.splice(0, b.errors.length, ...b.errors.filter((e) => !refusal(e))); // only these two: any other error still fails the last check
+
+  // a slow page (3 s): Roblox's part above ours is still a loading line after 8 s
+  const slow = await b.page(`/games/${PLACE}/Tower`, gamePage().replace('class="tab-pane">', 'class="tab-pane active"><div id="running-game-instances-container"><div class="items-center">Loading</div></div>').replace("</body>", '<img src="https://www.roblox.com/slow.png" alt=""></body>'),
+    { ...roblox().routes, "https://www.roblox.com/slow.png": () => new Promise((go) => setTimeout(go, 3000, { status: 404 })) }), look = () => slow.locator("#rx-servers").evaluate((e) => getComputedStyle(e).visibility);
+  await slow.waitForSelector("#rx-list > li", { state: "attached" }); await slow.waitForFunction(() => performance.now() > 8000); const unseen = await look();
+  await slow.evaluate(() => { document.querySelector("#running-game-instances-container").textContent = "Servers My Friends Are In"; });
+  check("our list is seen once Roblox's part above it is there, not before", unseen === "hidden" && await look() === "visible", [unseen, await look()]); await slow.close();
 
   // Play mode: the user's rule, and Roblox's pick when there is no server to find
   await b.set({ "servers.joinMode": "smallest" }); r.state.limit = 0; launched.length = 0;

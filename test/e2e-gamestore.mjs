@@ -144,11 +144,10 @@ try {
   await a.close();
 
   // ───────────── Part B: faked sign-in, mocked answers ─────────────
-  await setSettings({ "plus.tier": "10", "plus.showFor": "member", });
+  await setSettings({ "plus.tier": "10", "plus.showFor": "always" }); // without Plus: a member's prices have the discount already
   const b = await ctx.newPage(); const errsB = []; const psCalls = []; b.on("request", (r) => { if (/private-servers|vip-servers/.test(r.url())) psCalls.push(r.url()); });
   // Part B now clicks Roblox's own Store tab, so Roblox's tab script error (js.rbxcdn.com, see Part A) is ignored here too
   b.on("pageerror", (e) => { if (!ignorable(e) && !/rbxcdn\.com/.test(String(e.stack))) errsB.push(e.message); });
-  await b.addInitScript(() => { try { sessionStorage.removeItem("rx.plus.flag"); } catch {} });
   await b.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
     const m = document.createElement("meta"); m.name = "user-data"; m.dataset.userid = "777"; document.head.append(m);
   }));
@@ -157,7 +156,7 @@ try {
     pass({ id: 1, name: "VIP Pass", price: 300 }), pass({ id: 2, name: "Owned Pass", price: 100, isOwned: true }),
     pass({ id: 3, name: "Sale Pass", price: 80, userBasePriceInRobux: 100 }), pass({ id: 4, name: "Gone Pass", isForSale: false, price: null, userBasePriceInRobux: 0 }),
     pass({ id: 5, name: "Free Pass", price: 0 }), pass({ id: 6, name: "Big Pass", price: 2000000 })], nextPageToken: null }));
-  await b.route(/apis\.roblox\.com\/user-profile-api\/v1\/user\/profiles\/get-profiles/, (r) => json(r, { profileDetails: [{ userId: 777, hasRobloxSubscription: true }] }));
+  await b.route(/apis\.roblox\.com\/user-profile-api\/v1\/user\/profiles\/get-profiles/, (r) => json(r, { profileDetails: [{ userId: 777, hasRobloxSubscription: false }] }));
   await b.route(/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "image/png" }, body: PNG }));
   await b.route(/thumbnails\.roblox\.com\/v1\/assets/, (r) => json(r, { data: [{ targetId: 55, state: "Completed", imageUrl: "https://tr.rbxcdn.com/mock/p.png" }] }));
   // purchase history: 7 pages of 100 exist; we expect 5 pages for the first click, then the next 2 for "Read older purchases"

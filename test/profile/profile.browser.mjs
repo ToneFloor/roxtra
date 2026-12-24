@@ -182,10 +182,10 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   check("nothing about the note was sent", !b.leaks.some((l) => /note/i.test(l)));
   await page.close();
 
-  // Roblox's own Friends section: no second one, and no request for it
-  const log2 = [], two = await b.page(PROFILE, profilePage({ friends: true }), profileRoutes(log2));
+  // Roblox's own Friends section, still empty as it is at first: no second one, and no request for it. Ours stood there for half a second on nearly every profile, then everything below moved
+  const log2 = [], two = await b.page(PROFILE, profilePage({ friends: true }).replace("react-friends-carousel-container", "friends-carousel-0-friends"), profileRoutes(log2));
   await two.locator("#rx-wear").waitFor(); await two.waitForTimeout(1500);
-  check("Roblox shows friends: ours stays away", await two.locator("#rx-friends").count() === 0 && !log2.includes("friends"));
+  check("Roblox has a place for friends: ours stays away", await two.locator("#rx-friends").count() === 0 && !log2.includes("friends"));
   await two.close();
 
   // private, and unreadable, are two different things

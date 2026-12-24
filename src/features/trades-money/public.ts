@@ -6,7 +6,7 @@ import { read } from "../../core/net";
 import { askPlayer } from "./messages";
 import { parseDevexInfo } from "./money/fiat";
 import type { Point } from "./money/market";
-import type { Detected, Tier } from "./money/plus";
+import type { Tier } from "./money/plus";
 import type { RolimonsPlayer } from "./rolimons/table";
 import type { RawTx } from "./transactions/parse";
 
@@ -14,7 +14,7 @@ export { csv, csvCell, dayKey, download, type Cell } from "./money/csv";
 export { convert, currencyOk, FX_DATE, formatMoney, parseDevexInfo, usdRate, type Conversion, type Mode } from "./money/fiat";
 export { percent, signed } from "./money/format";
 export { premiumPct, trendPct, windowStats, type Point, type Window } from "./money/market";
-export { detectPlusDiscount, needsPlusLookup, parsePlusFlag, plusEligibility, plusPrice, plusQuote, resolveTier, type Detected, type Quote, type ShowFor, type Tier, type TierSetting } from "./money/plus";
+export { plusQuote, type Quote, type Tier } from "./money/plus";
 export { robuxAfterTax, sideSum, sidesOf, summarize, type Summary, type TradeDetail, type TradeOffer } from "./money/sum";
 export { itemLink as rolimonsItemLink, playerLink as rolimonsPlayerLink, type RolimonsItem, type RolimonsPlayer } from "./rolimons/table";
 /** For the worker only: the Rolimons table as it was saved last. */
@@ -63,8 +63,8 @@ export type RevenueSource = {
 /** Community Configure page and Transactions: revenue per day, comparison, categories, best sellers, CSV. */
 export const revenueView = (o: RevenueSource): HTMLElement => box("revenue", o);
 
-/** The discount to show to this viewer, or null. `detected`: what detectPlusDiscount found in the item's details. `looking`: see tierFor. */
-export const plusTier = async (ctx: Ctx, detected?: Detected | null, looking = false): Promise<Tier | null> => (await import("./page/tier")).tierFor(ctx, detected ?? null, looking);
+/** Which Plus discount to show to this viewer, or null. `looking`: see tierFor. */
+export const plusTier = async (ctx: Ctx, looking = false): Promise<Tier | null> => (await import("./page/tier")).tierFor(ctx, looking);
 /** Rolimons' value and RAP of a player, or null when there is nothing to show. */
 export const rolimonsPlayer = (userId: number): Promise<RolimonsPlayer | null> => send(askPlayer, { userId }).catch(() => null);
 export { devexRate } from "./money/devex";

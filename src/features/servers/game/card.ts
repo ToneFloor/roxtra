@@ -11,7 +11,7 @@ export const CARD_CSS = `
 .sv.rx-friend{box-shadow:inset 0 0 0 1px var(--rx-emph)}
 .sv .faces{display:flex;height:36px}.sv .faces>*{flex:none;margin-right:-8px;width:36px;height:36px;border-radius:50%;background-color:var(--rx-surface-3);box-shadow:0 0 0 2px var(--rx-surface-1)}
 .sv .more{display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--rx-text-muted)}
-.sv .cnt{display:flex;align-items:baseline;gap:5px;margin-bottom:8px}.sv .cnt b{font-size:16px}
+.sv .cnt{display:flex;align-items:baseline;gap:5px;height:20px;margin-bottom:8px}.sv .cnt b{font-size:16px}
 .sv .inf{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:20px;font-size:13px;color:var(--rx-text-muted)}
 .sv .rx-fr{font-size:13px;font-weight:600;color:var(--rx-text-strong)}
 .sv .sid{all:unset;cursor:pointer;font-size:12px;color:var(--rx-text-muted)}.sv .sid:hover{color:var(--rx-text-strong)}.sv .sid:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px;border-radius:2px}

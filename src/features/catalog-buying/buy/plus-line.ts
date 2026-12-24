@@ -1,6 +1,6 @@
 // The sums and sentences of the line in Roblox's purchase dialog. No page, no request. balance.feature.ts draws them.
 import { robux } from "../../../core/format";
-import { plusEligibility, plusPrice, type Tier } from "../../trades-money/public";
+import { plusQuote, type Tier } from "../../trades-money/public";
 
 /** Only an exact amount: "1.2K" is never used to calculate. A space counts only as a thousands sign ("1 234"), a line break or tab never. */
 export function parseRobuxText(s: string | null | undefined): number | null {
@@ -25,7 +25,8 @@ export function describePurchase({ balance, price, plus }: { balance: number; pr
   };
 }
 export function dialogPlusQuote({ price, tier, resale, alreadyDiscounted }: { price: number; tier: Tier | null; resale: boolean; alreadyDiscounted: boolean }): PlusQuote | null {
-  return tier && !alreadyDiscounted && plusEligibility({ price, resale }).ok ? { plus: plusPrice(price, tier.pct), pct: tier.pct, assumed: tier.assumed } : null;
+  const q = tier && !alreadyDiscounted && plusQuote({ price, resale, tier });
+  return q ? { plus: q.plus, pct: q.pct, assumed: tier.assumed } : null;
 }
 /** At the start, as a whole word: every word Roblox's English buttons begin with when they open a purchase. */
 export const looksLikeBuyButton = (text: string): boolean => /^\s*(?:buy|get|purchase|redeem|unlock)\b/i.test(text);
