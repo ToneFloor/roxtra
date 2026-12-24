@@ -9,7 +9,7 @@ import { iLock } from "../../../ui/icons";
 import { TILE, tileHasPlay } from "../../catalog-buying/public";
 import { join, shownThumb } from "../public";
 
-const UNIT = TILE, WIDE = "li.grid-tile";
+const UNIT = TILE, WIDE = "li:is(.grid-tile,.event-tile),.featured-grid-item-container";
 const TITLE = ".game-card-name, .item-card-name, [data-sdui-text].text-title-medium", LINK = 'a[href*="/games/"], a[href*="placeId="]';
 const PICTURE = '.thumbnail-2d-container img, .game-card-thumb-container img, [data-testid="sdui-tile-image-container"] img';
 export const feature: Feature = { on: "discover.quickPlay", pages: ["home", "charts", "communities", "profile", "inventory", "game"], when: { hover: UNIT } };

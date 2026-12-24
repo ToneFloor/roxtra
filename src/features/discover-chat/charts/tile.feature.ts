@@ -49,7 +49,7 @@ export const start: Start = (ctx) => {
   const go = (e: { target: EventTarget | null }) => {
     const next = e.target instanceof Element ? e.target.closest(UNIT) : null;
     if ((next === card && box.isConnected) || stays(next)) return;
-    const host = next?.querySelector(HOST);
+    const host = next?.matches(HOST) ? next : next?.querySelector(HOST);
     if (!next || !host || !gameOf(next)) { leave(); return; }
     card = next;
     const name = nameOf(next) || "this game";

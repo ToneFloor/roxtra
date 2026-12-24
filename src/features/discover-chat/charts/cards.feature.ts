@@ -1,7 +1,7 @@
 // What happens to the cards themselves: hidden ones go before they are painted, and cards near the screen get their exact rating (rate.ts).
 import type { Feature, Start } from "../../../core";
 import { hiddenList, onHiddenList } from "../lists/store.shared";
-import { UNIT } from "./gamecard.shared";
+import { BARE, LIST, UNIT } from "./gamecard.shared";
 import { clear, HIDDEN, meet, OFF, setHidden, setRated, setView, START } from "./view.shared";
 
 export const feature: Feature = { on: { any: ["discover.playlists", "discover.chartTools", "discover.hide", "discover.likeRatio"] }, pages: ["charts"], when: { appears: UNIT } };
@@ -10,7 +10,10 @@ export const start: Start = async (ctx) => {
   // one of the four going on or off does not restart this file: each piece comes and goes by itself
   const hides = () => ctx.get("discover.hide"), asks = () => hides() || ctx.get("discover.likeRatio");
   setRated(ctx.get("discover.likeRatio"));
-  ctx.style(`[${HIDDEN}],[${OFF}]{display:none!important}`);
+  ctx.style(`[${HIDDEN}],[${OFF}]{display:none!important}${LIST}>.invisible{order:9999}`); // sorted or not, Roblox's unseen card stays the last one
+  // a full list has no row of filters: the room for our tools is there before its cards are painted. A margin would melt into the title's
+  const tools = ["discover.playlists", "discover.chartTools", "discover.hide"] as const, room = ctx.style(""), fit = () => room(tools.some((id) => ctx.get(id)) ? `${BARE}{border-top:48px solid transparent}` : "");
+  fit(); ctx.watch(tools, fit);
   ctx.undo(clear);
   let off: (() => void) | null = null;
   ctx.undo(() => off?.());

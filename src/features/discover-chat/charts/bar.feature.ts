@@ -5,7 +5,7 @@ import { select } from "../../../ui/float.shared";
 import { iFilter } from "../../../ui/icons";
 import { lists, LISTS, tools, TOOLS } from "../lists/doors.shared";
 import { countLists } from "../lists/store.shared";
-import { UNIT } from "./gamecard.shared";
+import { LIST, UNIT } from "./gamecard.shared";
 import type { Dir, Sort } from "./rules";
 import { getView, hiddenCount, onView, setView, status } from "./view.shared";
 
@@ -23,7 +23,7 @@ export const start: Start = async (ctx) => {
   if (host === ctx.slot) host.style.cssText += ROW;
   else { // no filters on this page, or not yet
     const title = document.querySelector(".games-list-header");
-    ctx.place(host, title ? { at: ".games-list-header" } : { at: () => document.querySelector(UNIT)?.closest("#content,main") ?? null, where: "first" });
+    ctx.place(host, document.querySelector(LIST) ? { at: LIST, where: "before" } : title ? { at: ".games-list-header" } : { at: () => document.querySelector(UNIT)?.closest("#content,main") ?? null, where: "first" });
     host.style.cssText = "padding:8px 0 8px 10px";
     ctx.each(PILLS, (row) => { host.style.cssText = ROW; row.append(host); });
   }

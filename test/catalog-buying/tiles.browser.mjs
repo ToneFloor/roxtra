@@ -31,6 +31,14 @@ await run("tiles", {}, async (b, check, step) => {
     await tile(1).hover(); await act(1, "play").waitFor(); check("one set of buttons for the page", await p.locator(".rx-tb").count() === 1);
   });
 
+  // breaks when one of Roblox's other game cards gets no buttons: "Standout Games" on Home, a full list, the big first hit of a search
+  await step("every kind of game card", async () => {
+    const inner = '<a class="game-card-link" href="https://www.roblox.com/games/11/x?placeId=11&universeId=99"><div class="game-card-thumb-container" style="width:200px;height:120px;background:#46505e"><img alt=""></div><div class="game-card-name" title="Alpha">Alpha</div></a>';
+    const q = await b.page("/charts/top-trending", charts().replace(/<body[^]*<\/body>/, `<body class="rbx-body dark-theme"><div id="content" style="padding-top:80px"><div class="game-grid"><div class="featured-grid-item-container game-card-container">${inner}</div><div class="grid-item-container game-card-container">${inner}</div></div><ul class="game-carousel"><li class="list-item hover-game-tile event-tile"><div class="featured-game-container game-card-container">${inner}</div></li></ul></div></body>`), all), links = q.locator("a.game-card-link"), got = [];
+    for (let i = 0; i < 3; i++) { await q.mouse.move(2, 2); await until("none left", async () => !await q.locator(".rx-tb").count()); await links.nth(i).hover(); got.push(await q.locator('.rx-tb [data-act="play"]').waitFor({ timeout: 4000 }).then(() => true, () => false)); }
+    check("Play on each of them", got.every(Boolean), got); await q.close();
+  });
+
   await step("a profile: games get the buttons, items in the same kind of row do not", async () => {
     const pic = '<span class="thumbnail-2d-container" style="display:block;width:150px;height:150px;background:#46505e"><img alt=""></span>', cell = (inner) => `<div id="collection-carousel-item" style="width:150px">${inner}</div>`;
     const html = charts().replace(/<body[^]*<\/body>/, `<body class="rbx-body dark-theme"><div id="content" style="padding-top:80px"><div class="profile-content"><div style="display:flex;gap:12px">${cell(`<div><div class="grid-item-container game-card-container" data-testid="game-tile"><a class="game-card-link" id="99" href="https://www.roblox.com/games/11/x?page=userProfilePage&placeId=11&universeId=99"><div class="game-card-thumb-container">${pic}</div><div class="game-card-name" title="Alpha">Alpha</div></a></div></div>`)}${cell(`<div class="item-card"><a href="https://www.roblox.com/catalog/7/x">${pic}<div>Hat</div></a></div>`)}</div></div></div></body>`);
