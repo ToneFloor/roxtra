@@ -9,16 +9,17 @@ import { texts } from "../buy/texts";
 import { THUMB } from "../tiles/logic";
 import { chunk, freshPrices, GAMES_BATCH, paidPrices, playableIds, saysRobux, universeIdOfCard, type Known } from "./prices";
 
-const LINK = "a.game-card-link,a.sdui-game-tile-primary", NAME = ".game-card-name,[data-sdui-text].text-title-medium,.rx-paid", CARD = ".game-card-container,.sdui-game-tile,li";
+const LINK = "a.game-card-link,a.sdui-game-tile-primary", NAME = ".game-card-name,[data-sdui-text].text-title-medium,.rx-paid", CARD = ".game-card-container,.sdui-game-tile,li", BUY = '[data-testid="play-purchase-button"]' /* Roblox's own price: an icon and a bare number */;
 const TTL = 600_000, GATHER = 200 /* one screen of cards is one request, and nobody sees the wait */, LATER = 30_000, TRIES = 3 /* a minute and a half: after that Roblox is really down */;
-// :where: a box that Roblox places itself keeps its own position. Bottom left: our buttons over a picture come on hover only, and lie above it
-const CSS = `:where([data-rx-paid]){position:relative}
+// :where: a box that Roblox places itself keeps its own position. Bottom left: our buttons over a picture come on hover only, and lie above it.
+// BUY here too: Roblox often draws it after our tag, and on some cards only under the pointer
+const CSS = `:where([data-rx-paid]){position:relative}.game-card-container:has(${BUY}) .rx-paid{display:none}
 .rx-paid{position:absolute;left:8px;bottom:8px;z-index:2;padding:0 8px;border-radius:var(--rx-pill);background:var(--rx-surface-0);color:var(--rx-text-strong);box-shadow:var(--rx-shadow-1);font:600 12px/20px var(--rx-font);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}`;
 
 /** Roblox says a price on the card itself. The game's name does not count: "Robux Tycoon". */
 function saysPrice(link: Element): boolean {
   const card = link.closest(CARD) ?? link, names = new Set(card.querySelectorAll(NAME));
-  return saysRobux(texts(card, (part) => names.has(part)));
+  return !!card.querySelector(BUY) || saysRobux(texts(card, (part) => names.has(part)));
 }
 const place = (uid: number) => `rx.paid.v2@${uid}`;
 function saved(uid: number | null): Known {

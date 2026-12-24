@@ -41,13 +41,15 @@ await run("pages", {}, async (b, check, step) => {
     await until("both prices", async () => (await d.locator(".rx-paid").allInnerTexts()).sort().join() === "R$ 25,R$ 400"); const kept = await d.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("rx.paid")).map((k) => sessionStorage.getItem(k)).join());
     check("playability unknown: the price is shown, not saved", !kept.includes("25,") && !kept.includes("400,"), kept); down = false;
     await until("the playable game's tag goes", async () => (await d.locator(".rx-paid").allInnerTexts()).join() === "R$ 25", 45_000); check("a later answer takes the tag away", true); await d.close();
-    // breaks when a price lies over a card's text: under the picture of a wide card, or on a card without a picture we know
+    // breaks when a price lies over a card's text: under the picture of a wide card, or on a card without a picture we know. Or when it says again what Roblox's own button says, which often comes after our tag
     const card = (uid, picture) => `<li class="list-item hover-game-tile grid-tile old-hover"><div class="featured-game-container game-card-container"><a class="game-card-link" href="https://www.roblox.com/games/11/x?placeId=11&amp;universeId=${uid}">${picture}<div class="info-container"><div class="game-card-name game-name-title">Game</div><div class="wide-game-tile-metadata"><div class="game-card-info">82%</div></div></div></a></div></li>`;
-    const e = await b.page("/discover/?Keyword=x", doc("Search", `<ul style="padding-top:60px">${card(99, '<div class="featured-game-icon-container"><span class="thumbnail-2d-container brief-game-icon"><img alt=""></span></div>')}${card(55, "")}</ul>`, ".game-card-link{display:block;width:234px}.featured-game-icon-container{height:131px}"), { ...all,
-      "https://games.roblox.com/v1/games?universeIds=*": { data: [{ id: 99, price: 180 }, { id: 55, price: 400 }] }, "https://games.roblox.com/v1/games/multiget-playability-status*": [{ universeId: 99, isPlayable: false }, { universeId: 55, isPlayable: false }] });
+    const pic = '<div class="featured-game-icon-container"><span class="thumbnail-2d-container brief-game-icon"><img alt=""></span></div>', buy = '<button type="button" data-testid="play-purchase-button"><span class="icon icon-regular-robux size-400"></span><span class="btn-text">180</span></button>';
+    const e = await b.page("/discover/?Keyword=x", doc("Search", `<ul style="padding-top:60px">${card(99, pic)}${card(55, "")}${card(300, pic + buy)}</ul>`, ".game-card-link{display:block;width:234px}.featured-game-icon-container{height:131px}"), { ...all,
+      "https://games.roblox.com/v1/games?universeIds=*": { data: [{ id: 99, price: 180 }, { id: 55, price: 400 }, { id: 300, price: 180 }] }, "https://games.roblox.com/v1/games/multiget-playability-status*": [99, 55, 300].map((universeId) => ({ universeId, isPlayable: false })) });
     await e.locator(".rx-paid").first().waitFor();
     const at = await e.evaluate(() => { const [t, p] = [".rx-paid", ".featured-game-icon-container"].map((q) => document.querySelector(q).getBoundingClientRect()); return { tags: document.querySelectorAll(".rx-paid").length, inside: t.left >= p.left && t.right <= p.right && t.top >= p.top && t.bottom <= p.bottom, below: t.bottom - p.bottom }; });
-    check("a wide card: the price lies inside the picture; a card without a picture has none", at.inside && at.tags === 1, at); await e.close();
+    check("a wide card: the price lies inside the picture; a card without a picture, or with Roblox's own price, has none", at.inside && at.tags === 1, at);
+    await e.locator("a.game-card-link").first().evaluate((a, html) => a.insertAdjacentHTML("beforeend", html), buy); check("Roblox's own price comes later: ours goes", !await e.locator(".rx-paid").first().isVisible()); await e.close();
   });
 
   await step("an item Roblox hides", async () => {
