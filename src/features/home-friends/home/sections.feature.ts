@@ -1,6 +1,7 @@
 // Home before you see it: the order of its sections, the event banner, the heading, the width and the shape of the friends row.
 // All of it is CSS on tags we put on Roblox's sections in the frame it adds them. No element is moved, and no :has(): that froze a tab once.
 import type { Feature, Start } from "../../../core";
+import { afterLoad } from "../../../core/loaded";
 import { homeCss, homeFrom, homePlan, sectionWrap, tagSections, watchLayout } from "../../look/public";
 import { FRIENDS, LABELS, LIST, metaHeight, ROW, TILE } from "./dom";
 import { homeWidth } from "./row-model";
@@ -50,7 +51,7 @@ export const start: Start = (ctx) => {
     let rest = () => {};
     const size = new ResizeObserver(() => { rest(); if (el.querySelector(ROW)) rest = ctx.after(1000, () => keep(el)); }); // once it stands still: many leave Home within seconds
     size.observe(el);
-    const end = ctx.after(10_000, () => { room(""); keep(el); });
+    const end = afterLoad(ctx, 10_000, () => { room(""); keep(el); });
     return () => { size.disconnect(); rest(); end(); };
   });
   // a section's name can come later than the section itself

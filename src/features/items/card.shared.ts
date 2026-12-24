@@ -1,5 +1,6 @@
 // The ROXTRA card on item pages: one box, its rows in a fixed order, and its place on the page. Small: it is there from the start.
 import { h, type Ctx } from "../../core";
+import { unseen } from "../../core/loaded";
 
 const ROWS = { market: "", details: "Details", wear: "Avatar", file: "File", watch: "Watch", history: "History" } as const;
 export type ItemRow = keyof typeof ROWS;
@@ -17,9 +18,9 @@ b{font-weight:600;line-height:32px;color:var(--rx-text-strong)}
 @container (width<600px){div{display:block;padding:12px 0}b{display:block;line-height:24px}}`;
 
 /** While Roblox starts, it empties the page and fills it again, the price chart last: the card, Roblox's rows of other items and its star would stand
- *  at the top for seconds and then jump away. So they wait unseen, their room kept. A page that never fills shows them after 15 s. */
+ *  at the top for seconds and then jump away. So they wait unseen, their room kept. */
 const UNDRAWN = "#item-details-container:is(:has(>item-details:empty),:has(#item-list-container-recommendations):not(:has(#item-info-container-frontend>:not(.spinner))))";
-const WAIT = `${UNDRAWN}>#rx-item,${UNDRAWN} :is(#sponsored-catalog-items,[id^=item-list-container-],#favorites-button),#asset-resale-data-container:has(.price-chart-spinner)~#rx-item{visibility:hidden;animation:rx-late 0s 15s forwards}@keyframes rx-late{to{visibility:visible}}`;
+const WAIT = `${UNDRAWN} #rx-item,${UNDRAWN} :is(#sponsored-catalog-items,[id^=item-list-container-],#favorites-button),#asset-resale-data-container:has(.price-chart-spinner)~#rx-item`;
 
 const EMPTY = "data-rx-empty";
 let card: HTMLElement | null = null, refresh = () => {};
@@ -62,7 +63,7 @@ function putCard(): HTMLElement | null {
 /** The features with a row in the card. The first one looks after the card for all of them; when it stops, the next one does. */
 const users = new Set<Ctx>();
 function tend(ctx: Ctx): void {
-  ctx.style(WAIT);
+  unseen(ctx, WAIT, 15_000);
   // Roblox draws the resale part later than the rest: then the card moves up to it
   ctx.each("#asset-resale-data-container, #price-chart, #asset-resale-data-container :is(h1,h2,h3,h4)", () => { putCard(); });
 }

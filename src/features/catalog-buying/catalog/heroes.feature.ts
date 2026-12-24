@@ -31,7 +31,7 @@ export const feature: Feature = { on: "catalog.heroUnits", pages: ["catalog"], w
 export const start: Start = async (ctx) => {
   let own = location.search ? ALL : ""; // empty: the plain address. The id Roblox adds to that is "All", also if it is another one by then
   for (const press of ["pointerdown", "keydown"] as const) ctx.on(document, press, () => { own ||= ALL; }, { capture: true, passive: true }); // after a press the address can hold the category the user picked
-  if (!await ctx.find(RESULTS, 60_000) || !viewer()) return;
+  if (!await ctx.find(RESULTS) || !viewer()) return;
   const host = h("div", { id: "rx-hero" }), view = h("div", { class: "view" }, skeleton("box", { height: 392 })), stage = h("div", { class: "stage" }, view);
   mount(host, { css: CSS, signal: ctx.signal }).box.append(stage);
   /** Any search or filter: then the user wants results. */

@@ -3,7 +3,7 @@
 import { h, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
 import { button, mount } from "../../ui";
-import { ABOUT_WAIT, gameOf } from "./game.shared";
+import { gameOf, waitForAbout } from "./game.shared";
 import { parseEvents, past } from "./logic/events";
 import { page } from "./logic/read";
 
@@ -13,7 +13,7 @@ export const feature: Feature = { on: "games.events", pages: ["game"], when: { n
 const listed = (id: string) => !!document.querySelector(`#about :is(a[href$="/events/${id}"],a[href*="/events/${id}/"],a[href*="/events/${id}?"])`);
 
 export const start: Start = async (ctx) => {
-  ctx.style(ABOUT_WAIT);
+  waitForAbout(ctx);
   const game = await gameOf(ctx);
   if (!game) return;
   const now = Date.now(), url = `https://apis.roblox.com/virtual-events/v2/universes/${game.universeId}/experience-events?endsBefore=${encodeURIComponent(new Date(now).toISOString())}&visibility=public&limit=40`;

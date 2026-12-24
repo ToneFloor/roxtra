@@ -49,7 +49,8 @@ export const start: Start = async (ctx) => {
   studio.show = () => { void (host ? Promise.resolve() : open()).then(() => host?.scrollIntoView({ block: "nearest" })); };
   ctx.undo(() => { studio.show = null; life?.abort(); host?.remove(); });
 
-  const row = await ctx.find(ROW, 20_000);
+  await ctx.find(`${ROW},ul.item-cards-stackable`, 120_000); // Roblox's editor is drawn. A busy computer needs half a minute for it
+  const row = await ctx.find(ROW, 5000);
   if (ctx.signal.aborted) return;
   if (!row) { // Roblox changed the page: a button above the items
     const bar = h("div", { "data-rx": "studio-bar" }), root = mount(bar, { signal: ctx.signal, closed: true }), b = button({ label: "ROXTRA avatar tools", onPress: () => { void open(); } });

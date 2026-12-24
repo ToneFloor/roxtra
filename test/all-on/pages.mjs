@@ -112,6 +112,8 @@ const people = { [`https://users.roblox.com/v1/users/${THEM}`]: { id: THEM, name
 const NO3D = /^console: \[ROXTRA\] items\/view c: render error/; // no model is served here: said once, and the picture stays
 const rows = (html) => html.replace(/style="display:flex;padding:8px"/g, "").replace("</style>", ".groups-list-item{display:flex;padding:8px}</style>");
 
+/** The switches that hide or replace what others draw. */
+export const HIDES = /^(hide\.|ui\.hide|bar\.sidebar(Hidden|Tiny)|bar\.hidePlus|home\.hideTitle|chat\.noBadges|discover\.simple|catalog\.hideOwned|inventory\.redesign|avatar\.studio$|theme\.amoled|perf\.|retro\.)/;
 export const pages = [
   page("home", "/home", homePage().replace("</body>", () => `${chat}</body>`), homeRoutes(), { states: [["", null], ["tile", hover(".sdui-game-tile")]],
     known: [/button\.rx-qp "Play"/] }), // while the pointer is on a tile, Play stands over its line of numbers (servers.md)

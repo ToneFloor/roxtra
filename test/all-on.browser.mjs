@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { openBrowser } from "./browser.mjs";
 import { audit } from "./all-on/audit.mjs";
-import { pages, stored } from "./all-on/pages.mjs";
+import { HIDES, pages, stored } from "./all-on/pages.mjs";
 import { load } from "./kit.mjs";
 import { closeWelcome, store } from "./look/page.mjs";
 import { SETTINGS } from "./settings-ui/page.mjs";
@@ -21,8 +21,7 @@ const CHOICES = {
   "home.friendsOrder": "game,studio,online,offline", "home.width": "wide", "servers.joinMode": "closest", "home.rows": "1", "home.greetingSource": "both", "home.greetingMine": "Welcome back to the workshop", "notify.friendEvents": "both",
 };
 const switches = SETTINGS.filter((s) => s.type === "toggle").map((s) => s.id), all = (on) => Object.fromEntries(switches.map((id) => [id, on]));
-/** Two rounds, because some switches hide or replace what others draw. "all": really everything. "seen": without those, so that the rest is there to clash. */
-const HIDES = /^(hide\.|ui\.hide|bar\.sidebar(Hidden|Tiny)|bar\.hidePlus|home\.hideTitle|chat\.noBadges|discover\.simple|catalog\.hideOwned|inventory\.redesign|avatar\.studio$|theme\.amoled|perf\.|retro\.)/;
+/** Two rounds, because some switches hide or replace what others draw. "all": really everything. "seen": without those (HIDES), so that the rest is there to clash. */
 const ROUNDS = {
   all: { ...CHOICES, ...all(true), "presence.studio": false, "look.style": "stage", "look.accent": "pink", "look.menu": "top" },
   seen: { ...CHOICES, ...all(true), ...Object.fromEntries(switches.filter((id) => HIDES.test(id)).map((id) => [id, false])), "presence.offline": false, "home.rows": "wrap", "theme.background": "", "theme.roundness": "square", "streamer.preset": "streaming", "look.style": "daylight", "look.accent": "gold", "look.menu": "top" },

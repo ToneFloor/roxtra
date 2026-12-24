@@ -3,7 +3,7 @@ import { h, type Feature, type Start } from "../../core";
 import { short } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
-import { ABOUT_WAIT, feedsOf, gameOf } from "./game.shared";
+import { feedsOf, gameOf, waitForAbout } from "./game.shared";
 import { creatorGames } from "./logic/places";
 import { rows } from "./logic/read";
 import type { Creator } from "./logic/stats";
@@ -12,7 +12,7 @@ import { pic } from "./pic";
 export const feature: Feature = { on: { all: ["games.overview", "games.creatorMore"] }, pages: ["game"], when: { near: '[data-rx-slot="games/studio"]' }, slot: { at: ".rbx-tab-content > #about", where: "last", height: 300 } };
 
 export const start: Start = async (ctx) => {
-  ctx.style(ABOUT_WAIT);
+  waitForAbout(ctx);
   const game = await gameOf(ctx);
   if (!game || !ctx.slot) return;
   const by = await new Promise<Creator | null>((done) => { ctx.undo(() => done(null)); feedsOf(game.universeId).numbers.follow(ctx, 0, (n) => done(n.stats.creator)); });

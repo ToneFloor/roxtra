@@ -208,6 +208,15 @@ test("a page that arrives in pieces: what we put last ends up last, in our order
   box.append(add("late")); await page.calm(); assert.equal(ids(), "title,creator,one,two,late");
 });
 
+// Breaks if the pause counts from the feature's start: on a slow computer ours then stands alone at the top and jumps away; or if a part that Roblox never draws keeps ours hidden for good.
+test("unseen while Roblox draws: the rule stays until some time after the page has loaded", async () => {
+  await boot({}); const { unseen } = await load("core/loaded.ts"), timers = []; let loaded, text;
+  const ctx = { style: (t) => { text = t; return (t2) => { text = t2; }; }, after: (ms, run) => { timers.push([ms, run]); }, on: (at, type, run) => { assert.equal(at === window && type, "load"); loaded = run; } };
+  Object.defineProperty(document, "readyState", { value: "interactive", configurable: true }); unseen(ctx, "#a>#b", 3000);
+  assert.deepEqual([text, timers.length], ["#a>#b{visibility:hidden}", 0]); loaded(); assert.deepEqual([text, timers[0][0]], ["#a>#b{visibility:hidden}", 3000]); timers.pop()[1](); assert.equal(text, "");
+  Object.defineProperty(document, "readyState", { value: "complete", configurable: true }); unseen(ctx, "#a>#b", 3000); assert.equal(timers.length, 1);
+});
+
 test("an element taken away with the exit animation shows again when it is placed again", async () => {
   let ctx; const one = page.el("div", { id: "again" }), at = { at: "body", where: "last" };
   await boot({ a: ["games.badges", ["game"], "now", (c) => { ctx = c; }] });
