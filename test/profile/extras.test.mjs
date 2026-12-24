@@ -4,7 +4,7 @@ import test from "node:test";
 import { fakeChrome, load } from "../kit.mjs";
 const n = await load("", { code: `export * from "./features/profile/parse.shared"; export { parseSocial } from "./features/profile/socialLinks"; export * from "./features/profile/flag"; export * from "./features/profile/span"; export * from "./features/profile/insights.shared"; export * from "./features/profile/aboutParse"; export { readNote, saveNote } from "./features/profile/note"; export { outfitIn } from "./features/profile/inventoryBox.shared";` });
 const m = { ...n, normalizeNote: n.cleanNote, normalizeNotes: n.parseNotes, aggregateGames: (data) => n.parseGameStats({ data }), ownedCommunities: (data, uid) => n.parseOwned({ data }, uid), spanLabel: n.span };
-const P = { parseSocialLinks: n.parseSocial, parseFollowsYou: n.parseFollows, parseVerification: n.parseVerified, roleNames: n.parseRoles, communityIdFromHref: n.communityId };
+const P = { parseSocialLinks: n.parseSocial, parseFollowsYou: n.parseFollows, roleNames: n.parseRoles, communityIdFromHref: n.communityId };
 
 test("0.8.0's checks: insights, notes, creator stats, words", () => {
 // ── insights ──
@@ -95,14 +95,6 @@ test("parseFollowsYou reads isFollowed for that user only", () => {
   assert.equal(P.parseFollowsYou({ followings: [{ userId: 7, isFollowed: true }] }, 42), null);
   assert.throws(() => P.parseFollowsYou({}, 42)); // was: null. An answer without the list is unreadable, not "does not say"; both show nothing
   assert.equal(P.parseFollowsYou({ followings: [{ userId: 42 }] }, 42), null);
-});
-
-test("parseVerification", () => {
-  assert.equal(P.parseVerification({ data: [{ userId: 42, isVerified: true }] }, 42), true);
-  assert.equal(P.parseVerification({ data: [{ userId: 42, isVerified: false }] }, 42), false);
-  assert.equal(P.parseVerification({ data: [{ userId: 9, isVerified: true }] }, 42), null);
-  assert.equal(P.parseVerification({ data: [] }, 42), null);
-  assert.throws(() => P.parseVerification(null, 42)); // was: null, see above
 });
 
 test("roleNames + communityIdFromHref", () => {

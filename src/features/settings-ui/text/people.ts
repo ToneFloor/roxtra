@@ -45,7 +45,6 @@ export default {
   "profileExtras.extras": { title: "Extra details in About", short: "See available join dates, last activity, age group and games you played together." },
   "profile.socialLinks": { title: "Social links", short: "Show a player’s YouTube, Twitch, X, Discord and other links under their bio." },
   "profile.followsYou": { title: "Follows you", short: "Tag players who follow you next to their @username." },
-  "profile.idVerified": { title: "ID verification", short: "Say in the About dialog whether a player is ID verified." },
   "profile.communityRoles": { title: "Roles on community tiles", short: "Show the player’s role under each community on their profile." },
   "profile.rolimons": { title: "Collection value below the name", short: "Show Rolimons value and recent average price under the profile counts when the Limited items section is off or empty." },
   "profile.limiteds": { title: "Limited items on profiles", short: "Add a collection breakdown at the bottom of a profile, including item counts and value." },

@@ -38,7 +38,6 @@ Pages: P = `/users/N/profile`, F = Friends pages, H = Home, A = `/my/account#!/p
 | 13 | About: private note per player | `profileExtras.notes` | on | P |
 | 14 | Social links under the bio | `profile.socialLinks` | on | P |
 | 15 | "Follows you" after the @username | `profile.followsYou` | on | P |
-| 16 | About: ID verified / Not ID verified | `profile.idVerified` | on | P |
 | 17 | Their role under each community tile | `profile.communityRoles` | on | P |
 | 18 | Copy outfit panel: every item, owned or not, price, Plus estimate, resale price, balance after | `profile.copyOutfit` | on | P |
 | 19 | Wear what I own, optional Save as new outfit | `profile.copyOutfit` | on | P |
@@ -98,7 +97,6 @@ The 11 families in `userStores.ts` (`fr bm dc ev ps pn tg sv td tr of`) keep the
 | POST `apis/profile-insights-api/v1/multiProfileInsights` | 8, 9, 11 | two calls: `tc_info_boost`, `profile_info_boost`; signed in only |
 | POST `apis/profile-platform-api/v1/profiles/get` | 14 | About component; signed in only |
 | POST `friends/v1/user/following-exists` | 15 | `isFollowed` = they follow you |
-| GET `apis/talent/v1/users/verification?userIds=` | 16 | only when About opens. **Dead since at least 2026-12-24:** 503, and the Talent Hub itself sends people to the forum. Nothing shows then |
 | GET `groups/v1/users/N/groups/roles?includeLocked=true` | 12, 17 | same URL as tags: one request |
 | GET `games/v2/users/N/games` (4 pages of 50), `games/v1/games?universeIds=` (50) | 11, 12 | shows "200+" when cut |
 | POST `presence/v1/presence/users` | 11 | last online is often left out |
@@ -552,7 +550,7 @@ The code was written new in December 2026, from descriptions only: `../CLEANROOM
 - Status: no question to the text filter of game updates. It sent the whole About text to an address made for something else. Roblox filters the text itself; the bubble shows what Roblox kept.
 - Hidden experiences: when Roblox did not send all public ones, ROXTRA says it can't compare. The reference then called public ones hidden.
 - Badges: the question names each one; the run ends at the first answer that does not come and reads the list again. No saved record of a run: removing a badge that is gone already does nothing.
-- "No age check found" is never said: the item can be removed, and it would stand beside "ID verified". A friend's age band replaces "Age checked".
+- "No age check found" is never said: the item can be removed. A friend's age band replaces "Age checked".
 - Pictures: the largest size, no size list.
 
 **Private parts:** `friends`: status messages and "Friended from"; `roxtra`: your playtime.

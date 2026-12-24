@@ -508,7 +508,6 @@ Changed after it:
 | rxsettings | made-up events save nothing | also: open no list and no question | stricter |
 | rovalraports | the notice is at the top | it is all in view and clear of the chat bar | every message stands at the bottom in the middle now |
 | rovalraports | `data-rx-hide` on the page lists four names | gone; the four hidden things are still checked one by one | the styles are only there when a switch is on |
-| rovalraports | "ID verificationID verified" | the same words, spaces ignored | the row is drawn differently |
 
 | rxsettings | "Create a theme" is pressed a second time over an open draft | only when the button is there. Replacing the whole layout must still keep the draft | the creator takes the panel's place |
 | rxsettings | the panel beside the open creator shows the other page's theme, and "Take off" is pressed there | the same after closing the creator (Close, Discard changes) | the same |
@@ -518,7 +517,6 @@ Every reset is followed by a press in the kit's window (decision 45). The mocks 
 ### Can't tell from here
 - **look:** when has the theme pack panel drawn itself? We take three frames of the same height, 12 at most. A promise from `themePacks()` would be exact.
 - **games:** the title "Shut down all servers?" and the danger button are 0.8.0's words. Your Status does not give yours.
-- **profile:** the text of `#rx-idv` in Roblox's About window.
 - **home-friends:** that the hover card shows the display name as an element of its own, and item pictures inside links to the catalog.
 
 ### Size

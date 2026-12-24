@@ -120,7 +120,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | bulkBadgeRemoverEnabled | Bulk badge removal | ported `inventory.bulkBadges` | off by default; own window, the confirm names every badge |
 | unfriendDetectorEnabled | Unfriend detector | has `friends.unfriendNotice` | |
 | PrivateServerBulkEnabled | Bulk private server actions | ported `servers.privateBulk` | default OFF, asks first; on or off only, never renews |
-| idVerificationBadgeEnabled | ID verified | ported `profile.idVerified` | |
+| idVerificationBadgeEnabled | ID verified | out again (1.1.0) | Roblox closed the service that told it |
 | ageVerificationBadgeEnabled | Age checked | ported `profile.ageChecked` | one row with the age band; never says "not checked" |
 | statusBubbleEnabled (+ home, images) | Status bubble | ported `profile.status`, `profile.statusHome`, `profile.statusEdit` | the `s:` line of the About text; pictures are backend |
 | donationbuttonEnable | Donation button (passes in user games) | ported `profile.passes` | in "Explore"; read only, opens Roblox's pass page |
@@ -326,7 +326,6 @@ showUserAgeEnabled: has `profileExtras.extras` (age band).
 |---|---|---|---|
 | `profile.socialLinks` | on | features/profile/socialLinks.js | src/content/profileMore.ts, src/shared/profileMore.ts |
 | `profile.followsYou` | on | features/profile/header/followsYou.js | same |
-| `profile.idVerified` | on | features/profile/header/idVerificationBadge.js | same |
 | `profile.communityRoles` | on | features/profile/grouprole.js | same |
 | `games.altText` | on | features/games/thumbnails/altText.js | src/content/gameTools.ts, src/shared/gameTools.ts |
 | `games.badgeQuota` | off | features/games/freeBadgeQuota.js | same |

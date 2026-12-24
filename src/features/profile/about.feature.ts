@@ -1,4 +1,4 @@
-// Up to nine sections in Roblox's own About dialog, the one behind "more". Each asks for itself, comes when it has something to say, and goes when its setting goes.
+// Up to eight sections in Roblox's own About dialog, the one behind "more". Each asks for itself, comes when it has something to say, and goes when its setting goes.
 import { h, type Child, type Ctx, type Feature, type SettingId, type Start } from "../../core";
 import { passes } from "../../core/again";
 import { date, players, short } from "../../core/format";
@@ -6,7 +6,7 @@ import { thumb } from "../../core/lookups";
 import { pages, read, viewer } from "../../core/net";
 import { mask, tip } from "../../ui";
 import { toast } from "../../ui/toast.shared";
-import { parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified } from "./aboutParse";
+import { parseGameIds, parseGameStats, parseOnline, parseOwned } from "./aboutParse";
 import { insights } from "./insights.shared";
 import { keep, Newer, noteBox, readNote, saveNote } from "./note";
 import { ABOUT_HEAD, account, enter, exit, memberships, MORE, pageCss } from "./page.shared";
@@ -16,7 +16,7 @@ import { picture } from "./row.shared";
 import { span } from "./span";
 
 export const feature: Feature = {
-  on: { any: [{ all: ["profileExtras.enabled", { any: ["profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes"] }] }, "profile.idVerified", "profile.ageChecked", "profile.friendedFrom"] },
+  on: { any: [{ all: ["profileExtras.enabled", { any: ["profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes"] }] }, "profile.ageChecked", "profile.friendedFrom"] },
   pages: ["profile"], when: { hover: MORE },
 };
 
@@ -24,7 +24,6 @@ const CSS = `
 #rx-about{display:flex;flex-direction:column}#rx-about>[data-rx][hidden],#rx-about[hidden]{display:none}
 #rx-about h3{margin:0 0 4px}#rx-about p{margin:0;overflow-wrap:anywhere}#rx-about a{color:var(--rx-text-strong)}
 #rx-about :is(a,button):focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px;border-radius:var(--rx-r1)}
-.rx-idv-on{color:var(--rx-pos)}
 #rx-about .rx-list{display:flex;flex-wrap:wrap;gap:12px 8px;margin-top:8px}#rx-about .rx-list+p{margin-top:8px;color:var(--rx-text-muted)}
 #rx-about .rx-list a{width:64px;text-align:center;text-decoration:none;font-size:12px;line-height:16px}
 #rx-about .rx-list a>span:last-child{display:block;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -36,13 +35,13 @@ const CSS = `
 #rx-about .rx-kept{white-space:pre-wrap}.rx-kept button{padding:0;border:0;background:none;color:var(--rx-text-strong);font:inherit;text-decoration:underline;cursor:pointer}
 #rx-about textarea{display:block;width:100%;padding:8px 12px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);font:inherit;resize:vertical}`;
 
-const TITLES = { joined: "Joined", online: "Last online", mutual: "Mutual friends", origin: "How you became friends", age: "Verified age", together: "You play together most", creator: "Creator", note: "Private note", verified: "ID verification" };
+const TITLES = { joined: "Joined", online: "Last online", mutual: "Mutual friends", origin: "How you became friends", age: "Verified age", together: "You play together most", creator: "Creator", note: "Private note" };
 type Key = keyof typeof TITLES;
 const ABOUT_FRIENDS: readonly Key[] = ["online", "mutual", "origin", "together", "note"];
 const MOST_MUTUAL = 40; // about six rows of faces
 const PAGE = 50, MOST_GAMES = 200; // Roblox's page, and four of them: nearly every creator has fewer
 const AGE_ITEMS = [119934643965525, 121199209890990]; // Roblox gives one of these to somebody whose age it checked
-const SETTINGS: readonly SettingId[] = ["profileExtras.enabled", "profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes", "profile.idVerified", "profile.ageChecked", "profile.friendedFrom"];
+const SETTINGS: readonly SettingId[] = ["profileExtras.enabled", "profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes", "profile.ageChecked", "profile.friendedFrom"];
 
 /** Short numbers and a "+" for "at least", so not the core's `many`. */
 const many = (n: number, one: string, more: string, plus = "") => `${short(n)}${plus} ${n === 1 && !plus ? one : more}`;
@@ -188,12 +187,6 @@ export const start: Start = (ctx) => {
           show("note", mine.el);
         } catch { if (live()) show("note", h("p", null, "Your notes can't be read right now. They are not changed.")); }
       })() },
-      { on: () => !!me && ctx.get("profile.idVerified"), clear: () => { parts.get("verified")!.removeAttribute("id"); hide("verified"); }, load: ask(async (live) => {
-        const yes = await read(ctx, `https://apis.roblox.com/talent/v1/users/verification?userIds=${uid}`, { retry: false, maxAge: 300_000, parse: (v) => parseVerified(v, uid) });
-        if (!live() || yes === null) return;
-        parts.get("verified")!.id = "rx-idv";
-        show("verified", h("p", yes ? { class: "rx-idv-on" } : null, yes ? "ID verified" : "Not ID verified"));
-      }) },
     ]);
     return { box, check: () => { if (shown.has("joined") && saysJoined(dialog)) hide("joined"); }, update: (over) => { update(over); if (over) void take?.(); } };
   }
