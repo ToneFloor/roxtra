@@ -7,12 +7,16 @@ import { followsBody, followsUrl, insightsBody, insightsUrl, rolesUrl, tradeUrl,
 export const feature: Feature = { on: { any: ["profile.wearing", "profile.communityRoles", "profile.sendTrade", "profile.followsYou", { all: ["profileExtras.enabled", "profileExtras.friends"] }] }, pages: ["profile"], when: "dom" };
 
 export const start: Start = (ctx) => {
-  const uid = ctx.page.id, me = viewer(), parse = (): null => null, no = (): void => {}; // a failure is told by the part that needs the answer
+  const uid = ctx.page.id, me = viewer(), all = { maxAge: 300_000 }, mine = { private: true, retry: false } as const;
   if (!uid) return;
-  if (ctx.get("profile.wearing")) void read(ctx, wornUrl(uid), { parse, maxAge: 300_000 }).catch(no);
-  if (ctx.get("profile.communityRoles")) void read(ctx, rolesUrl(uid), { parse, maxAge: 300_000 }).catch(no);
+  // our Currently Wearing is higher than Roblox's and comes a moment after it: its room is there from the start
+  const room = ctx.style(""), fit = () => room(ctx.get("profile.wearing") ? ".profile-currently-wearing:not(:has(>#rx-wear)){min-height:334px}" : "");
+  fit(); ctx.watch(["profile.wearing"], fit);
+  const ask = (on: boolean, url: string, o: { maxAge?: number; body?: unknown; private?: true; retry?: false }) => { if (on) void read(ctx, url, { parse: () => null, ...o }).catch(() => {}); }; // a failure is told by the part that needs the answer
+  ask(ctx.get("profile.wearing"), wornUrl(uid), all);
+  ask(ctx.get("profile.communityRoles"), rolesUrl(uid), all);
   if (!me || me === uid) return;
-  if (ctx.get("profile.sendTrade")) void read(ctx, tradeUrl(uid), { private: true, retry: false, parse }).catch(no);
-  if (ctx.get("profile.followsYou")) void read(ctx, followsUrl, { body: followsBody(uid), private: true, retry: false, parse }).catch(no);
-  if (ctx.get("profileExtras.enabled") && ctx.get("profileExtras.friends")) void read(ctx, insightsUrl, { body: insightsBody([uid], "tc_info_boost"), private: true, retry: false, parse }).catch(no);
+  ask(ctx.get("profile.sendTrade"), tradeUrl(uid), mine);
+  ask(ctx.get("profile.followsYou"), followsUrl, { ...mine, body: followsBody(uid) });
+  ask(ctx.get("profileExtras.enabled") && ctx.get("profileExtras.friends"), insightsUrl, { ...mine, body: insightsBody([uid], "tc_info_boost") });
 };

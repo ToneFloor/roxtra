@@ -11,10 +11,10 @@ export const feature: Feature = { on: { any: ["profile.wearing", "profile.friend
 export const start: Start = (ctx) => {
   ctx.style(`.profile-content{display:flex;flex-direction:column}
 .profile-content>*{order:6;min-width:0}
-.profile-content>.profile-currently-wearing{order:1}
+.profile-currently-wearing{order:1}
 ${FRIENDS},#rx-friends{order:2}
-.profile-content>.profile-communities{order:3}
-.profile-content>.profile-favorite-experiences{order:4}
+.profile-communities{order:3}
+.profile-favorite-experiences{order:4}
 #rx-limiteds{order:7}#rx-pinv{order:9}
 .profile-communities .scroll-arrow{top:56px!important;bottom:auto!important}`);
   unseen(ctx, ".profile-content:not(:has(>:not([id^=rx-],[data-rx-slot],[class^=rx-])))>*", 5000);
