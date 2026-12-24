@@ -1,6 +1,7 @@
 // The left menu: small, pinned, or opened and closed with Roblox's own menu button.
 import type { Feature, Start } from "../../../core";
 import { saveSettings } from "../../../core/settings/save";
+import { MENU } from "../shapes";
 import { LARGE, MENU_BTN, menuShown, ownsMenuButton, sidebarCss, type BarOpts } from "./sidebar";
 
 export const feature: Feature = { on: { any: ["bar.sidebarTiny", "bar.sidebarToggle", "bar.sidebarPinned"] }, pages: "*", when: "now" };
@@ -43,7 +44,7 @@ export const start: Start = (ctx) => {
       if (want) { if (want !== has) row.setAttribute("title", want); titles.set(row, want); } else { if (has !== null) row.removeAttribute("title"); titles.delete(row); }
     }
   };
-  ctx.each("#left-navigation-container nav>ul", (menu) => {
+  ctx.each(`${MENU} nav>ul`, (menu) => {
     menus.add(menu); name(menu, now().tiny);
     const o = new MutationObserver(() => { if (now().tiny) name(menu, true); }); // only this list: a name can come after its row
     o.observe(menu, { childList: true, subtree: true, characterData: true });

@@ -72,6 +72,14 @@ await checks(() => b.close(), {
     await until(async () => (await stored(b, "roxtra.settings"))["bar.sidebarHidden"], true, "remembered"); await btn.evaluate((x) => x.click()); await p.waitForTimeout(300); assert.equal(await btn.getAttribute("aria-expanded"), "false", "a script can't");
     await b.set({ "bar.sidebarToggle": false, "bar.sidebarHidden": false }); await p.close();
   },
+  async "Messages and Avatar have the menu without a box around it: the same order, small and closed there too"() {
+    await store(b, { "roxtra.layout": layout({ sidebar: list({ order: ["/trades", "/home"], hidden: ["/users/friends"] }) }) }); await b.set({ "bar.sidebarTiny": true, "bar.sidebarToggle": true });
+    const p = await b.page("/x", sitePage({ bare: true })), nav = p.locator(".left-nav"), left = () => p.locator("#container-main").evaluate((e) => e.getBoundingClientRect().x);
+    await until(() => p.locator("main nav>ul>li").evaluateAll((l) => l.filter((x) => x.offsetHeight).sort((x, y) => x.getBoundingClientRect().y - y.getBoundingClientRect().y).map((x) => x.querySelector("a").getAttribute("href")).join()), "/users/profile,/trades,/home,/my/avatar,/plus", "order");
+    await until(async () => [await nav.evaluate((e) => e.offsetWidth), await left()], [73, 73], "small, and the page moves up to it");
+    const btn = p.locator(".menu-button"); await until(() => btn.getAttribute("aria-expanded"), "true", "open"); await btn.click(); await until(async () => [await style(nav, "visibility"), await left()], ["hidden", 0], "closed, and the page has its room");
+    await b.set({ "bar.sidebarTiny": false, "bar.sidebarToggle": false, "bar.sidebarHidden": false }); await until(left, 289, "Roblox's own again"); await p.close();
+  },
   async "game rows: size and lock"() {
     await b.set({ "list.cardSize": "compact", "list.lockScroll": true });
     const p = await b.page("/home", sitePage({ content: `<div id="scroll" style="overflow-x:auto;width:300px"><div id="row" style="display:flex;width:900px"><div id="collection-carousel-item" style="width:150px;height:90px">Game</div></div></div>` }));

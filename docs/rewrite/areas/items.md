@@ -92,13 +92,13 @@ None. The area never talks to the background worker.
 | `GET economy/v2/assets/{id}/details` | Updated, Sales, File | Dates, sales, type id, creator. Limit unknown |
 | `GET apis/marketplace-sales/v1/item/{collectibleItemId}/resale-data` | Limiteds | Current RAP and history |
 | `GET economy/v1/assets/{id}/resale-data` | fallback for Limiteds without a collectible id | **Frozen since 2025-01-31** |
-| `GET itemconfiguration/v1/items/price-floor?...` | logged in | 401/403 logged out: hide quietly. Heads ask as type 2; full masks use a fixed `categoryId` |
+| `GET itemconfiguration/v1/items/price-floor?...` | logged in | 401/403 logged out: hide quietly. Heads ask as type 2; full masks use a fixed `categoryId`. **2026-12-24: 404 for every kind on the one account tried, so no floor shows there.** `creationType=2` answers, but that is the floor for items made inside games: do not switch |
 | `GET catalog/v1/assets/{id}/bundles?limit=25` | Item | |
 | `POST apis/marketplace-items/v1/items/details` | collectible with no game listed | Answer is an array or `{data}` |
 | `GET games/v1/games?universeIds=` | sold in games | 8 at most |
 | `GET avatar/v1/avatar-inventory?sortOption=recentAdded\|recentEquipped` | click only | 100 per page, 8 pages per sort. The live `recentAdded` answer had no `lastEquipTime`, hence the second scan |
 | `GET friends/v1/users/{me}/friends`, then `GET inventory/v1/users/{f}/items/{type}/{id}/is-owned` | click only | No batch exists. 100 friends at most, 8 at a time, stop on 429. 403 = private inventory |
-| `GET develop/v1/assets/{id}/saved-versions?limit=25` | click only | The logged-in shape was never seen; field names are read tolerantly |
+| `GET develop/v1/assets/{id}/saved-versions?limit=25` | click only | `assetVersionNumber`, `created`, `isPublished`, in pages (read 2026-12-24). Limits: 10, 25, 50, 100 |
 | `GET groups/v1/users/{me}/groups/roles` | version list on community items | Rank 254 and up = owner or admin |
 | `GET assetdelivery/v2/assetId/{id}[/version/{n}]`, then the CDN link | click only | Newer items answer 401 logged out. The link is `*.rbxcdn.com` or `*.roblox.com`; fetch it **without** cookies |
 | `GET thumbnails/v1/assets-thumbnail-3d?assetId=` | "Item only" | 403 logged out. `Pending` needs polling (6 × 1.5 s) |
@@ -410,7 +410,8 @@ Seen in a real Chromium with a stand-in Roblox only: the four browser checks bel
 - One row for Download (`files/createStore.feature.ts`) and Favourite, and Download sits inside the off-sale card. Either one alone keeps its own place.
 - The favourite is sent by the worker: catalog.roblox.com gives create.roblox.com no token. The message carries the account that saw the question.
 - What works there: `read`, `whoIs` (asks Roblox, the page does not say), `download` from file servers, `f/` files, worker messages with an own `from`. What does not: `write` to catalog.roblox.com, `from: "roblox"`.
-- The store page's test ids were read signed out on 2026-12-21. **Guesses:** the version history table and the animated image's file (both from RoValra).
+- The store has two pages: one for signed-in visitors (read on 2026-12-24) and one for signed-out ones (read on 2026-12-21). `parse.ts` knows the buttons of both.
+- **Guess:** the animated image's file. The version history table was read on 2026-12-24.
 - Checks: `test/items/create.browser.mjs`, `create.test.mjs`.
 
 ### Built later: four features RoValra has too (decision 48)

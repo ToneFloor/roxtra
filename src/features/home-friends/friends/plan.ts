@@ -63,9 +63,9 @@ export function plan(cards: readonly Card[], d: Data, key: FilterKey, sort: Sort
   return { order: new Map(sorted.map((c, i) => [c.id, i])), hidden: new Set(cards.filter((c) => !matches(c, key, d)).map((c) => c.id)) };
 }
 
-/** Ids from the Trusted friends answer: `{ data: [{ id | userId | targetId }] }` or a bare list. Null: not a list, so it says "could not load". */
-export function parseTrusted(json: unknown): Set<number> | null {
-  const rows = isObj(json) ? json["data"] : json;
-  if (!Array.isArray(rows)) return null;
-  return new Set(list(rows).map((r) => id(isObj(r) ? r["id"] ?? r["userId"] ?? r["targetId"] : r)).filter((n) => n !== null));
+/** One page of the Trusted friends answer. Not a list: it throws, so the page says "could not load" and never "nobody". */
+export function parseTrusted(json: unknown): { items: number[]; next: string | null } {
+  const { PageItems: rows, NextCursor: next } = isObj(json) ? json : {};
+  if (!Array.isArray(rows)) throw new Error("no list");
+  return { items: list(rows).map((r) => id(isObj(r) ? r["id"] : null)).filter((n) => n !== null), next: typeof next === "string" && next ? next : null };
 }

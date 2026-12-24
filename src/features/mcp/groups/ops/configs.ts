@@ -1,7 +1,8 @@
 // roxtra_configs: an experience's config repositories and its experiments. roxtra_analytics, the part that uses the browser's login.
-import { isObj, type Obj, qs } from "../../worker/value";
+import type { Fetch } from "../../worker/roblox";
+import { isObj, type Obj, posInt, qs } from "../../worker/value";
 import { cursor, maybeText, single, text, wordId } from "../args";
-import { type Action, call, idOf, req } from "../kit";
+import { type Action, call, get, idOf, req, stop } from "../kit";
 import { AP, body, limit, look, looks } from "./shared";
 
 const universe = (p: Obj) => idOf(p, "universeId"), CONFIGS = `${AP}/creator-configs-public-api/v1`;
@@ -28,6 +29,11 @@ export const configs: Record<string, Action> = {
 const alerts = (p: Obj) => `${AP}/analytics-alert-control-plane/v1/resource/Universe/id/${universe(p)}/alerts`, boards = (p: Obj) => `${AP}/analytics-custom-dashboards/v1/universes/${universe(p)}/custom-dashboards`;
 const prices = (p: Obj) => `${AP}/price-experimentation-api/v2/universes/${universe(p)}`, insights = (p: Obj) => `${AP}/universe-analytics-insights/v2/universes/${universe(p)}/insights`;
 const REVIEWS = `${AP}/player-generated-reviews-service/v1/channels/experience-discovery-page`;
+/** Reviews hang on the main place: with the experience's own id Roblox answers 403 (24 December 2026). */
+async function mainPlace(universeId: number, f: Fetch): Promise<number> {
+  const d = await get(`https://games.roblox.com/v1/games?universeIds=${universeId}`, f), game: unknown = isObj(d) && Array.isArray(d.data) ? d.data[0] : null;
+  return posInt(isObj(game) ? game.rootPlaceId : null) ?? stop("bad_response", "Roblox did not name this experience's main place. Pass that place as assetId.");
+}
 const next = (p: Obj) => qs({ limit: limit(p), cursor: cursor(p) }), tokens = (p: Obj) => qs({ pageSize: limit(p), pageToken: cursor(p) });
 export const analytics: Record<string, Action> = {
   insights: look((p) => req("GET", insights(p) + next(p))),
@@ -42,8 +48,7 @@ export const analytics: Record<string, Action> = {
   play_sessions: look((p) => req("POST", `${AP}/universe-session-metadata-service/v1/universes/${universe(p)}/play-sessions/query`, body(p))),
   price_experiments: looks((p) => { const one = `${prices(p)}/experiments/${wordId(p, "experimentId")}`; return { summary: req("GET", `${one}/summary`), products: req("GET", `${one}/product-details${tokens(p)}`) }; }),
   product_volumes: look((p) => req("POST", `${prices(p)}/product-transaction-volumes:batchGet`, body(p))),
-  // Guess: this channel's asset is the experience itself. If not, the chat passes assetId.
-  reviews: look((p) => { single(p, "assetId", "universeId"); return req("GET", `${REVIEWS}/assets/${idOf(p, p.assetId !== undefined ? "assetId" : "universeId")}/reviews${next(p)}`); }),
+  reviews: call(async (p, f) => { single(p, "assetId", "universeId"); return req("GET", `${REVIEWS}/assets/${p.assetId !== undefined ? idOf(p, "assetId") : await mainPlace(universe(p), f)}/reviews${next(p)}`); }),
   review_report: call((p) => req("POST", `${REVIEWS}/reviews/${wordId(p, "reviewId")}/report`, { category: text(p, "category", 200), description: maybeText(p, "description", 1000, 1) })),
   creator_stats: look((p) => req("GET", `https://economycreatorstats.roblox.com/v1/universes/${universe(p)}/stats${qs({ Type: text(p, "statType", 200), StartTime: maybeText(p, "startTime", 200, 1), EndTime: maybeText(p, "endTime", 200, 1) })}`)),
 };

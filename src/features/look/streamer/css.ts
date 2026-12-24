@@ -12,10 +12,13 @@ const COVERS: Record<Part, { gone?: readonly string[]; blur?: readonly string[] 
     "#navigation-robux-container", "#navigation-robux-mobile-container", "#nav-robux-amount", "#nav-robux-balance", "#navbar-robux", "#nav-funds-balance",
     "#buy-robux-popover-menu .dropdown-wallet-section", ".modal .text-footer:has(.icon-robux-gray-16x16)", ".message-message-block:has(.icon-robux-gray-16x16)",
     ".group-detail-stats:has(.icon-robux-28x28)", "#rx-navbal", ".rx-gx-funds",
+    "#transactions-web-app .balance-label > span", "#rbx-unified-purchase-heading :is([class*=robux],[class*=robux] + span)", // the purchase window's heading holds the balance
+    ".balance-disclaimer-text [class*=robux]", ".foundation-web-dialog-content .text-caption-medium :is([class*=robux],[class*=robux] + span)", // the cart and its last window: "Your balance after this ..."
+    "#robux-redesign-page [data-section-type$='_TRANSFERS'] .icon-filled-robux + *",
   ] },
   ownName: { blur: [
-    "#left-navigation-container a[href*='/users/'][href*='/profile']", "#navigation-account-switcher-container",
-    ".age-bracket-label-username", ".age-bracket-label", "h1.user-name-container",
+    ".left-nav a[href*='/users/'][href*='/profile']", "#navigation-account-switcher-container",
+    ".age-bracket-label-username", ".age-bracket-label", "h1.user-name-container", "#transactions-web-app .transactions-title-with-input > a",
   ] },
   friends: { gone: ["#rx-peek[data-kind='player']"], blur: [
     ".friends-carousel-tile", ".friend-tile", "#friends-container .friend-card", ".avatar-card", ".avatar-card-container",
@@ -32,7 +35,8 @@ const COVERS: Record<Part, { gone?: readonly string[]; blur?: readonly string[] 
   amounts: { blur: ["#transactions-web-app .summary", "#transactions-web-app table"] },
   trades: { blur: [".trade-row", ".trade-list-detail-offer", ".trade-request-window-offers", ".trade-request-window-offer", ".robux-line", "[data-rx-tn]"] },
   servers: { gone: ["#rx-priv-box", "#rx-ps"], blur: [
-    ".server-id-text", ".rbx-private-game-server-item", "input[value*=privateServerLinkCode]", "a[href*=privateServerLinkCode]",
+    ".server-id-text", ".rbx-private-game-server-item", "input[value*=privateServerLinkCode]", "#join-link", "a[href*=privateServerLinkCode]",
+    "#running-game-instances-container .justify-between:has(a[href*='/users/'])", // the new list has no class of its own: a row is the one with its owner
   ] },
   personal: { gone: [
     "#account-field-phone", "#MonthDropdown", "#DayDropdown", "#YearDropdown", // anywhere on the site

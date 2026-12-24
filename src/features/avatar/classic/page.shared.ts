@@ -1,6 +1,8 @@
 // Roblox's own editor on /my/avatar, as seen by the tools around it.
 import type { Ctx } from "../../../core";
 
+/** The box with the items under the tabs. Roblox has it inside the tab row's box or, since 24 December 2026, beside it. */
+export const ITEMS = ":is(.right-wrapper,.right-panel)>.tab-content";
 /** A card in Roblox's grids and the thing it shows. */
 export const THUMB = ".item-card-thumb[data-thumbnail-target-id]", CARD = "li.item-card, li.list-item, .item-card-container";
 export const thumbOf = (card: Element): HTMLElement | null => card.querySelector<HTMLElement>(THUMB);

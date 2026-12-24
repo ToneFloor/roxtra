@@ -188,15 +188,13 @@ t("groupWorn: clothing / accessories / body / animations", () => {
   assert.deepEqual(g.map((x) => [x.key, x.items.map((a) => a.id)]), [["clothing", [2, 3]], ["accessories", [1]], ["body", [5, 7]], ["animations", [6]]]);
 });
 t("recent lists: parse, skip outfits and junk, urls, filter", () => {
-  const r = E.parseRecent({ data: [{ id: 1, name: "Cap", type: "Asset", assetType: { id: 8, name: "Hat" } }, { id: 2, name: "Fit", type: "Outfit" }, { id: "x" }, { id: 3, name: "Tee", assetType: { id: 2, name: "T-Shirt" } }] });
-  assert.deepEqual(r.map((i) => [i.id, i.typeId]), [[1, 8], [3, 2]]);
-  assert.deepEqual(E.parseRecent(null), []);
-  const a = E.parseAdded({ avatarInventoryItems: [{ itemId: 7, itemName: "Hair", itemCategory: { itemType: 1, itemSubType: 41 } }, { itemId: 8, itemName: "Bundle", itemCategory: { itemType: 2, itemSubType: 1 } }], nextPageToken: "abc" }, (t2) => (t2 === 41 ? "Hair Accessory" : "?"));
+  assert.deepEqual(E.parseRecent(null), { items: [], next: null });
+  const a = E.parseRecent({ avatarInventoryItems: [{ itemId: 7, itemName: "Hair", itemCategory: { itemType: 1, itemSubType: 41 } }, { itemId: 8, itemName: "Bundle", itemCategory: { itemType: 2, itemSubType: 1 } }], nextPageToken: "abc" }, (t2) => (t2 === 41 ? "Hair Accessory" : "?"));
   assert.deepEqual(a, { items: [{ id: 7, name: "Hair", typeId: 41, typeName: "Hair Accessory" }], next: "abc" });
-  const kinds = [...new URL(E.addedUrl()).searchParams].filter(([k]) => k.endsWith("ItemSubType")).map(([, v]) => Number(v));
+  const kinds = [...new URL(E.recentUrl("recentAdded")).searchParams].filter(([k]) => k.endsWith("ItemSubType")).map(([, v]) => Number(v));
   assert.equal(kinds.length, 38); assert.deepEqual(kinds.filter((t) => [56, 57, 58].includes(t)), [], "one of these, and Roblox refuses the whole list");
-  const u = new URL(E.addedUrl("tok", [8, 11]));
-  assert.equal(u.host, "avatar.roblox.com"); assert.equal(u.searchParams.get("sortOption"), "recentAdded"); assert.equal(u.searchParams.get("itemCategories[1].ItemSubType"), "11"); assert.equal(u.searchParams.get("pageToken"), "tok");
+  const u = new URL(E.recentUrl("recentEquipped", "tok", [8, 11]));
+  assert.equal(u.host, "avatar.roblox.com"); assert.equal(u.searchParams.get("sortOption"), "recentEquipped"); assert.equal(u.searchParams.get("itemCategories[1].ItemSubType"), "11"); assert.equal(u.searchParams.get("pageToken"), "tok");
   const items = [{ id: 1, name: "Red Cap", typeId: 8 }, { id: 2, name: "Blue Shirt", typeId: 11 }, { id: 3, name: "Idle", typeId: 51 }];
   assert.deepEqual(E.filterQuick(items, "cap", "all").map((i) => i.id), [1]);
   assert.deepEqual(E.filterQuick(items, "", "clothing").map((i) => i.id), [2]);

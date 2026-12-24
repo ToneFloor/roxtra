@@ -1,5 +1,5 @@
 // The modes of Roblox's left menu as CSS, and who its menu button belongs to. No page and no settings here.
-import { BODY, time } from "../shapes";
+import { BODY, MENU, time } from "../shapes";
 
 export type BarOpts = { tiny: boolean; toggle: boolean; hidden: boolean; pinned: boolean };
 /** Roblox's own numbers: from this window width on its menu always stands open, and this is how wide it is. */
@@ -8,17 +8,17 @@ export const LARGE = 1141, FULL_W = 289;
 export const TINY_W = 73;
 export const MENU_BTN = ".rbx-nav-collapse .menu-button";
 
-const NAV = "#left-navigation-container .left-nav", ROW = `${NAV} nav>ul>li`, LINK = `${ROW}>:is(a,button)`, WIDE = `(min-width:${LARGE}px)`;
+const ROW = `${MENU} nav>ul>li`, LINK = `${ROW}>:is(a,button)`, WIDE = `(min-width:${LARGE}px)`;
 // Weak on purpose: a look that puts the menu along the top keeps 0
-const keep = (w: number) => `.no-gutter-ads.logged-in{--left-nav-reserved-width:${w}px!important}`;
+const keep = (w: number) => `:is(.no-gutter-ads,.nav-slots).logged-in{--left-nav-reserved-width:${w}px!important}`;
 const button = (display: string) => `${BODY} ${MENU_BTN}{display:${display}!important}`;
 
 // The column still scrolls, but without a bar: that would take the icons' room. `display` stays weak, so a row that somebody hides stays hidden.
 // Roblox draws the user's own picture bigger than an icon
 // A count ends 8 px past the icon, measured from the middle: along the top the link is only as wide as the icon, and the next link must not cover the count
-const TINY = `${NAV},${NAV}>div{box-sizing:border-box;width:${TINY_W}px!important}
-${NAV}>div,${NAV}>div>:first-child{scrollbar-width:none!important;overflow-x:hidden!important}
-${NAV}>div>:first-child{width:${TINY_W - 1}px!important}${NAV}>div>:first-child>div{padding-left:0!important;padding-right:0!important}
+const TINY = `${MENU},${MENU}>div{box-sizing:border-box;width:${TINY_W}px!important}
+${MENU}>div,${MENU}>div>:first-child{scrollbar-width:none!important;overflow-x:hidden!important}
+${MENU}>div>:first-child{width:${TINY_W - 1}px!important}${MENU}>div>:first-child>div{padding-left:0!important;padding-right:0!important}
 ${LINK}{display:flex;position:relative;box-sizing:border-box;width:100%;justify-content:center;gap:0;padding-left:0!important;padding-right:0!important}
 ${LINK}>span:first-of-type{flex:none;margin-left:0;margin-right:0}
 ${ROW}:first-child>a>span:first-of-type,${ROW}:first-child>a>span:first-of-type img{width:40px!important;height:40px!important}
@@ -32,10 +32,10 @@ export function sidebarCss({ tiny, toggle, hidden, pinned }: BarOpts): string {
   if (toggle) {
     here(button("inline-block"));
     // Not !important: "Reduce animations" must win
-    css.push(`@media ${pinned ? "" : `${WIDE} and `}(prefers-reduced-motion:no-preference){${NAV}{transition:transform ${time(3)},visibility ${time(3)}}}`);
+    css.push(`@media ${pinned ? "" : `${WIDE} and `}(prefers-reduced-motion:no-preference){${MENU}{transition:transform ${time(3)},visibility ${time(3)}}}`);
   } else if (pinned) css.push(button("none"));
-  if (closed) here(`${NAV}{visibility:hidden!important;transform:translateX(-100%)!important}`);
-  else if (pinned) css.push(`${NAV}{visibility:visible!important;transform:none!important}`);
+  if (closed) here(`${MENU}{visibility:hidden!important;transform:translateX(-100%)!important}`);
+  else if (pinned) css.push(`${MENU}{visibility:visible!important;transform:none!important}`);
   if (closed || tiny || pinned) here(keep(closed ? 0 : tiny ? TINY_W : FULL_W));
   return css.join("\n");
 }

@@ -7,7 +7,8 @@ import { fileBytes } from "../files/fetch.shared";
 import { assetFacts } from "../parse.shared";
 import { ANIMATED_IMAGE, parseAnimation, storeAsset } from "./parse";
 
-const PICTURE = '[data-testid="PLAYWRIGHT_thumbnailColumn"] img';
+/** On the new store page, then on the old one. */
+const PICTURE = '[data-testid="PLAYWRIGHT_assetMediaContainer"] img,[data-testid="PLAYWRIGHT_thumbnailColumn"] img';
 export const feature: Feature = { on: "item.animPreview", pages: ["create"], when: { near: PICTURE } };
 export const start: Start = async (ctx) => {
   const id = storeAsset(ctx.page.path), { signal } = ctx, file = { ask: asker, signal };
@@ -33,7 +34,7 @@ export const start: Start = async (ctx) => {
     pen.drawImage(from, f.x, f.y, f.w, f.h, 0, 0, canvas.width, canvas.height);
   };
   draw(0);
-  ctx.style(`${PICTURE}:has(+[data-rx=anim-preview]){display:none!important}`); // hidden only while ours stands behind it
+  ctx.style(`:is(${PICTURE}):has(+[data-rx=anim-preview]){display:none!important}`); // hidden only while ours stands behind it
   ctx.place(canvas, { at: PICTURE });
   void enter(canvas, { from: "fade" });
   if (frames.length < 2) return;

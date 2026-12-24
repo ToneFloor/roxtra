@@ -12,7 +12,7 @@ const { gate } = await load("features/accounts/window/gate.ts");
 class Element {
   constructor(text, props) { this.textContent = text; this.tagName = "BUTTON"; Object.assign(this, props); }
   closest(sel) { return sel.startsWith("button") ? this.button ?? this : null; }
-  matches(sel) { return sel.startsWith(":disabled") ? this.disabled : sel === "#left-navigation-container nav li > button" && this.sidebar; }
+  matches(sel) { return sel.startsWith(":disabled") ? this.disabled : sel === ".left-nav nav li > button" && this.sidebar; }
   getAttribute(name) { return { "aria-label": this.label, role: this.role, "data-state": this.state, "aria-controls": this.controls }[name] ?? null; }
   checkVisibility() { return !this.hidden; }
   click() {}

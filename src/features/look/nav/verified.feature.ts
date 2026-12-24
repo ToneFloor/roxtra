@@ -2,8 +2,9 @@
 import { h, readKeys, type Feature, type Start } from "../../../core";
 import { person } from "../../../core/lookups";
 import { whoIs } from "../../../core/net";
+import { MENU } from "../shapes";
 
-const NAME = '#left-navigation-container nav>ul>li:first-child>a[href$="/users/profile"]>div>span>span:first-child', KEY = "rx.verified", DAY = 86_400_000;
+const NAME = `${MENU} nav>ul>li:first-child>a[href$="/users/profile"]>div>span>span:first-child`, KEY = "rx.verified", DAY = 86_400_000;
 export const feature: Feature = { on: "ui.verifiedBadge", pages: "*", when: { near: NAME } };
 
 type Kept = { uid: number; v: boolean; at: number };

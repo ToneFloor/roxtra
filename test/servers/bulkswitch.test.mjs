@@ -82,6 +82,7 @@ test("launch notice: only your own presence, in this game, gives a server id", (
   assert.equal(serverIn(at(), 7, 6), "", "another game"); assert.equal(serverIn(at({ userPresenceType: 1 }), 7, 5), ""); assert.equal(serverIn(at({ gameId: "<b>" }), 7, 5), "");
   assert.throws(() => serverIn(at({ userId: 8 }), 7, 5)); assert.throws(() => serverIn({}, 7, 5));
 });
-test("Plus price: free or missing is no price", () => {
-  assert.deepEqual([{ privateServerPriceRobux: 250 }, { privateServerPriceRobux: "250" }, { privateServerPriceRobux: 0 }, {}, null, { privateServerPriceRobux: -5 }].map(priceOf), [250, 250, null, null, null, null]);
+test("the price without Plus: what you pay and what Plus takes off; nothing off or missing is no price", () => {
+  const of = (price, robux, source = "RobloxSubscription") => ({ rootPlaceId: 5, privateServerData: { isAvailable: true, price, discounts: [{ source, robux }] } });
+  assert.deepEqual([of(0, 200), of(180, 20), of(0, 0), of(100, 20, "Other"), of("0", 200), { privateServerData: { price: 0 } }, {}, null].map(priceOf), [200, 200, null, null, null, null, null, null]);
 });

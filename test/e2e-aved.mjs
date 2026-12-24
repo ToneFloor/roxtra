@@ -112,8 +112,7 @@ async function setup(page) {
     if (key === "users.roblox.com/v1/users/authenticated") return json(r, { id: 10, name: "me", displayName: "me" });
     if (key === "avatar.roblox.com/v1/avatar-rules") return json(r, RULES);
     if (key === "avatar.roblox.com/v2/avatar/avatar") return st.avatarFail ? json(r, { errors: [{ code: 0, message: "down" }] }, 500) : json(r, AV);
-    if (key === "avatar.roblox.com/v1/recent-items/all/list") return json(r, { data: [asset(201), asset(401), { id: 9001, name: "My Outfit", type: "Outfit" }, asset(101)].map((a) => ({ type: "Asset", ...a })), total: 4 });
-    if (key === "avatar.roblox.com/v1/avatar-inventory") return json(r, { avatarInventoryItems: [301, 401].map((id) => ({ itemId: id, itemName: ITEMS[id][1], itemCategory: { itemType: 1, itemSubType: ITEMS[id][0] } })), nextPageToken: null });
+    if (key === "avatar.roblox.com/v1/avatar-inventory") return json(r, { avatarInventoryItems: (u.searchParams.get("sortOption") === "recentEquipped" ? [201, 401, 101] : [301, 401]).map((id) => ({ itemId: id, itemName: ITEMS[id][1], itemCategory: { itemType: 1, itemSubType: ITEMS[id][0] } })), nextPageToken: null });
     if (key === "catalog.roblox.com/v1/catalog/items/details") {
       if (!req.headers()["x-csrf-token"]) return json(r, {}, 403, { "x-csrf-token": "tok" });
       return json(r, { data: req.postDataJSON().items.filter((i) => ITEMS[i.id]?.[0]).map((i) => ({ id: i.id, itemType: "Asset", assetType: ITEMS[i.id][0], name: ITEMS[i.id][1], priceStatus: i.id === 203 ? "Off Sale" : undefined, price: 10 })) });

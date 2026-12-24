@@ -710,9 +710,11 @@ one tool group and loads with its first call: community, cloud, dev, create, exp
 - `test/mcp-bench.mjs` and `scripts/bench-mcp-cloud.mjs` measured the old files and went with them. `queue.test.mjs` checks what they were for: six reads run side by side.
 - `contract/` (one table that writes the tool list) was not built: the tool list is frozen byte for byte, so the old tables are the contract. `dispatch.test.mjs` compares their limits with the worker's.
 
+**Asked on the real Roblox, 2026-12-24:** the read actions that use the browser's login (187 calls, in a page of that login, everything but reads blocked). All addresses answer. One was wrong: `reviews` takes the main place, with the experience's id Roblox answers 403. Refused for reasons of the account: configs (nothing published), alerts (not enrolled), ads (no ad account), dependencies ("This feature is not enabled"), another creator's items. Not asked: the actions with an API key, `latest` of an ownership transfer.
+
 **Limits that stay lower than the tool list says** (both answer with the real limit and send nothing): bundles take 50 assets, a blocked word 100 characters.
 
-**Guesses in the code**, each marked there: the ads list's shape, the review channel's asset id, `agent` as the payout's recipient, 50 people per private server request (0.8.0's number).
+**Guesses in the code**, each marked there: the ads list's shape, `agent` as the payout's recipient, 50 people per private server request (0.8.0's number).
 Uploads, bundles and bulk edits don't settle by themselves; `force` is the way out.
 
 **Sizes** (minified; the first two are the last build on Cloud, the new groups were not built): `background.js` 60,324 of 61,440 bytes, which is close and shared by all areas. Economy

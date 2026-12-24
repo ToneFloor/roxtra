@@ -18,7 +18,7 @@ body{margin:0;font:14px sans-serif;background:#111;color:#eee}
 .text-caption-medium{font:600 12px sans-serif}.content-muted{color:#aaa}.flex{display:flex}.items-center{align-items:center}.cursor-pointer{cursor:pointer}
 .group-tabs{height:900px}
 </style><body class="rbx-body dark-theme"><div id="wrap" class="wrap logged-in has-groups-list-sidebar">
-<div id="header"></div><div id="left-navigation-container"><nav><ul><li><a href="/home">Home</a></li><li><a href="/communities">Communities</a></li></ul></nav></div>
+<div id="header"></div><div id="left-navigation-container"><div class="left-nav"><nav><ul><li><a href="/home">Home</a></li><li><a href="/communities">Communities</a></li></ul></nav></div></div>
 <main id="container-main" class="container-main"><div id="content" class="content"><div id="group-container"><div class="group-details-container">
 <div class="section group-details-container-desktop-and-tablet new-list">
 <div class="groups-list-sidebar"><div class="groups-list-heading">Communities</div><div class="groups-list-items-container">${[1, 2, 3, 4, 5, 6].map(item).join("")}</div></div>

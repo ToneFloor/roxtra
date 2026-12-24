@@ -34,11 +34,11 @@ await run("grid tools", {}, async (b, check, step) => {
     await find.fill(""); await until(p, "all of them again", async () => await shown(p) === 64);
   });
   await step("hidden at first, as behind the full editor", async () => {
-    const two = await b.page("/my/avatar", page('const box = document.querySelector(".right-wrapper"); box.style.display = "none"; setTimeout(() => { box.style.display = ""; }, 2500);'), routes);
-    await two.locator(".right-wrapper").waitFor(); await two.locator('[data-rx-slot="avatar/grid"] input').waitFor({ timeout: 4000 }); check("the search is there once Roblox's items are", true); await two.close();
+    const two = await b.page("/my/avatar", page('const box = document.querySelector(".right-panel"); box.style.display = "none"; setTimeout(() => { box.style.display = ""; }, 2500);'), routes);
+    await two.locator(".right-panel").waitFor(); await two.locator('[data-rx-slot="avatar/grid"] input').waitFor({ timeout: 4000 }); check("the search is there once Roblox's items are", true); await two.close();
   });
   await step("the item column comes late, and is replaced later", async () => {
-    const three = await b.page("/my/avatar", page('const right = document.querySelector(".right-wrapper"), col = right.querySelector(".tab-content"); col.remove(); setTimeout(() => right.append(col), 1500);'), routes), q = three.locator('[data-rx-slot="avatar/grid"] input').first();
+    const three = await b.page("/my/avatar", page('const right = document.querySelector(".right-panel"), col = right.querySelector(".tab-content"); col.remove(); setTimeout(() => right.append(col), 1500);'), routes), q = three.locator('[data-rx-slot="avatar/grid"] input').first();
     await q.waitFor({ timeout: 6000 }); await q.fill("red"); await until(three, "the search works in a late column", async () => await shown(three) === 3); await q.fill("");
     await three.evaluate(() => { const old = document.querySelector(".tab-content"), fresh = old.cloneNode(false); fresh.append(old.querySelector("ul.item-cards-stackable").cloneNode(true)); old.replaceWith(fresh); });
     await q.waitFor(); await q.fill("red"); await until(three, "and in a new one", async () => await shown(three) === 3); check("the line says so too", /^3 of 64/.test(await three.locator('[data-rx-slot="avatar/grid"]').getByRole("status").innerText())); await three.close();

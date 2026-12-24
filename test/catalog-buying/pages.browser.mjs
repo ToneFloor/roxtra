@@ -22,7 +22,12 @@ await run("pages", {}, async (b, check, step) => {
     await open("100", "250"); await line.waitFor(); check("short", /150 short/.test(await line.innerText()) && await p.locator(".rx-after.rx-warn").count() === 1);
     await open("1,000", '1.2K</span> <span class="text-robux">300'); await still(900); check("a shortened amount is passed over, never guessed from", (await line.innerText()) === "Balance after: R$ 700", await line.innerText());
     await open("1,000", "<s>250</s>200"); await line.waitFor(); check("a struck price inside the amount does not count", (await line.innerText()) === "Balance after: R$ 800", await line.innerText());
+    const coin = '<span class="icon icon-regular-robux"></span>'; // Roblox's window of December 2026: the price beside the picture, the old one struck out, then the saving and the sums
+    await open("1,000", `</span>${coin}<span>32</span><span style="text-decoration: line-through; opacity: 0.6;"><span>${coin}<span>35</span></span></span></div><div>Saving <span class="text-robux">3</span> with Plus<div role="region">Subtotal <span class="text-robux">35</span> Total <span class="text-robux">32</span></div><span>`);
+    await line.waitFor(); check("the price with Plus counts, not the saving, the old price or the subtotal", (await line.innerText()) === "Balance after: R$ 968", await line.innerText());
     await open("1,000", "1.2K"); await still(900); check("no exact price at all: no line", await line.count() === 0);
+    await p.locator(".PurchaseButton").click(); await p.evaluate((html) => { document.querySelector(".unified-purchase-dialog-content").remove(); document.body.insertAdjacentHTML("beforeend", html); }, `<div class="unified-purchase-dialog-content" role="dialog">Buy these 2 items for ${coin}<span>12</span>? Your balance after this transaction will be ${coin}<span>988</span></div>`);
+    await still(900); check("the cart's last window says it itself: no line of ours", await line.count() === 0);
     await open("1,000", "250", "#cart"); await still(900); check("Add to Cart is no purchase", await line.count() === 0);
     check("Roblox's Confirm was never pressed", await p.evaluate(() => window.yes ?? 0) === 0); await p.close();
   });

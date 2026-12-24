@@ -48,11 +48,11 @@ await run("files", { "item.attributes": false }, async (b, check) => {
   await p4.close();
 
   const cors = (json) => async () => ({ json, headers: { "access-control-allow-origin": "https://create.roblox.com" } });
-  const p3 = await b.page("https://create.roblox.com/store/asset/5/Blue-hat", `${head(null)}<body><main><h1>Blue hat</h1><div id="get"><button>Get Model</button></div></main></body></html>`, {
+  const p3 = await b.page("https://create.roblox.com/store/asset/5/Blue-hat", `${head(null)}<body><main><div>Blue hat</div><div data-testid="assetButtonsTestId"><div id="get"><button>Get Model</button></div></div></main></body></html>`, {
     "https://economy.roblox.com/v2/assets/5/details": cors({ Name: "Blue hat", AssetTypeId: 10 }), "https://assetdelivery.roblox.com/v2/assetId/5": cors({ locations: [{ location: "https://c0.rbxcdn.com/5" }] }) });
   await cdn(p3, XML, "https://create.roblox.com");
   const store = p3.locator("#rx-create-download"); await store.getByRole("button", { name: "Download" }).waitFor();
-  check("Creator Store: under the Get button", await p3.evaluate(() => document.querySelector("#get").nextElementSibling?.id === "rx-create-download"));
+  check("Creator Store: under Roblox's own buttons", await p3.evaluate(() => document.querySelector("#get").nextElementSibling?.id === "rx-create-download"));
   const [model] = await Promise.all([p3.waitForEvent("download"), store.getByRole("button", { name: "Download" }).click()]);
   check("Creator Store: saves the model", model.suggestedFilename() === "Blue hat.rbxmx", model.suggestedFilename());
   await b.set({ "item.assetTools": false }); await until(p3, "the button goes", async () => await store.count() === 0); check("Creator Store: off, live", true);
