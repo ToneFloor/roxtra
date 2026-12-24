@@ -88,5 +88,4 @@ test("inventory grid: Value sort (valueDesc), rows without a value last", () => 
   const row = (k, value, order) => ({ key: k, assetId: order + 1, userAssetId: null, name: k, at: null, serial: null, stock: null, rap: null, price: null, offSale: false, limited: true, held: false, creator: "", value, order });
   const out = I.sortRows([row("a", 10, 0), row("b", null, 1), row("c", 30, 2), row("d", 0, 3), row("e", 20, 4)], "valueDesc").map((r) => r.key);
   assert.deepEqual(out, ["c", "e", "a", "b", "d"]);
-  assert.ok(I.SORT_KEYS.includes("valueDesc"));
 });

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
 const T = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tagrules.shared.ts\";" });
+const toggle = (s, user, cat) => T.assign(s, user, cat, !s.assign[user]?.includes(cat));
 const F = await load("", { code: "export * from \"./features/home-friends/friends/plan.ts\";export * from \"./features/home-friends/data/friendData.ts\";export * from \"./features/home-friends/data/pins.ts\";" });
 
 // ── Title sanitising ──
@@ -27,15 +28,15 @@ assert.deepEqual(T.EMPTY_CATS, { defs: [], assign: {} }, "input not mutated");
 const s2 = T.setTitle(s, 42, "   ");
 assert.equal(T.titleOf(s2, 42), ""); assert.equal("titles" in s2, false, "removing the last title drops the field");
 assert.strictEqual(T.setTitle(s, -1, "x"), s, "bad user id ignored");
-s = T.toggleAssign(s, 42, T.BEST_ID);
+s = toggle(s, 42, T.BEST_ID);
 assert.equal(T.isBest(s, 42), true, "Best friend needs no category definition"); assert.equal(T.isBest(s, 43), false);
 assert.deepEqual(T.categoriesOf(s, 42), [], "Best friend is never a coloured category");
 assert.deepEqual(T.computeTags({ id: 42 }, { now: 0, cats: s }), [], "...and never a tag chip");
-assert.equal(T.isBest(T.toggleAssign(s, 42, T.BEST_ID), 42), false, "toggles off");
+assert.equal(T.isBest(toggle(s, 42, T.BEST_ID), 42), false, "toggles off");
 assert.strictEqual(T.deleteCategory(s, T.BEST_ID), s, "the built-in category cannot be deleted");
 let r = T.addCategory(s, "Family", "#3d7fd9", "c1");
 assert.equal(r.id, "c1"); assert.equal(T.titleOf(r.state, 42), "brother", "adding a category keeps the titles"); assert.equal(T.isBest(r.state, 42), true);
-s = T.toggleAssign(r.state, 42, "c1");
+s = toggle(r.state, 42, "c1");
 assert.equal(T.titleOf(T.deleteCategory(s, "c1"), 42), "brother", "deleting a category keeps the titles");
 assert.equal(T.isBest(T.deleteCategory(s, "c1"), 42), true, "...and Best friend");
 for (const n of ["Best friend", "best Friends", "  BEST   FRIEND "]) assert.equal(T.addCategory(s, n, "#3d7fd9", "c9").id, null, `"${n}" is reserved`);
@@ -74,8 +75,8 @@ const cards = [
   { id: 1, name: "zed", idx: 0, banned: false }, { id: 2, name: "Amy", idx: 1, banned: false }, { id: 3, name: "bo", idx: 2, banned: true },
   { id: 4, name: "Cy", idx: 3, banned: false }, { id: 5, name: "dee", idx: 4, banned: false },
 ];
-let cats = T.toggleAssign(T.addCategory(T.EMPTY_CATS, "Duo", "#14908f", "d").state, 4, "d");
-cats = T.toggleAssign(T.toggleAssign(cats, 2, T.BEST_ID), 5, "d");
+let cats = toggle(T.addCategory(T.EMPTY_CATS, "Duo", "#14908f", "d").state, 4, "d");
+cats = toggle(toggle(cats, 2, T.BEST_ID), 5, "d");
 const D = (o = {}) => ({ pins: [5, 2], cats, presence: null, ...o });
 const order = (p) => [...p.order].sort((a, b) => a[1] - b[1]).map(([id]) => id);
 const p1 = F.plan(cards, D(), "all", "pinned");

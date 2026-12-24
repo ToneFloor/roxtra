@@ -303,13 +303,13 @@ assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a)
   // items without meta use the type default order (LAYER_ORDER) and still sort
   assert.deepEqual(m.layerSequence([A(30, 67), A(31, 66), A(32, 70)]).map((a) => a.id), [32, 31, 30], "defaults: shoes 5, pants 6, jacket 12");
   // payload: set-wearing-assets with order + puffiness + version on layered items only
-  const step = m.layerOrderStep(out);
+  const step = m.wearStep(m.applyLayerMeta(out), "Set the layer order");
   assert.equal(step.url, "https://avatar.roblox.com/v2/avatar/set-wearing-assets"); assert.doesNotThrow(() => m.assertAllowedStep(step));
   const body = step.body.assets;
   assert.deepEqual(body.find((a) => a.id === 10), { id: 10, assetType: { id: 65, name: "T65" }, meta: { version: 1, order: 11, puffiness: 1 } }, "meta.order is the new order, puffiness defaults to 1, version kept");
   assert.deepEqual(body.find((a) => a.id === 11).meta, { version: 1, order: 10, puffiness: 1 });
   assert.equal(body.find((a) => a.id === 1).meta, undefined, "the hat carries no layered meta");
-  assert.equal(m.layerOrderStep([L(40, 65, 3, { puffiness: 0.5 })]).body.assets[0].meta.puffiness, 0.5, "an existing puffiness is kept, not reset to 1");
+  assert.equal(m.wearStep(m.applyLayerMeta([L(40, 65, 3, { puffiness: 0.5 })]), "x").body.assets[0].meta.puffiness, 0.5, "an existing puffiness is kept, not reset to 1");
   assert.deepEqual(m.applyOrders(worn, new Map([[12, 1], [999, 5]])).find((a) => a.id === 12).meta, { order: 1, version: 1 }, "applyOrders sets known layered ids and ignores unknown ones");
 }
 
@@ -322,7 +322,7 @@ assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a)
   const big = m.normalizeRotator({ enabled: true, userId: 1, outfitIds: Array.from({ length: 150 }, (_, i) => i + 1) });
   assert.equal(big.outfitIds.length, 100, "never more than 100 outfits");
   assert.deepEqual(m.normalizeRotator({ outfitIds: [3, 3, -1, 0, "x", 4, 2.5] }).outfitIds, [3, 4], "duplicates, non-positive and junk ids dropped");
-  assert.deepEqual(m.normalizeRotator("garbage"), m.DEFAULT_ROTATOR); assert.equal(m.normalizeRotator({ enabled: "yes" }).enabled, false, "only a real true turns it on");
+  { const none = m.normalizeRotator("garbage"); assert.deepEqual([none.enabled, none.userId, none.outfitIds, none.claim], [false, 0, [], null]); } assert.equal(m.normalizeRotator({ enabled: "yes" }).enabled, false, "only a real true turns it on");
   // active = enabled + known user + at least 2 outfits
   assert.equal(m.isRotationActive(S()), true);
   assert.equal(m.isRotationActive(S({ enabled: false })), false); assert.equal(m.isRotationActive(S({ outfitIds: [1] })), false, "one outfit is not a rotation"); assert.equal(m.isRotationActive(S({ userId: 0 })), false);

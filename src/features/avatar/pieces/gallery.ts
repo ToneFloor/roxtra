@@ -48,11 +48,6 @@ function header(ctx: Ctx, l: Look, o: { pic: HTMLElement; title: string | null; 
     costBox(ctx, l.assets, { prices: o.prices, onPrices: o.groups.price }),
     h("div", { class: "row" }, turn.el, ...(o.tools ?? [])), note));
 }
-export function look(ctx: Ctx, host: HTMLElement, l: Look, o: { prices(): boolean }): void {
-  const root = mount(host, { signal: ctx.signal, css: CSS }), groups = itemGroups(ctx, l.assets), first = real(l.assets)[0];
-  const pic = first ? picture(ctx, "assets", first.id, "420x420") : h("span", { class: "pic" });
-  root.box.append(header(ctx, l, { pic, title: null, prices: o.prices(), groups }), groups.el);
-}
 
 export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfitId: number): void } {
   const root = mount(host, { signal: ctx.signal, css: CSS }), view = h("div");

@@ -34,11 +34,6 @@ export function sectionLabel(el: Element, key: string): string {
   const { name, title } = header(el);
   return title || name.replace(/([a-z])([A-Z])/g, "$1 $2") || key;
 }
-/** A readable name for a saved key whose section is not on the page. */
-export function keyLabel(key: string): string {
-  const [, base = key, n] = /^(.*?)(?:#(\d+))?$/.exec(key) ?? [], words = NAMES[base] ?? base.replace(/^(sort|text):/, "").replace(/(^|\s)\S/g, (c) => c.toUpperCase());
-  return n ? `${words} (${n})` : words;
-}
 
 const known = new WeakMap<Element, string>(); // headers fill in late, but a key once found stays
 /** `wrap`'s own children with their keys. Reads a few elements per child that has no key yet, never the whole page. */

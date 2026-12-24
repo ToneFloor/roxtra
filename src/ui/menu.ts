@@ -1,4 +1,4 @@
-import type { Choice, Handle, MenuItem, OpenMenu, Select, SelectOptions, SelectState } from "./api";
+import type { Choice, Handle, OpenMenu, Select, SelectOptions, SelectState } from "./api";
 import { float } from "./float";
 import { iCheck, iDown } from "./icons";
 import { add, attr, EASE, focused, glide, h, icon, oops, real, run, uid, use } from "./index";

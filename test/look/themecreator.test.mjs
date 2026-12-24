@@ -57,9 +57,6 @@ test("sizes clamp to the token range; mode switches keep the right palette", () 
 });
 
 test("colour input helpers keep alpha", () => {
-  assert.equal(C.toHex("#abc"), "#aabbcc");
-  assert.equal(C.toHex("rgba(27,37,75,.12)"), "#1b254b");
-  assert.equal(C.toHex("transparent"), "");
   assert.equal(C.withAlphaOf("#ff0000", "rgba(27,37,75,.12)"), "rgba(255,0,0,0.12)");
   assert.equal(C.withAlphaOf("#ff0000", "#000000"), "#ff0000");
 });

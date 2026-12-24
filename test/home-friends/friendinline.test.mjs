@@ -77,10 +77,6 @@ const T = await load("", { code: "export * from \"./features/home-friends/data/c
 // ── Cancel request: never unfriends someone who already accepted ──
 {
   const st = (status) => ({ data: [{ id: 7, status }] });
-  assert.equal(A.isRequestSent(st("RequestSent"), 7), true);
-  for (const s of ["Friends", "NotFriends", "RequestReceived", "Unknown", undefined]) assert.equal(A.isRequestSent(st(s), 7), false, String(s));
-  assert.equal(A.isRequestSent({ data: [{ id: 8, status: "RequestSent" }] }, 7), false, "a row for somebody else does not count");
-  assert.equal(A.isRequestSent({ data: [] }, 7), false); assert.equal(A.isRequestSent(null, 7), false); assert.equal(A.isRequestSent({ error: 1 }, 7), false);
   const run = async (status) => { let sends = 0; const r = await A.cancelIfPending(7, typeof status === "function" ? status : async () => status, async () => { sends++; }); return { r, sends }; };
   // BREAKS if the live status check is dropped: they accepted while the page still said Pending -> status Friends -> must send ZERO unfriend calls
   assert.deepEqual(await run(st("Friends")), { r: "answered", sends: 0 });

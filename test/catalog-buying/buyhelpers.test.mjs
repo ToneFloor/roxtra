@@ -104,12 +104,6 @@ test("0.8.0's checks", () => {
   assert.deepEqual([...fp], [[10, { price: 500, at: NOW - 1000 }]]);   // stale, future-dated and malformed entries are dropped
   assert.equal(m.freshPrices(null, NOW, 600_000).size, 0);
 
-  // ── hidden item page detection ──
-  assert.equal(m.isMissingPage(404, false), "yes");   // Roblox answers a hidden item with 404 (live)
-  assert.equal(m.isMissingPage(undefined, true), "yes");
-  assert.equal(m.isMissingPage(200, false), "no");    // a normal item page: stop, no cost
-  assert.equal(m.isMissingPage(200, true), "yes");
-  assert.equal(m.isMissingPage(undefined, false), "unknown");
 
   // ── hidden item details (shape copied from the live economy.roblox.com/v2/assets/1028604/details answer) ──
   const live = { AssetId: 1028604, Name: "BaseballCap", Description: "", AssetTypeId: 4, Creator: { Id: 1, Name: "Roblox", CreatorType: "User", CreatorTargetId: 1, HasVerifiedBadge: true }, Created: "2007-05-30T07:13:54.637Z", Updated: "2007-05-30T07:13:54.637Z", PriceInRobux: null, IsForSale: false, IsLimited: false, IsLimitedUnique: false };

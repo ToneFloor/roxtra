@@ -37,7 +37,6 @@ export type Side = "up" | "down" | "left" | "right";
 /** true when it ran to the end, false when something newer took over. Never wait for it before doing the work. */
 export type Done = Promise<boolean>;
 export type SetReduced = (on: boolean) => void;                                   // the perf.reduceMotion setting; the system setting is read by the kit
-export type IsStill = () => boolean;                                               // true: skip your own motion too (3D views)
 export type Enter = (el: HTMLElement, o?: { from?: Side | "scale" | "fade"; delay?: number }) => Done;
 export type Exit = (el: HTMLElement, o?: { to?: Side | "scale" | "fade"; /** Default true. false: `hidden` instead of removed. */ remove?: boolean }) => Done;
 export type EnterAll = (els: Iterable<HTMLElement>) => Done;                       // staggered; only the first 8 wait, off screen ones just appear

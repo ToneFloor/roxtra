@@ -2,7 +2,7 @@
 import { COLOR_KEYS, type Look, type WAsset } from "../../look/types";
 import { makeBody, type Body, type Part, type Ref } from "./body";
 import { bake, box, brief } from "./bake";
-import { CAP, sane } from "./caps";
+import { sane } from "./caps";
 import type { Clip } from "./clip";
 import { forOne, Silent, type AllFiles, type Pixels } from "./files";
 import { rgb, stuff, unpacked, wear, type Stuff, type Worn } from "./gear";

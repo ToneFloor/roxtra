@@ -45,7 +45,6 @@ export function normalizeRotator(raw: unknown): RotatorState {
     lastResult: how === "worn" || how === "failed" ? how : null, claim: typeof claim === "string" ? claim : null,
   };
 }
-export const DEFAULT_ROTATOR: RotatorState = { enabled: false, userId: 0, outfitIds: [], intervalMinutes: DEFAULT_INTERVAL, lastRotatedAt: 0, lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null };
 
 /** `signedIn` null or undefined: Roblox doesn't say. */
 export const rotatorAccountCheck = (ownerId: number, signedIn: number | null | undefined): "go" | "stop" | "wait" => (!ownerId ? "stop" : signedIn == null ? "wait" : signedIn === ownerId ? "go" : "stop");

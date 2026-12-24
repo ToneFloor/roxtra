@@ -2,9 +2,9 @@
 import type { Job } from "../../areas";
 import type { Fetch } from "../../worker/roblox";
 import { byStatus, floorGuard, priceGuard, priorSpend, shared, type Spend, spend } from "../../worker/spend";
-import { fail, type Failure, isObj, type Obj, posInt, qs, robux, stable } from "../../worker/value";
+import { fail, isObj, type Obj, posInt, qs, robux, stable } from "../../worker/value";
 import { given, ids, maybeText, oneOf, some, text } from "../args";
-import { type Action, ask, askObject, check, get, me, must, num, type Req, req, stop, str, type Tools, transmit, twoStep, wrong } from "../kit";
+import { type Action, ask, askObject, check, me, must, type Req, req, stop, str, type Tools, transmit, twoStep, wrong } from "../kit";
 import { AP, ASSET_TYPE, first, IC, maybeGroup, orError, say, shown, type Target, target, typeId, unreadable, write } from "./shared";
 import { MODERATION } from "./upload";
 

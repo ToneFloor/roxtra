@@ -6,7 +6,7 @@ import type { ItemInfo } from "../money/sum";
 import { sameTrades } from "./opened.shared";
 import { chipPlace, MARK, openedTrade, ROW, rowsIn, tabsIn, type ListRow, type Opened } from "./page.shared";
 import { LISTS, sureMatches, type TradeList } from "./reading";
-import { arrow, brief, chipLabel, countedBy, detail, gapWords, isKnown, itemInfo, itemLink, itemTitle, listing, mayAsk, more, myId, noValues, onTrades, price, prices, result, sidesOf, signed, values, verdict, waitAfter, type Listing, type Result, type ResultItem, type Trade } from "./store.shared";
+import { arrow, brief, chipLabel, countedBy, detail, gapWords, isKnown, itemInfo, itemLink, itemTitle, listing, mayAsk, more, myId, noValues, onTrades, price, prices, result, sidesOf, signed, values, verdict, waitAfter, type Listing, type ResultItem, type Trade } from "./store.shared";
 
 export const feature: Feature = { on: { all: ["trades.native", "trades.rolimons", "trades.insights"] }, pages: ["trades"], when: { near: ".trade-filter-chips button,.trade-list-detail-offer" } };
 

@@ -95,7 +95,6 @@ export function spentScan(o: { ctx: SpentCtx; account: number; viewer: () => num
     totals: (): SpentTotals => add(rows, o.ctx),
   };
 }
-export type SpentScan = ReturnType<typeof spentScan>;
 
 /** What the total covers, in one sentence. */
 export function coverage(state: SpentState, t: SpentTotals, date: (ms: number) => string): string {

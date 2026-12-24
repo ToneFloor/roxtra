@@ -33,7 +33,7 @@ const orHidden = <T>(p: Promise<T | null>): Promise<T | null> => p.catch((e: unk
 const count = (t: string) => mask(h("span", null, t), "amounts");
 
 export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, signal: AbortSignal): void {
-  const root = mount(host, { signal, css: CSS }), life = { signal };
+  const root = mount(host, { signal, css: CSS });
   let days = 30, grain: Grain = "day", type = src.types[0]?.[0] ?? "Sale", rows: Tx[] = [], other = 0, seen = new Set<string | number>(), cursor: string | null = null, pages = 0, end = false, hidden = false, capped = false, stopped = false, error = "", bad: unknown, wait = "", since = 0;
   let run: AbortController | null = null, funds: number | null = null, rate: number | null | undefined;
   const inRange = () => { const from = Date.now() - days * DAY; return rows.filter((t) => t.at > from); };

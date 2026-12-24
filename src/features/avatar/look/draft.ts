@@ -84,7 +84,6 @@ export function rebase(oldBase: List, draft: List, fresh: List, rules?: Rules | 
 
 // ── the model ──
 const RIGID = (t: number): boolean => isAccessory(t) || t === 57 || t === 58, LAYERED = new Set<number>(LAYERED_TYPES);
-export const isHandleType = (typeId: number): boolean => RIGID(typeId);
 /** Item id to the name of its part. Roblox does not document it, so the numbers must match exactly: a wrong guess would move another hat. */
 export function mapParts(groupNames: readonly string[], assets: List): Map<number, string> {
   const no = (name: string) => { const m = /^handle(\d*)$/i.exec(name); return m ? m[1] ? Number(m[1]) : -1 : null; };

@@ -10,4 +10,3 @@ export const REGION_RULE = {
   action: { type: "modifyHeaders", requestHeaders: [{ header: "User-Agent", operation: "set", value: REGION_UA }] },
   condition: { regexFilter: REGION_REGEX, isUrlFilterCaseSensitive: true, requestDomains: ["gamejoin.roblox.com"], initiatorDomains: ["www.roblox.com"], requestMethods: ["post"], resourceTypes: ["xmlhttprequest"] },
 } as const;
-export const REGION_RULESET = { id: "region", enabled: true, path: "rules/region.json" } as const;

@@ -8,7 +8,7 @@ const CODE = {
     export const CURRENCY_NAMES = Object.fromEntries(settings.find((s) => s.id === "money.currency").choices.map((c) => [c.value, c.label.slice(6)]));`,
   market: all("money/market") + `export { percent as fmtPct } from "${F}money/format.ts";`,
   transactions: all("transactions/parse", "transactions/records", "money/csv"),
-  rolimons: all("rolimons/table", "rolimons/policy") + `export { itemLink as rolimonsItemLink, playerLink as rolimonsPlayerLink } from "${F}rolimons/table.ts";`,
+  rolimons: all("rolimons/table", "rolimons/policy") + `export { playerLink as rolimonsPlayerLink } from "${F}rolimons/table.ts";`,
   trade: all("trades/filter", "trades/history") + `export * from "${F}money/sum.ts"; import { summarize as s } from "${F}money/sum.ts";
     export const summarize = (t, me, band, o) => s(t, me, band, o && { basis: o.basis, worthOf: o.valueOf });`,
   tradeRisk: all("trades/risk"), tradeDates: all("trades/dates"),

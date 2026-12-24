@@ -184,15 +184,6 @@ function judgeValue(d: Decision, t: TradeDetail, myId: number | null, { minGainP
 }
 
 export const isOpenTrade = (status: unknown): boolean => status === "Open" || status === "Pending" || status === 2;
-/** Decisions of old versions have no direction: inbound. */
-export function batchToDecline(judged: readonly Decision[], only?: Direction): number[] {
-  const ids = new Set<number>();
-  for (const { tradeId, decline, direction: way } of judged) {
-    const wanted = !only || only === (way ?? "inbound");
-    if (decline && wanted) ids.add(tradeId);
-  }
-  return Array.from(ids);
-}
 
 // ── the pace of a run ──
 /** Three dozen trades cost under half a minute of pauses: short enough to keep watching. */
