@@ -8,10 +8,10 @@ export type Moves = Record<string, [id: number, weight: number][]>;
 /** The worn movement items, and what each can change. */
 const GIVES: Record<number, string[]> = { 48: ["climb"], 50: ["fall"], 51: ["idle", "pose"], 52: ["jump"], 53: ["run"], 54: ["swim", "swimidle"], 55: ["walk"], 56: ["pose"], 78: ["mood"] };
 /** The mood Roblox gives a face that has none. */
-const MOOD: Moves = { mood: [[114302219876492, 1]] };
+export const MOOD = 114302219876492;
 const OWN: Record<"R6" | "R15", Moves> = {
-  R15: { ...MOOD, pose: [[10921261056, 1]], idle: [[507766388, 9], [507766666, 1]], walk: [[913402848, 1]], run: [[913376220, 1]], jump: [[507765000, 1]], fall: [[507767968, 1]], climb: [[507765644, 1]], swim: [[913384386, 1]], swimidle: [[913389285, 1]], tool: [[507768375, 1]] },
-  R6: { ...MOOD, idle: [[180435571, 9], [180435792, 1]], walk: [[180426354, 1]], run: [[180426354, 1]], jump: [[125750702, 1]], fall: [[180436148, 1]], climb: [[180436334, 1]], tool: [[182393478, 1]], dance1: [[182435998, 1], [182491037, 1], [182491065, 1]], dance2: [[182436842, 1], [182491248, 1], [182491277, 1]], dance3: [[182436935, 1], [182491368, 1], [182491423, 1]] },
+  R15: { mood: [[MOOD, 1]], pose: [[10921261056, 1]], idle: [[507766388, 9], [507766666, 1]], walk: [[913402848, 1]], run: [[913376220, 1]], jump: [[507765000, 1]], fall: [[507767968, 1]], climb: [[507765644, 1]], swim: [[913384386, 1]], swimidle: [[913389285, 1]], tool: [[507768375, 1]] },
+  R6: { mood: [[MOOD, 1]], idle: [[180435571, 9], [180435792, 1]], walk: [[180426354, 1]], run: [[180426354, 1]], jump: [[125750702, 1]], fall: [[180436148, 1]], climb: [[180436334, 1]], tool: [[182393478, 1]], dance1: [[182435998, 1], [182491037, 1], [182491065, 1]], dance2: [[182436842, 1], [182491248, 1], [182491277, 1]], dance3: [[182436935, 1], [182491368, 1], [182491423, 1]] },
 };
 
 /** `first` hears the file each movement starts with and the item it is from (0: Roblox's own), as soon as nothing can change it any more. */

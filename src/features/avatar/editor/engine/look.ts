@@ -44,7 +44,7 @@ export async function makeFigure(look: Look, bg: number | null, files: Kit, have
     if (p.name === "Head") { const smile = () => { smiles = true; feel(); }; if (p.from && kidOf(p.from, "FaceControls")) smile(); else if (p.mesh !== null) kit.mesh(p.mesh, p.of).then((m) => { if (m.facs) smile(); }, () => { /* no head, no face */ }); }
     if (p.from?.cls === "MeshPart" && (p.name === "Head" || p.skin)) sheets(stuff(p.from)); else if (p.name === "Head") soon(p.tex ?? p.face); else for (const r of R15 ? [p.of ? p.tex : null] : [p.under, p.over]) if (r !== null) void kit.pixels(r);
   };
-  const standing = makeBody(look, { model: (id, f) => kit.model(id, f), lost: lose, part }), dyes = clothes(look, kit, lose, who, standing.then((b) => [...b.parts.values()].some(painted), () => false));
+  const standing = makeBody(look, { model: (id, f) => kit.model(id, f), mesh: (r, of) => kit.mesh(r, of), lost: lose, part }), dyes = clothes(look, kit, lose, who, standing.then((b) => [...b.parts.values()].some(painted), () => false));
   const moves = movesOf(look, (id) => kit.model(id), lose, (name, id, of) => { if (name === "mood") { mood = [id, of]; feel(); } else if (name === "tool" ? gear : name === move && !(gear && name === "pose" && !of)) clip(id, of); });
   const wearing = Promise.all(look.assets.filter((a) => WORN.has(a.assetType.id)).map(async (a) => {
     try {
