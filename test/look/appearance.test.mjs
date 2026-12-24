@@ -37,6 +37,8 @@ assert.ok(!css({ "perf.reduceMotion": true, "ui.smoothMotion": true }).includes(
 assert.equal(css({ "adv.customCss": "a{color:red}" }), "");
 // "Square" also squares menus and inputs; the milder shapes leave them alone
 assert.ok(css({ "theme.roundness": "square" }).includes(".dropdown-menu") && !css({ "theme.roundness": "round" }).includes(".dropdown-menu"));
+// Breaks if: our own buttons and fields keep their corners next to Roblox's new ones, or a worn pack's radius no longer reaches them.
+for (const shape of ["square", "sharp", "round"]) assert.match(css({ "theme.roundness": shape }), /--rx-r2:var\(--rx-radius\)/, shape);
 // Smoother animations: opacity and transforms only, weakest selectors, off for people who asked their system for less motion
 const smooth = css({ "ui.smoothMotion": true });
 assert.match(smooth, /^@media \(prefers-reduced-motion:no-preference\)/);
@@ -61,16 +63,16 @@ for (let dim = 0; dim <= 90; dim += 5) {
 }
 assert.ok(m.ratio(m.hex("#5d6275"), m.hex("#e3e3e3")) >= 4.5, "small text on the 2016 grey");
 // Breaks if: hiding the adverts takes a price, a button or the sidebar link (its own switch) with it.
-assert.ok(!css({ "hide.plusAds": true }).includes("left-navigation")); assert.match(css({ "hide.plusAds": true }), /:not\(:has\(button,\.create-server-banner-text,\.private-server-price\)\)/);
+assert.ok(!css({ "hide.plusAds": true }).includes("left-navigation")); assert.match(css({ "hide.plusAds": true }), /:not\(:has\(button,\[class\*=robux\],\.private-server-price\)\)/); assert.equal(m.lookCss(get({ "hide.plusAds": true }), true), "", "the Plus page keeps its own links"); assert.match(css({ "hide.plusAds": true }), /:not\(\.text-link\)/, "a link in a player's own words hides nothing");
 assert.ok(!css({ "theme.background": PNG, "theme.backgroundBlur": 9, "perf.lighter": true }).includes("blur(9px)"), "lighter visuals: no blur");
 // Breaks if: a stored number or colour writes its own rules, or leaves its range.
 const bar = (o) => css({ "theme.scrollbar": "custom", ...o });
-assert.match(bar({ "theme.scrollbarWidth": 999, "theme.scrollbarRadius": -5 }), /width:24px;height:24px.*border-radius:0px/);
+assert.match(bar({ "theme.scrollbarWidth": 999, "theme.scrollbarRadius": -5 }), /width:32px;height:32px.*border-radius:0px/);
 assert.equal(bar({ "theme.scrollbarThumb": "red;}" }), ""); assert.equal(css({ "theme.scrollbar": "x" }), "");
 assert.match(css({ "theme.background": PNG, "theme.backgroundBlur": "9px)}" }), /inset:-0px/);
 // Breaks if: a font name breaks out of the CSS or asks Google for something else.
 for (const [from, to] of [["Inter", "Inter"], [" Open Sans ", "Open Sans"], ["https://fonts.google.com/specimen/Open+Sans?x=1", "Open Sans"], ["@import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400&display=swap');", "Roboto Mono"],
-  ['Inter";}body{', null], ["a)b", null], ["", null], ["https://evil.com/specimen", null], ["https://fonts.google.com/specimen/%22%7D", null], ["Inter&text=x", null], ["Inter\n", "Inter"], ["In\nter", null], ["x".repeat(65), null]]) assert.equal(m.googleFamily(from), to, from);
+  ['Inter";}body{', null], ["a)b", null], ["", null], ["https://fonts.google.com/noto/specimen/Noto+Sans+JP", "Noto Sans JP"], ["https://evil.com/specimen", null], ["https://fonts.google.com/specimen/%22%7D", null], ["Inter&text=x", null], ["Inter\n", "Inter"], ["In\nter", null], ["x".repeat(65), null]]) assert.equal(m.googleFamily(from), to, from);
 const google = { "theme.font": "google", "theme.googleFont": "Open Sans" };
 assert.equal(m.fontCss(get(google)), '@import url("https://fonts.googleapis.com/css?family=Open+Sans:400,600,700&display=swap");'); assert.match(css(google), /font-family:"Open Sans","Builder Sans",sans-serif!important/);
 for (const o of [{}, { "theme.font": "mono", "theme.googleFont": "Inter" }, { "theme.font": "google", "theme.googleFont": "a}b" }]) assert.equal(m.fontCss(get(o)), "");

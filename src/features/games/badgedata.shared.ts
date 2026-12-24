@@ -32,8 +32,8 @@ export function ownershipOf(uid: number): typeof mine {
   if (owner !== uid) { owner = uid; mine = ownership(); }
   return mine;
 }
-export async function awarded(ctx: Ctx, uid: number, ids: readonly number[]): Promise<Map<number, string>> {
-  return read(ctx, `https://badges.roblox.com/v1/users/${uid}/badges/awarded-dates?badgeIds=${ids.join(",")}`, { private: true, maxAge: 300_000, retry: false, parse: (r) => {
+export async function awarded(ctx: Ctx, uid: number, ids: readonly number[], fresh = false): Promise<Map<number, string>> {
+  return read(ctx, `https://badges.roblox.com/v1/users/${uid}/badges/awarded-dates?badgeIds=${ids.join(",")}`, { private: true, maxAge: 300_000, retry: false, fresh, parse: (r) => {
     const dates = parseAwardedDates(r);
     if (!dates) throw new Error("Unreadable answer: no awarded dates");
     return dates;

@@ -105,12 +105,14 @@ Object.assign(parts, {
   },
   async "the banner: the first game of Continue, one press starts it, gone with its row"() {
     await b.set({ "look.style": "ember", "look.hero": true }); const p = await open("home"); await drawn(p); const hero = p.locator("#rx-hero"), title = hero.locator("h2");
+    let down = true; const NAMES = "https://games.roblox.com/v1/games?*", q = await b.page(PAGES.home[0], doc("home"), { ...API, [NAMES]: (r) => down ? { status: 500 } : API[NAMES](r) }), late = q.locator("#rx-hero"); // its second try comes 15 s later, meanwhile the rest is checked
     await until(() => title.innerText(), "Tower Climb", "the first game"); await until(() => hero.locator("img").count(), 1, "picture"); await p.waitForTimeout(500);
     const top = (s) => p.locator(s).evaluate((e) => e.getBoundingClientRect().top); assert.ok(await top("#rx-hero") < await top(".friend-carousel-container"), "first on the page"); assert.equal(await hero.count(), 1); assert.equal(await sideways(p), 0); await shot(p, "banner");
     b.leaks.length = 0; await hero.getByRole("button", { name: "Play" }).click(); await until(() => b.leaks.filter((u) => u.includes("authentication-ticket")).length, 1, "the shared join");
     await p.evaluate(() => { document.querySelector('[data-rx-hs="sort:continue"] a.game-card-link').href = "/games/13/x"; }); await until(() => title.innerText(), "Night Shift", "Roblox gave the row another first game");
     await store(b, { "roxtra.layout": { v: 1, sidebar: { order: [], hidden: [], links: [] }, topbar: { order: [], hidden: [], links: [] }, home: { order: ["friends"], hidden: ["sort:continue"], links: [] } } }); await until(() => hero.isVisible(), false, "hidden with its row");
-    await b.worker.evaluate(() => chrome.storage.local.remove("roxtra.layout")); await until(() => hero.isVisible(), true, "back with it"); await b.set({ "look.hero": false }); await until(() => hero.count(), 0, "off"); await p.close();
+    await b.worker.evaluate(() => chrome.storage.local.remove("roxtra.layout")); await until(() => hero.isVisible(), true, "back with it");
+    await until(() => late.evaluate((e) => e.hidden), true, "no name, no banner", 15_000); down = false; await until(() => late.locator("h2").isVisible(), true, "a name that got lost comes by itself, and the banner with it", 30_000); await b.set({ "look.hero": false }); await until(() => hero.count(), 0, "off"); await p.close();
   },
   async "neighbours: a pack keeps its colours and mode, your own choices win, the look keeps its layout"() {
     const pack = T.validatePack({ roxtraTheme: 1, name: "Mine", author: "me", version: "1.0", mode: "light", colors: { background: "#ffeedd", accent: "#112299" } }, { svg: () => null }).pack;
@@ -118,7 +120,7 @@ Object.assign(parts, {
     const p = await open("game"), body = p.locator("body"), main = p.locator(".game-main-content"); await until(() => style(body, "--color-surface-0"), /ffeedd/i, "the pack's page"); await until(() => body.getAttribute("class"), /light-theme/, "the pack's mode"); await until(() => style(main, "display"), "grid", "the look's layout"); await shot(p, "pack-game");
     await b.worker.evaluate(() => chrome.storage.local.remove(["roxtra.themePack", "roxtra.themeCss"])); await until(() => style(body, "background-color"), "rgb(17, 17, 19)", "the look's page"); await until(() => body.getAttribute("class"), /dark-theme/, "the look's mode");
     await b.set({ "theme.accentOn": true, "theme.accent": "#00aaff", "theme.roundness": "square", "theme.font": "mono", "games.smallThumb": true });
-    await until(() => style(p.locator(".btn-cta-md"), "background-color"), "rgb(0, 170, 255)", "your highlight"); assert.equal(await style(body, "--rx-radius"), "0"); assert.match(await style(p.locator("h1"), "font-family"), /monospace/);
+    await until(() => style(p.locator(".btn-cta-md"), "background-color"), "rgb(0, 170, 255)", "your highlight"); assert.equal(await style(body, "--rx-radius"), "0px"); assert.match(await style(p.locator("h1"), "font-family"), /monospace/);
     await until(() => p.locator("#game-details-carousel-container").evaluate((e) => e.offsetWidth), 480, "your small picture"); assert.equal(await sideways(p), 0); await p.close();
   },
   async "off again, live: every trace goes"() {

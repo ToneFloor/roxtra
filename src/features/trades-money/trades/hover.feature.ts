@@ -11,7 +11,7 @@ export const start: Start = async (ctx) => {
     const row = t instanceof Element ? t.closest<HTMLElement>(`[${ROW}]`) : null;
     if (!row || had.has(row)) return;
     had.add(row);
-    peek(ctx, row, () => tradeOf(Number(row.getAttribute(ROW)))); // Roblox puts another trade into the same row
+    peek(ctx, row, () => tradeOf(Number(row.getAttribute(ROW))));
   };
   ctx.on(document, "pointerover", (e) => over(e.target), { passive: true });
   over(ctx.hit);

@@ -27,7 +27,7 @@ nav>button>.num{margin-left:auto;font-size:12px;font-weight:400;color:var(--rx-t
     opt({ label: "Server region", text: "Shows the nearest big city when you ask for it.", ctl: t("Server region", false) }),
     h("div", { class: "sub" }, "Joining"),
     opt({ label: "Quick join", text: "A small arrow next to Play: emptiest, best ping or random.", ctl: t("Quick join", true) }),
-    opt({ label: "Minimum players", text: "Quick join skips servers with fewer people.", ctl: h("div", { style: "width:220px" }, ui.slider({ label: "Minimum players", hideLabel: true, min: 0, max: 20, value: 6 }).el) }),
+    opt({ label: "Min players", text: "Quick join skips servers with fewer people.", ctl: h("div", { style: "width:220px" }, ui.slider({ label: "Minimum players", hideLabel: true, min: 0, max: 20, value: 6 }).el) }),
     opt({ label: "Remember recent servers", text: "Lets you go back to a server you just left. Stays on this computer.", ctl: t("Remember recent servers", true) })];
   const view = h("div", { style: "position:relative" }), hl = h("div", { class: "hl" }), nav = h("nav", { "aria-label": "Settings" }, hl);
   const all: [string, string, number][] = [["Look and theme", ui.iPalette, 14], ["Servers", ui.iServer, 9], ["Friends", ui.iPeople, 11], ["Buying", ui.iBolt, 8], ["Accounts", ui.iPerson, 5], ["Privacy", ui.iLock, 7], ["Manage", ui.iGear, 4]];

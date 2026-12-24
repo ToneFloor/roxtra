@@ -66,7 +66,7 @@ const parse = (uri) => {
   assert.equal(p.gameinfo, "t+k:e/n=&" + "x".repeat(20));
   assert.equal(p.q.linkCode, evil); assert.equal(p.q.placeId, "10");
   assert.equal(p.channel, "zlive+a"); assert.equal(p.LaunchExp, "InApp");
-  assert.ok(!RegExp("RoGold").test(uri), "never RoGold's origin or branding");
+  assert.equal(p.q.joinAttemptOrigin, "Roxtra", "always our own name");
 }
 
 // ── ticket header ──
@@ -83,6 +83,11 @@ assert.equal(m.ticketFrom(null), null);
 assert.ok(m.validTarget({ kind: "public", placeId: 1 }));
 for (const bad of [null, {}, { kind: "public", placeId: 0 }, { kind: "public", placeId: "1" }, { kind: "public", placeId: 1.5 }, { kind: "server", placeId: 1, jobId: "" },
   { kind: "private", placeId: 1 }, { kind: "follow", userId: -1 }, { kind: "studio", placeId: 1 }]) assert.equal(m.validTarget(bad), false, JSON.stringify(bad));
+
+// a code that is there but can't be used spoils the target (it would be sent too); an empty one is left out
+for (const bad of ["x".repeat(5000), 7]) assert.equal(m.validTarget({ kind: "private", placeId: 1, accessCode: "good", linkCode: bad }), false);
+assert.ok(m.validTarget({ kind: "private", placeId: 1, accessCode: "good", linkCode: "" }));
+assert.equal(m.fallbackUrl({ kind: "private", placeId: 1, accessCode: "good", linkCode: "" }), "roblox://experiences/start?placeId=1&accessCode=good");
 
 // ── fallback deep link ──
 assert.equal(L.fallbackUrl({ kind: "public", placeId: 1818 }), "roblox://experiences/start?placeId=1818");
@@ -134,6 +139,8 @@ calls.length = 0;
 ticketPlan = [() => mkRes(403, { "x-csrf-token": "t2" }), () => mkRes(403, { "x-csrf-token": "t3" })];
 assert.equal(await m.fetchTicket(), null, "a second 403 is a refusal, not another handshake");
 assert.equal(calls.filter((c) => c.url === m.TICKET_URL).length, 2);
+calls.length = 0; ticketPlan = [() => mkRes(500, { "x-csrf-token": "t4" }), () => mkRes(200, { "rbx-authentication-ticket": TICKET })];
+assert.equal(await m.fetchTicket(), null, "only a 403 is asked again"); assert.equal(calls.filter((c) => c.url === m.TICKET_URL).length, 1);
 ticketPlan = [() => mkRes(401)]; assert.equal(await m.fetchTicket(), null, "signed out");
 ticketPlan = [() => mkRes(200, {})]; assert.equal(await m.fetchTicket(), null, "no header");
 ticketPlan = [() => { throw new TypeError("network"); }]; assert.equal(await m.fetchTicket(), null, "network error");
@@ -146,6 +153,26 @@ ticketPlan = [() => new Promise(() => {})];
   assert.equal(await m.fetchTicket(Date.now() + 120), null);
   assert.ok(Date.now() - t0 < 1000, "gives up at the deadline");
   globalThis.fetch = realFetch;
+}
+// the key's database: one that never answers or a key that can't sign costs the signature, not the ticket; one that opens late is closed; a missing one is never made
+{
+  const HBA = 'meta[name="hardware-backed-authentication-data"]', later = [], ok = () => mkRes(200, { "rbx-authentication-ticket": TICKET });
+  metas[HBA] = { dataset: { hbaIndexedDbName: "db", hbaIndexedDbObjStoreName: "keys", hbaIndexedDbKeyName: "k" } };
+  let names = ["db"], opens = 0, closed = 0, pair = {};
+  const get = () => { const r = {}; setTimeout(() => { r.result = pair; r.onsuccess(); }); return r; };
+  const db = { close() { closed++; }, transaction: () => ({ objectStore: () => ({ get }) }) };
+  let answers = false;
+  globalThis.indexedDB = { databases: async () => names.map((name) => ({ name })), open() { opens++; const r = { result: db }, go = () => r.onsuccess(); if (answers) setTimeout(go); else later.push(go); return r; } };
+  const run = async () => { calls.length = 0; ticketPlan = [ok]; assert.equal(await m.fetchTicket(), TICKET); return calls.map((c) => "x-bound-auth-token" in c.headers); };
+  assert.deepEqual(await run(), [false, false], "never answers"); assert.equal(closed, 0);
+  later[0](); await new Promise((r) => setTimeout(r, 20)); assert.ok(closed > 0, "opened after the wait: closed");
+  answers = true; closed = 0; pair = { privateKey: { no: "key" } };
+  assert.deepEqual(await run(), [false, false], "can't sign"); assert.ok(closed > 0);
+  pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+  assert.deepEqual(await run(), [true, true], "both requests are signed");
+  names = []; opens = 0; assert.deepEqual(await run(), [false, false]); assert.equal(opens, 0, "a missing database is not opened");
+  delete metas[HBA]; calls.length = 0;
+  assert.equal(await m.fetchTicket(Date.now() - 1), null); assert.equal(calls.length, 0, "too late: nothing is sent");
 }
 assert.ok(m.TICKET_BUDGET_MS < 5000, "ticket budget inside Chromium's 5 s user activation");
 
@@ -164,6 +191,8 @@ assert.equal(parse(opened[1]).q.gameId, "job-9");
 ticketPlan = [() => mkRes(401)];
 assert.equal(await m.launch({ kind: "server", placeId: 5, jobId: "job-9" }), "fallback");
 assert.equal(opened[2], "roblox://experiences/start?placeId=5&gameInstanceId=job-9");
+calls.length = 0; ticketPlan = [() => mkRes(500, { "x-csrf-token": "t4" }), () => mkRes(200, { "rbx-authentication-ticket": TICKET })];
+assert.equal(await m.fetchTicket(), null, "only a 403 is asked again"); assert.equal(calls.filter((c) => c.url === m.TICKET_URL).length, 1);
 ticketPlan = [() => mkRes(401)];
 let fb = null;
 assert.equal(await m.launch({ kind: "private", placeId: 5, linkCode: "77" }, { fallback: (t) => { fb = t; } }), "fallback");

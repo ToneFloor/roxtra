@@ -1,7 +1,7 @@
 // Everything here can change the account. Each test names the break it catches.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fakeChrome, fakePage, fakeRoblox, load, startWorker } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, later, load, startWorker } from "../kit.mjs";
 
 const bulk = await load("features/home-friends/friends/bulk-run.ts"), privacy = await load("features/home-friends/home/privacy-model.ts");
 const refuse = (status) => { throw Object.assign(new Error("x"), { status }); };
@@ -58,17 +58,30 @@ test("privacy: the first refusal sends nothing more", async () => {
 
 // Breaks if: a half finished privacy change is reported as "nothing changed", or a request without an answer as a refusal.
 test("privacy: the message says what changed, what did not, and what nobody knows", async () => {
-  const { privacyResult, runPrivacy } = await load("features/home-friends/home/privacy-model.ts");
+  const { privacyResult, runPrivacy, settingTitle } = await load("features/home-friends/home/privacy-model.ts");
   const plan = [{ key: "whoCanJoinMeInExperiences", from: "All", to: "Friends" }, { key: "whoCanSeeMyOnlineStatus", from: "AllUsers", to: "Friends" }];
   let n = 0;
   const half = await runPrivacy(plan, async () => { if (++n === 2) throw new Error("no"); });
   assert.deepEqual([half.done.length, half.stopped?.key], [1, "whoCanSeeMyOnlineStatus"]);
   const refused = privacyResult(half, { unclear: false, message: "Roblox said no." }), unknown = privacyResult(half, { unclear: true, message: "" });
   assert.equal(refused.good, false);
-  assert.match(refused.text, /^Changed: Who can join me in games: Friends\. Not changed: Who can see my online status\. Roblox said no\./);
-  assert.match(unknown.text, /may have been saved, Roblox did not answer: Who can see my online status: Friends/);
+  const [join, online] = plan.map((c) => settingTitle(c.key)); assert.notEqual(join, online);
+  assert.ok(refused.text.startsWith(`Changed: ${join}: Friends. Not changed: ${online}. Roblox said no.`), refused.text);
+  assert.ok(unknown.text.includes(`may have been saved, Roblox did not answer: ${online}: Friends`), unknown.text);
   const all = privacyResult(await runPrivacy(plan, async () => {}), null);
   assert.equal(all.good, true); assert.doesNotMatch(all.text, /Not changed|may have/);
+});
+
+// Breaks if: closing the panel stops a change that got its yes, or keeps its answer back, or a closed panel's buttons are drawn for ever.
+test("privacy: the panel closes right after the yes: the change is still sent and said, and nobody draws its buttons any more", async () => {
+  fakePage(); const life = new AbortController(), shown = new AbortController(), made = [], drawn = [], sent = [], said = []; let items, yes;
+  globalThis.__ui = { button: (o) => { const el = { isConnected: true }; made.push(o); return { el, set: () => drawn.push(el) }; }, menu: (o) => { items = o.items; }, confirm: () => new Promise((go) => { yes = go; }), toast: (o) => said.push(o.text), write: (l, body) => { l.signal.throwIfAborted(); sent.push(body); } };
+  const { privacyButtons } = await load("features/home-friends/home/privacybuttons.shared.ts", { stub: {
+    "core": "export const h = () => ({});", "core/net": `export const read = async () => ${JSON.stringify(all)}, write = async (life, url, o) => { globalThis.__ui.write(life, o.body); return { state: "done" }; };`, "ui": "export const button = (o) => globalThis.__ui.button(o);", "ui/icons": "export const iDown = '';",
+    "ui/float.shared": "export const openMenu = (at, o) => globalThis.__ui.menu(o);", "ui/toast.shared": "export const toast = (o) => globalThis.__ui.toast(o);", "ui/window.shared": "export const confirm = () => globalThis.__ui.confirm();" } });
+  const old = privacyButtons(life, 10, false, shown.signal); made[0].onPress(); await later(5); items.find((i) => i.label === "Friends").onPress(); await later(5);
+  shown.abort(); drawn.length = 0; const [join] = privacyButtons(life, 10); yes(true); await later(5);
+  assert.deepEqual(sent, [{ whoCanJoinMeInExperiences: "Friends" }]); assert.match(said.join(), /Friends/); assert.ok(drawn.includes(join) && !drawn.some((el) => old.includes(el)));
 });
 
 // Breaks if: core's "refused" or "unknown" answer counts as done, or an unknown one is called a refusal.
@@ -95,7 +108,9 @@ const waiting = (status) => ({ data: [{ id: 42, status }] });
 test("cancel a request: sent only while it is still waiting, so a new friend is never removed (break: trusting the page)", async () => {
   const cancel = (m, life) => m.cancelRequest(life, 10, 42);
   assert.deepEqual(await onProfile(cancel, waiting("RequestSent")), { sent: ["/users/42/unfriend"], out: "sent" });
-  for (const odd of [waiting("Friends"), waiting("RequestReceived"), waiting(2), { data: [{ id: 43, status: "RequestSent" }] }, {}, "lost"]) assert.deepEqual(await onProfile(cancel, odd), { sent: [], out: "answered" }, JSON.stringify(odd));
+  for (const odd of [waiting("Friends"), waiting("RequestReceived")]) assert.deepEqual(await onProfile(cancel, odd), { sent: [], out: "answered" }, JSON.stringify(odd));
+  for (const odd of [waiting(2), { data: [{ id: 43, status: "RequestSent" }] }, {}]) { const r = await onProfile(cancel, odd); assert.deepEqual([r.sent, r.out instanceof Error], [[], true], `no word about this user: not known, ${JSON.stringify(odd)}`); }
+  const blind = await onProfile(cancel, "lost"); assert.deepEqual([blind.sent, blind.out instanceof Error], [[], true], "no answer: nothing is sent, and it is an error");
   const other = await onProfile(cancel, waiting("RequestSent"), { who: 11 });
   assert.deepEqual(other.sent, []); assert.match(other.out.message, /Another account/);
   const lost = await onProfile(cancel, waiting("RequestSent"), { answer: () => "lost" });
@@ -111,7 +126,7 @@ test("trusted friend: only what the live status allows is sent, as the account t
 });
 
 /** Asks to unfriend 42 on their profile, as account 10. The page still holds the profile of 99: its Unfriend button removes 99. */
-async function unfriendOnProfile({ yes = true, who = 10, answer = () => ({ json: {} }), during } = {}) {
+async function unfriendOnProfile({ yes = true, who = 10, answer = () => ({ json: {} }), during, life = new AbortController() } = {}) {
   const page = fakePage("https://www.roblox.com/users/42/profile"), sent = [], said = [], asked = [];
   fakeChrome({ local: { "rx.us.mig.fr": { to: 10 }, "roxtra.friends.track@10": { snapshot: [{ id: 42, name: "them" }, { id: 99, name: "old" }], gone: [] } } });
   globalThis.performance.getEntriesByType ??= () => [];
@@ -124,13 +139,14 @@ async function unfriendOnProfile({ yes = true, who = 10, answer = () => ({ json:
   native.addEventListener("click", () => sent.push(99));
   page.body.append(page.el("div", { class: "user-profile-header" }, native));
   await startWorker(); // it does the saving
-  const { ask } = await load("features/home-friends/profile/unfriend-ask.ts");
-  await ask(new AbortController(), 10, 42, { confirm: async (o) => { asked.push(o.body.textContent); during?.(page); return yes; }, toast: (o) => said.push(o.text) });
+  const { ask, settingsReady } = await load(null, { code: 'export { ask } from "./features/home-friends/profile/unfriend-ask"; export { settingsReady } from "./core";' });
+  await settingsReady();
+  await ask(life, 10, 42, { confirm: async (o) => { asked.push(o.body.textContent); during?.(page); return yes; }, toast: (o) => { said.push(o.text); return { close() { said.splice(said.indexOf(o.text), 1); } }; } });
   return { sent, asked: asked.join(), said: said.join(), left: globalThis.chrome.storage.local.data["roxtra.friends.track@10"].snapshot.map((f) => f.id) };
 }
 test("Unfriend on a profile: the id in the question is sent, whoever the page's button belongs to (break: pressing Roblox's button after Yes)", async () => {
   const r = await unfriendOnProfile();
-  assert.deepEqual(r.sent, [42]); assert.match(r.asked, /them/i); assert.deepEqual(r.left, [99], "42 is never listed as gone"); assert.match(r.said, /^Unfriended/);
+  assert.deepEqual(r.sent, [42]); assert.match(r.asked, /them/i); assert.deepEqual(r.left, [99], "42 is never listed as gone"); assert.match(r.said, /^Unfriended Them/, "by name: another profile may be open by then");
 });
 test("Unfriend on a profile: nothing without a Yes, on another page or as another account (break: a check left out after the question)", async () => {
   assert.deepEqual((await unfriendOnProfile({ yes: false })).sent, []);
@@ -144,4 +160,6 @@ test("Unfriend on a profile: a refusal and a lost answer are told apart, and nei
   assert.deepEqual(no.sent, [42]); assert.match(no.said, /^Not unfriended/); assert.deepEqual(no.left, [42, 99]);
   const lost = await unfriendOnProfile({ answer: () => "lost" });
   assert.deepEqual(lost.sent, [42]); assert.match(lost.said, /may have worked/);
+  const life = new AbortController(), left = await unfriendOnProfile({ life, answer: () => { life.abort(); return { status: 400 }; } });
+  assert.deepEqual(left.sent, [42]); assert.match(left.said, /^Not unfriended/, "also when the page was left meanwhile");
 });

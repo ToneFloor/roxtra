@@ -4,15 +4,16 @@ import { button } from "../../../ui";
 import { segments } from "../../../ui/flow.shared";
 import { slider, textField } from "../../../ui/forms.shared";
 import { COLOR_LABEL, type AvatarType, type Colors, type Edit, type Look, type Scales } from "../api/avatar.shared";
-import { askAndWear } from "../ask.shared";
+import { askAndWear, toneOf } from "../ask.shared";
 import { redraw } from "../classic/page.shared";
 import { EDITABLE_SCALES, nameOfHex, parseColor, scaleRule, validateScales } from "../look/body";
+import { SCALE_LABEL } from "../look/groups";
 import { COLOR_KEYS, type ColorKey, type ScaleKey } from "../look/types";
 import type { Pane } from "./panel";
 import { preview } from "./preview";
 
 type Draft = { type: AvatarType | null; scales: Partial<Record<ScaleKey, string>>; colors: Partial<Record<ColorKey, string>> };
-const SCALE_LABEL: Partial<Record<ScaleKey, string>> = { bodyType: "Body type" }, two = (n: number) => String(Math.round(n * 100) / 100);
+const two = (n: number) => String(Math.round(n * 100) / 100);
 
 export const pane: Pane = (ctx, d) => {
   const draft = d.keep<Draft>("body", () => ({ type: null, scales: {}, colors: {} })), view = preview(ctx), form = h("div", { class: "stack" }), errors = h("p", { class: "small bad", role: "alert" });
@@ -21,13 +22,13 @@ export const pane: Pane = (ctx, d) => {
   let shown: Look | null = null;
 
   /** The draft on top of `cur`, and what is wrong with it. */
-  function on(cur: Look): { look: Look; wrong: string[] } {
-    const wrong: string[] = [], look: Look = { ...cur, type: draft.type ?? cur.type };
-    if (Object.keys(draft.scales).length) {
+  function on(cur: Look, of = draft): { look: Look; wrong: string[] } {
+    const wrong: string[] = [], look: Look = { ...cur, type: of.type ?? cur.type };
+    if (Object.keys(of.scales).length) {
       if (!cur.scales) wrong.push("Your body scales couldn't be read.");
-      else { const v = validateScales(draft.scales, cur.scales, d.rules); look.scales = v.scales as Scales; wrong.push(...v.errors); }
+      else { const v = validateScales(of.scales, cur.scales, d.rules); look.scales = v.scales as Scales; wrong.push(...v.errors); }
     }
-    const colors = Object.entries(draft.colors) as [ColorKey, string][];
+    const colors = Object.entries(of.colors) as [ColorKey, string][];
     if (colors.length && !cur.colors) wrong.push("Your body colors couldn't be read.");
     else if (colors.length && cur.colors) {
       const next: Colors = { ...cur.colors };
@@ -46,11 +47,11 @@ export const pane: Pane = (ctx, d) => {
   function build(): void {
     const l = shown = d.look;
     if (!l) return;
-    const scales = l.scales, colors = l.colors, label = (k: ScaleKey) => SCALE_LABEL[k] ?? k[0]!.toUpperCase() + k.slice(1);
+    const scales = l.scales, colors = l.colors;
     const scaleRow = (k: ScaleKey, now: number) => {
       const r = scaleRule(k, d.rules), v = draft.scales[k] ?? two(now), set = (text: string) => { if (text.trim() === two(now)) delete draft.scales[k]; else draft.scales[k] = text; show(); };
-      const box = textField({ label: `${label(k)} value`, hideLabel: true, value: v, maxLength: 6, onInput: (t) => { const n = Number(t.replace(",", ".")); if (t.trim() && Number.isFinite(n)) bar.set({ value: Math.min(r.max, Math.max(r.min, n)) }); set(t); } });
-      const bar = slider({ label: label(k), min: r.min, max: r.max, step: r.increment || 0.01, value: Number(v.replace(",", ".")) || now, onInput: (n) => { box.set({ value: two(n) }); set(two(n)); } });
+      const box = textField({ label: `${SCALE_LABEL[k]} value`, hideLabel: true, value: v, maxLength: 6, onInput: (t) => { const n = Number(t.replace(",", ".")); if (t.trim() && Number.isFinite(n)) bar.set({ value: Math.min(r.max, Math.max(r.min, n)) }); set(t); } });
+      const bar = slider({ label: SCALE_LABEL[k], min: r.min, max: r.max, step: r.increment || 0.01, value: Number(v.replace(",", ".")) || now, onInput: (n) => { box.set({ value: two(n) }); set(two(n)); } });
       return h("div", { class: "exact" }, bar.el, box.el);
     };
     const colorRow = (k: ColorKey, now: string) => {
@@ -74,13 +75,19 @@ export const pane: Pane = (ctx, d) => {
     show();
   }
   async function apply(): Promise<void> {
-    const edit: Edit = (cur) => { const r = on(cur); return r.wrong.length ? { error: r.wrong.join(" ") } : r.look; };
+    const sent = structuredClone(draft), edit: Edit = (cur) => { const r = on(cur, sent); return r.wrong.length ? { error: r.wrong.join(" ") } : r.look; };
     go.set({ busy: true });
     const r = await askAndWear(ctx, { title: "Change your body?", confirm: "Change it", edit }).finally(() => go.set({ busy: false }));
-    if (r.state === "cancelled") return;
-    if (r.state === "done") { draft.type = null; draft.scales = {}; draft.colors = {}; build(); redraw(); }
-    d.say(r.text, r.state === "done" ? "good" : "bad");
+    if (!r.text) return;
+    if (r.state === "done") {
+      // what was moved while it was saved stays, to be saved next
+      if (draft.type === sent.type) draft.type = null;
+      for (const part of ["scales", "colors"] as const) { const now: Record<string, string> = draft[part]; for (const [k, v] of Object.entries(sent[part])) if (now[k] === v) delete now[k]; }
+      build(); redraw();
+    }
+    d.say(r.text, toneOf(r));
   }
-  d.watch(ctx, () => { if (d.look !== shown) build(); });
+  const body = (l: Look | null) => l && JSON.stringify([l.type, l.scales, l.colors]);
+  d.watch(ctx, () => { if (body(d.look) !== body(shown)) build(); else show(); }); // the same body: the field in use stays. The palette can come later
   return h("div", { class: "cols" }, view?.el ?? null, h("div", { class: "stack" }, form, errors, h("div", { class: "row" }, reset.el, go.el)));
 };

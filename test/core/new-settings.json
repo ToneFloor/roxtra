@@ -54,7 +54,7 @@
   {"id":"theme.font","default":"default","type":"select","group":"Appearance","choices":["default","system","verdana","mono","google"]},
   {"id":"theme.googleFont","default":"","type":"textarea","group":"Appearance","parent":"theme.font","parentValue":"google"},
   {"id":"theme.scrollbar","default":"default","type":"select","group":"Appearance","choices":["default","theme","custom","hidden"]},
-  {"id":"theme.scrollbarWidth","default":8,"type":"range","group":"Appearance","min":1,"max":24,"step":1,"parent":"theme.scrollbar","parentValue":"custom"},
+  {"id":"theme.scrollbarWidth","default":8,"type":"range","group":"Appearance","min":1,"max":32,"step":1,"parent":"theme.scrollbar","parentValue":"custom"},
   {"id":"theme.scrollbarRadius","default":8,"type":"range","group":"Appearance","min":0,"max":12,"step":1,"parent":"theme.scrollbar","parentValue":"custom"},
   {"id":"theme.scrollbarThumb","default":"#4f545c","type":"color","group":"Appearance","parent":"theme.scrollbar","parentValue":"custom"},
   {"id":"theme.scrollbarTrack","default":"#202124","type":"color","group":"Appearance","parent":"theme.scrollbar","parentValue":"custom"},

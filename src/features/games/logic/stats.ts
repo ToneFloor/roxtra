@@ -1,4 +1,5 @@
 // The numbers of an experience: reading, wording and the players-this-session line. Pure.
+import { many, number, short } from "../../../core/format";
 import { count, dataRows, rec, str, time } from "./read";
 
 export type Creator = { id: number; type: "User" | "Group"; name: string };
@@ -33,24 +34,19 @@ export function likeRatio(resp: unknown): Likes | null {
 }
 
 const UNITS = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]] as const;
-/** 950 -> "950", 12345 -> "12.3K". Rounded down, so 999,999 never reads "1M". */
-export function compact(n: number): string {
-  for (const [d, s] of UNITS) if (n >= d) { const v = Math.floor((n / d) * 10) / 10; return (v >= 100 ? Math.floor(v) : v) + s; }
-  return String(Math.floor(n));
-}
-/** In Roblox's style: short with its plus if its text was short ("9.1M+"), else the full number. */
-export function statText(n: number, robloxText: string, locale?: string): string {
-  const t = robloxText.trim();
-  return /\d\s*[KMBT]\+?$/i.test(t) ? compact(n) + (t.endsWith("+") ? "+" : "") : n.toLocaleString(locale);
+/** Roblox's own text while it still says the number ("9.1M+" up to 9.2M). Else in its style: short with its plus if its text was short, or the full number. */
+export function statText(n: number, robloxText: string): string {
+  const t = robloxText.trim(), [from, to] = statRange(t) ?? [0, 0];
+  return n >= from && n < to ? t : /\d\s*[KMBT]\+?$/i.test(t) ? short(n) + (t.endsWith("+") ? "+" : "") : number(n);
 }
 
 export type StatKey = "active" | "favorites" | "visits" | "updated";
 const LABELS: Record<string, StatKey> = { active: "active", playing: "active", favorites: "favorites", favourites: "favorites", visits: "visits", updated: "updated" };
 /** The number a shown stat stands for, as a range: "9.1M+" is 9.1M up to 9.2M. null when it is not a number. */
 export function statRange(text: string): [number, number] | null {
-  const t = text.trim(), short = /^(\d{1,3}(?:[.,]\d{1,2})?)\s?([KMBT])\+?$/i.exec(t);
-  if (short) {
-    const digits = short[1]!.replace(",", "."), unit = UNITS.find(([, s]) => s === short[2]!.toUpperCase())![0];
+  const t = text.trim(), cut = /^(\d{1,3}(?:[.,]\d{1,2})?)\s?([KMBT])\+?$/i.exec(t);
+  if (cut) {
+    const digits = cut[1]!.replace(",", "."), unit = UNITS.find(([, s]) => s === cut[2]!.toUpperCase())![0];
     const from = Number(digits) * unit, step = unit / 10 ** (digits.split(".")[1]?.length ?? 0);
     return [from, from + step];
   }
@@ -91,12 +87,12 @@ export function matchStats(rows: readonly { label: string; value: string }[], g:
 
 export type StatTips = { active: string | null; favorites: string | null; visits: string | null; votes: string | null; up: string | null; down: string | null };
 /** Exact numbers in words, from the whole games and votes answers. What is missing stays null and gets no tip. */
-export function statTips(game: unknown, votes: unknown, fmt: (n: number) => string = (n) => n.toLocaleString("en-US")): StatTips {
+export function statTips(game: unknown, votes: unknown): StatTips {
   const g = rec(dataRows(game)?.[0]), v = rec(dataRows(votes)?.[0]);
-  const say = (x: unknown, word: string): string | null => { const n = count(x); return n === null ? null : `${fmt(Math.floor(n))} ${word}`; };
-  const up = say(v?.upVotes, "likes"), down = say(v?.downVotes, "dislikes"), r = likeRatio(votes);
+  const say = (x: unknown, one: string, more?: string): string | null => { const n = count(x); return n === null ? null : many(Math.floor(n), one, more); };
+  const up = say(v?.upVotes, "like"), down = say(v?.downVotes, "dislike"), r = likeRatio(votes);
   return {
-    active: say(g?.playing, "playing now"), favorites: say(g?.favoritedCount, "favorites"), visits: say(g?.visits, "visits"),
+    active: say(g?.playing, "playing now", "playing now"), favorites: say(g?.favoritedCount, "favorite"), visits: say(g?.visits, "visit"),
     up, down, votes: up && down ? [up, down, ...(r ? [`${r.pct.toFixed(1)}% liked`] : [])].join(" · ") : null,
   };
 }

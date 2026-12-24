@@ -25,7 +25,7 @@ async function deep(p, css) {
 /** Where the confirm button is once it is awake, or null after two seconds. */
 async function awake(p) { for (let i = 0; i < 50; i++) { const at = await deep(p, "footer button:last-child:not(:disabled)"); if (at) { await p.waitForTimeout(130); const still = await deep(p, "footer button:last-child:not(:disabled)"); if (still) return still; } await p.waitForTimeout(40); } return null; }
 const stage = (p) => p.evaluate(() => { const host = document.createElement("div"); host.id = "h"; document.body.append(host); window.root = kit.mount(host); window.log = []; });
-const listeners = async (p) => { const c = await p.context().newCDPSession(p); let sum = 0; for (const o of ["window", "document"]) { const { result } = await c.send("Runtime.evaluate", { expression: o }); sum += (await c.send("DOMDebugger.getEventListeners", { objectId: result.objectId })).listeners.length; } return sum; };
+const listeners = async (p) => { const c = await p.context().newCDPSession(p); let sum = 0; for (const o of ["window", "document", "navigation"]) { const { result } = await c.send("Runtime.evaluate", { expression: o }); sum += (await c.send("DOMDebugger.getEventListeners", { objectId: result.objectId })).listeners.length; } return sum; };
 
 const deepFocus = (p) => p.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.textContent ?? ""; });
 
@@ -40,7 +40,9 @@ const parts = {
     kit.swap(box, kit.h("p", null, "loaded")); kit.collapse(fold, true);
     Element.prototype.getBoundingClientRect = real;
     const css = (el) => el.getAnimations().filter((a) => a.animationName === "rx-fade").length, got = { asked, fades: [css(box.lastElementChild), css(fold)], panes: box.childElementCount, open: !fold.hidden };
-    await new Promise((ok) => setTimeout(ok, 400)); got.left = [box.lastElementChild, fold].some((el) => el.classList.contains("k-new")); got.panesAfter = box.childElementCount;
+    const marked = () => [box.lastElementChild, fold].some((el) => el.classList.contains("k-new"));
+    for (let i = 0; i < 30 && (i < 4 || marked()); i++) await new Promise((ok) => setTimeout(ok, 100)); // a busy computer needs longer
+    got.left = marked(); got.panesAfter = box.childElementCount;
     box.remove(); fold.remove(); after.remove(); delete navigator.userActivation; return got;
   }, pressed);
   r = await fills(false); check("content that appears by itself: fades in with CSS, nothing measured, no trace after", JSON.stringify(r) === '{"asked":0,"fades":[1,1],"panes":1,"open":true,"left":false,"panesAfter":1}', r);
@@ -124,6 +126,9 @@ const parts = {
   await p.mouse.click(960, 760); check("a click made elsewhere and sent to our button does nothing", await p.evaluate(() => { far.remove(); const same = log.length === n0; log.length = 1; return same; })); await p.evaluate(() => btn.el.focus());
   await p.evaluate(() => { const x = document.getElementById("h"); x.style.cssText = "filter:opacity(1);height:12px;overflow:hidden"; }); await p.mouse.click(at.x, at.y - 16); check("a harmless filter and a mostly hidden button do not block a real press", (await count()) === 2, await count()); await p.evaluate(() => { document.getElementById("h").style.cssText = ""; log.length = 1; btn.el.focus(); });
   await p.keyboard.press("Enter"); check("Enter on a visible button works", (await count()) === 2, await count());
+  const slow = await p.evaluate(() => { log = []; const b = kit.button({ label: "Open", onPress: () => { log.push("open"); return new Promise((ok) => { window.loaded = ok; }); } }); root.box.replaceChildren(b.el); const q = b.el.getBoundingClientRect(); return [q.left + 10, q.top + 10]; });
+  await p.mouse.click(...slow); await p.mouse.click(...slow); const hurried = await count(); await p.evaluate(() => loaded()); await p.mouse.click(...slow);
+  check("two quick presses open one window: the second doesn't count while its file is loading", hurried === 1 && (await count()) === 2, { hurried, then: await count() });
 
  },
  async confirm(p) {
@@ -280,9 +285,23 @@ const parts = {
   check("5,000 items reordered: first row is right, under 50 ms of work", r.first === "b-1" && r.after < 250 && r.ms < 50, r);
   console.log(`      reorder of 5,000 items: ${r.ms.toFixed(1)} ms, ${r.drawn} drawn`);
 
+  r = await p.evaluate(async () => {
+    offList.abort(); root.box.replaceChildren(); scrollTo(0, 0); const off = new AbortController(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const l = kit.list({ label: "W", items: data.slice(0, 300), key: (x) => String(x.id), row: (x) => kit.h("div", null, `w${x.id}`), rowHeight: 40, signal: off.signal }), box = kit.h("div", { style: "height:300px;overflow:auto" }, l.el), d = kit.openDialog({ title: "Long", body: box });
+    await wait(400); const drawn = l.el.children.length; box.scrollTop = 6000; await wait(200);
+    const at = box.getBoundingClientRect(), there = [...l.el.children].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > at.top && r.top < at.bottom; }).length;
+    // one row further, and one back: without the focus, then with it on a row that leaves the drawn part
+    const steps = [], step = async (by) => { const mo = new MutationObserver(() => {}); mo.observe(l.el, { childList: true }); box.scrollTop += by; await wait(100); const m = mo.takeRecords().flatMap((x) => [...x.addedNodes].map((n) => [n, 1]).concat([...x.removedNodes].map((n) => [n, -1]))); mo.disconnect(); const inn = new Set(m.filter(([, k]) => k > 0).map(([n]) => n)), out = new Set(m.filter(([, k]) => k < 0).map(([n]) => n)); steps.push([inn.size, out.size, [...inn].filter((n) => out.has(n)).length].join()); };
+    await step(40); await step(-40); const first = l.el.children[0]; first.firstChild.tabIndex = -1; first.firstChild.focus({ preventScroll: true }); await step(40); await step(40);
+    const order = [...l.el.children].map((x) => +x.getAttribute("aria-posinset")), sorted = order.every((x, i) => !i || x > order[i - 1]), stays = l.el.children[0] === first;
+    d.close(); off.abort(); await wait(400); return { drawn, there, steps, sorted, stays };
+  });
+  check("a long list inside a window of ours: what is scrolled to is drawn", r.drawn > 5 && r.drawn < 300 && r.there >= 6, r);
+  check("one row further: one row added, one removed, none moved; the focused row stays, in its place", r.steps.join(" ") === "1,1,0 1,1,0 1,0,0 1,1,0" && r.sorted && r.stays, r);
+
   // ── 100 cards ──────────────────────────────────────────────────────────────
   r = await p.evaluate(async () => {
-    offList.abort(); root.box.replaceChildren(); scrollTo(0, 0);
+    root.box.replaceChildren(); scrollTo(0, 0);
     const g = kit.h("div", { style: "display:grid;grid-template-columns:repeat(10,1fr);gap:4px" }, ...Array.from({ length: 100 }, (_, i) => kit.card({ label: `c${i}`, body: `Card ${i}` }))); root.box.append(g); await new Promise((ok) => setTimeout(ok, 200));
     const t = performance.now(), done = kit.reorder(g, () => g.append(...[...g.children].reverse())), js = performance.now() - t, gaps = []; let last = performance.now(), go = true;
     const tick = (now) => { gaps.push(now - last); last = now; if (go) requestAnimationFrame(tick); }; requestAnimationFrame(tick);
@@ -342,6 +361,12 @@ const parts = {
     const out = { start: Math.abs(y1 - y0) < 1, end: Math.round(y2 - ul.getBoundingClientRect().top), still, moved, removed, same: nodes.every((n, i) => n === ul.children[i]), styles: [...new Set(nodes.map((n) => n.style.cssText))].join("|"), left: nodes.some((n) => n.getAnimations().length), list: ul.style.cssText.includes("relative") }; ul.remove(); return out;
   });
   check("Roblox's own rows: glide by CSS order, no node touched, nothing off screen moves, no style stays", r.start && r.end === 0 && r.still === 0 && r.moved === 1 && r.removed === 0 && r.same && r.styles === "height: 40px;|height: 40px; order: -1;" && !r.left && !r.list, r);
+  const back = await p.evaluate(async () => {
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), row = (t) => kit.h("div", { style: "height: 40px" }, t), box = kit.h("div"), x = row("x"), y = row("y"), out = []; root.box.replaceChildren(box); box.append(x, y);
+    for (const ms of [30, 400]) { void kit.reorder(box, () => x.remove()); await wait(ms); void kit.reorder(box, () => box.prepend(x)); await wait(500); out.push([x.inert, x.ariaHidden, x.style.cssText, getComputedStyle(x).opacity, box.textContent].join()); }
+    return out;
+  });
+  check("a removed row that Undo puts back lives again, also while it was still leaving", back.every((s) => s === "false,,height: 40px;,1,xy"), back);
  },
  /** Our window in a frame, inside a page that is not ours (another origin). */
  async frame(p) {
@@ -351,7 +376,7 @@ const parts = {
   const ask = async () => { await f.evaluate(() => { window.answer = "open"; kit.confirm({ title: "Remove Mika?", body: "Erases the login.", confirm: "Remove", danger: true }).then((v) => { answer = v; }); }); await p.waitForTimeout(550); };
   const press = async () => { const q = await f.evaluate(() => { const r = [...document.querySelectorAll("body>div")].at(-1).shadowRoot?.querySelector("footer button:last-child")?.getBoundingClientRect() ?? new DOMRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await p.mouse.click(100 + q[0], 50 + q[1]); await p.waitForTimeout(260); return f.evaluate(() => answer); };
   const page = () => f.evaluate(() => getComputedStyle(document.body).getPropertyValue("--rx-surface-1").trim() + document.body.className);
-  await f.evaluate(() => { document.getElementById("page-css")?.remove(); window.mode = kit.ownPage("light"); kit.mount(document.body.appendChild(document.createElement("div"))); }); const lit = await page(); await f.evaluate(() => mode("dark")); const dim = await page(); await f.evaluate(() => mode());
+  await f.evaluate(() => { document.getElementById("page-css")?.remove(); window.chrome = { storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } } }; window.mode = kit.ownPage("light"); kit.mount(document.body.appendChild(document.createElement("div"))); }); const lit = await page(); await f.evaluate(() => mode("dark")); const dim = await page(); await f.evaluate(() => mode());
   // the computer's own preference is set here, and the frame (another process) hears of it a little later
   const auto = {}; for (const want of ["dark", "light", "dark"]) { await p.emulateMedia({ colorScheme: want }); await f.waitForFunction((w) => matchMedia(`(prefers-color-scheme: ${w})`).matches && document.body.classList.contains(`${w}-theme`), want, { timeout: 4000 }).then(() => { auto[want] = true; }, async () => { auto[want] = await f.evaluate(() => `${matchMedia("(prefers-color-scheme: dark)").matches} ${document.body.className}`); }); }
   check("our own page: light or dark as told, else like the computer", /#f7f7f8.*light-theme/.test(lit) && /#191a1f.*dark-theme/.test(dim) && auto.dark === true && auto.light === true, { lit, dim, auto });
@@ -364,7 +389,7 @@ const parts = {
  async drag(p) {
   const at = await p.evaluate(() => {
     root.box.replaceChildren(); log = []; const l = kit.h("div", { style: "width:300px" }, ...["A", "B", "C", "D"].map((t) => { const g = kit.iconButton({ icon: kit.iGrip, label: `Move ${t}` }).el; g.setAttribute("data-rx-grip", ""); return kit.h("div", { style: "height:40px" }, g, t); }));
-    window.box = l; root.box.append(l); kit.sortable(l, { grip: "[data-rx-grip]", label: (e) => e.textContent, onMove: (a, c) => log.push(`${a}>${c}`), signal: root.signal }); const q = l.querySelector("button").getBoundingClientRect(); return [q.left + 10, q.top + 10];
+    window.box = l; kit.sortable(l, { grip: "[data-rx-grip]", label: (e) => e.textContent, onMove: (a, c) => log.push(`${a}>${c}`), signal: root.signal }); root.box.append(l); const q = l.querySelector("button").getBoundingClientRect(); return [q.left + 10, q.top + 10];
   });
   const now = () => p.evaluate(() => `${[...box.children].map((e) => e.textContent).join("")} ${log.join()} ${[...box.children].map((e) => e.style.translate).join("")}`);
   await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move(at[0], at[1] + 50, { steps: 4 }); await p.mouse.move(at[0], at[1] + 85, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(350);
@@ -374,6 +399,9 @@ const parts = {
   const keys = await now(); check("drag with the keyboard: arrows move it, Space drops it, told once", mid.startsWith("CAB") && keys === "CABD 0>2 ", { mid, keys });
   await p.keyboard.press("Space"); await p.keyboard.press("ArrowUp"); await p.keyboard.press("Escape"); await p.waitForTimeout(350);
   check("Escape puts it back and tells nobody", (await now()) === "CABD 0>2 ", await now());
+  const told = await p.evaluate(() => box.nextElementSibling?.textContent); check("a list made before it stood on the page: moves by keyboard are still read out", told === "B is at 3 of 4", told);
+  await p.evaluate(() => { for (const e of [...box.children].slice(1)) e.remove(); box.querySelector("button").focus(); }); await p.keyboard.press("Space"); await p.keyboard.press("Escape"); await p.waitForTimeout(350);
+  check("the only row of a list stays in it", (await now()).startsWith("C "), await now());
  },
  async fields(p) {
   const at = await p.evaluate(() => {
@@ -389,11 +417,73 @@ const parts = {
   await p.evaluate(() => { log = []; tf.el.style.opacity = "0"; tf.input.focus(); }); await p.keyboard.type("y"); await p.waitForTimeout(60); const dark = await p.evaluate(() => { const l = log.join(); tf.el.style.opacity = ""; return l; }); await p.waitForTimeout(300);
   check("typed while the field fades in: heard once it can be seen, not before", dark === "" && (await p.evaluate(() => log.join())) === "t:xy", { dark, now: await p.evaluate(() => log.join()) });
   await p.evaluate(() => { log = []; df.input.focus(); }); await p.keyboard.press("ArrowUp"); const d = await p.evaluate(() => [log.at(-1), df.input.value]); check("date field: keys change it, the value is year-month-day", /^d:\d{4}-\d\d-\d\d$/.test(d[0] ?? "") && d[1] !== "2026-01-05", d);
+  await p.evaluate(() => { log = []; window.nf = kit.textField({ label: "Folder", value: "One", onSave: (v) => log.push(v) }); root.box.append(nf.el); nf.input.focus(); nf.input.select(); });
+  await p.keyboard.type("Two"); await p.keyboard.press("Escape"); const kept = await p.evaluate(() => nf.input.value);
+  await p.evaluate(() => nf.input.select()); await p.keyboard.type("Three"); await p.keyboard.press("Enter"); await p.evaluate(() => nf.input.blur());
+  const saved = await p.evaluate(() => log.join()); check("a name in place: Escape takes it back, Enter saves it, once", kept === "One" && saved === "Three", { kept, saved });
+  // two ticks in a row: what the first save stored comes back while the second one still runs
+  const spot = await p.evaluate(() => { window.ck = kit.checkbox({ label: "Best friend", onChange: () => new Promise((ok) => { window.stored = ok; }) }); root.box.append(ck.el); const q = ck.el.getBoundingClientRect(); return [q.left + 10, q.top + q.height / 2]; });
+  await p.mouse.click(...spot); const ticks = await p.evaluate(async () => { const is = () => ck.el.ariaChecked, out = []; ck.set({ checked: false }); out.push(is()); stored(); await new Promise((ok) => setTimeout(ok)); out.push(is()); ck.set({ checked: false }); out.push(is()); return out.join(); });
+  check("an older save's echo does not turn back the tick that is being saved", ticks === "true,true,false", ticks);
  },
  async side(p) {
   await p.evaluate(() => { root.box.replaceChildren(); log = []; const b2 = kit.button({ label: "Page", onPress: () => log.push("page") }).el; b2.style.cssText = "position:fixed;right:20px;top:20px"; root.box.append(b2); window.panel = kit.openDialog({ title: "Edit", at: "side", body: kit.textField({ label: "Name" }).el }); });
   await p.waitForTimeout(400); await p.mouse.click(960, 36); const used = await p.evaluate(() => log.join()); await p.evaluate(() => panel.body.querySelector("input").focus()); await p.keyboard.press("Escape"); await p.waitForTimeout(400);
   check("side panel: the page stays usable, Escape closes it", used === "page" && (await p.evaluate(() => !panel.el.isConnected)), used);
+ },
+ /** A menu, a popover, a window: each belongs to a page and its tab. Roblox moves on without a reload, and tidies its own address with "replace", seconds after it loaded (live, 2026-12-23). */
+ async leave(p) {
+  const n = await p.evaluate(() => { document.body.append(window.more = document.createElement("button")); window.side = kit.openDialog({ title: "Side", at: "side", body: "x" }); return document.querySelectorAll("body>div").length; }), before = await listeners(p); // counted after it: the motion system keeps one for good
+  const now = () => p.evaluate(() => [kit.floating(), shut, answer, document.querySelectorAll("body>div").length].join()), gone = `0,1,false,${n}`, here = `1,0,open,${n + 3}`;
+  const until = async (want) => { for (let i = 0; i < 60 && (await now()) !== want; i++) await p.waitForTimeout(50); return now(); }; // the answer comes at once, the fading takes as long as the computer needs
+  for (const [name, from, how, to, want] of [
+   ["a link to another page", "/games/1/Tower", "push", "/games/2/Hats", gone], ["another chart", "/charts", "push", "/charts/top-trending", gone], ["another page of the same person", "/users/1/inventory", "push", "/users/1/favorites", gone], ["another tab", "/games/1/Tower", "hash", "#!/store", gone],
+   ["Back to another page", "/games/1/Tower", "back", "/charts", gone], ["Back to another tab", "/games/1/Tower#!/store", "back", "/games/1/Tower", gone], ["sent on to another page", "/games/1/Tower", "replace", "/home", gone],
+   ["Roblox puts the item's name right", "/games/1/old", "replace", "/games/1/Tower", here], ["Roblox adds it as a step of its own", "/games/1", "push", "/games/1/Tower", here], ["Roblox adds the first tab", "/communities/7/Roblox", "replace", "/communities/7/Roblox#!/about", here], ["Roblox rewrites a hash it doesn't know", "/communities/7/Roblox#!/rx-none", "replace", "/communities/7/Roblox#!/about", here], ["Roblox writes a hash its own way, as a step", "/my/avatar#rx-ugc=5", "push", "/my/avatar#!#rx-ugc=5", here],
+   ["a filter, and one slash less", "/catalog/?Category=1", "push", "/catalog?Category=3", here], ["Back to the last filter", "/catalog?Category=3", "back", "/catalog?Category=1", here],
+  ]) {
+   await p.evaluate(([from, back]) => { if (back) history.pushState(null, "", back); history.pushState(null, "", from); window.shut = 0; window.answer = "open"; kit.openMenu(more, { label: "More", items: [{ label: "Buy", onPress() {} }] }); kit.openDialog({ title: "W", body: "x", onClose: () => { shut++; } }); kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }).then((v) => { answer = v; }); }, [from, how === "back" && to]);
+   await (how === "back" ? p.goBack() : p.evaluate(([how, to]) => { if (how === "hash") location.hash = to; else history[`${how}State`](null, "", to); }, [how, to]));
+   await p.waitForTimeout(150); const got = await until(want); check(`${name}: the menu, the window over it and its question ${want === gone ? "go, as a no" : "stay"}`, got === want, got);
+   if (got !== gone) { for (let i = 0; i < 3; i++) await p.keyboard.press("Escape"); await until(gone); }
+  }
+  check("a panel at the side stays through all of it", await p.evaluate(() => { const up = side.el.isConnected && !side.el.inert; side.close(); return up; }));
+  const after = await listeners(p); check("all closed: no listener left, also none for the address", after === before, { before, after });
+ },
+ /** What floats waits for the user. Many buttons stand on a card only while the pointer does, and Roblox draws its rows anew when it likes. */
+ async stays(p) {
+  await p.evaluate(() => { document.body.style.minHeight = "3000px"; window.wait = (ms) => new Promise((ok) => setTimeout(ok, ms)); window.make = () => { const b2 = document.createElement("button"); b2.textContent = "Page"; b2.style.cssText = "position:absolute;left:20px;top:120px"; document.body.append(b2); return b2; }; });
+  let r = await p.evaluate(async () => {
+    const out = {}, at = (f) => (f.el.inert || !f.el.matches(":popover-open") ? "closed" : `${f.el.style.left} ${f.el.style.top}`);
+    for (const [how, lose] of Object.entries({ removed: (b2) => b2.remove(), hidden: (b2) => { b2.style.display = "none"; } })) { const b2 = make(), m = kit.openMenu(b2, { label: "More", items: [{ label: "One", onPress() {} }] }), was = at(m); lose(b2); await wait(400); const still = at(m); scrollBy(0, 40); await wait(100); out[how] = [was, still, at(m)]; m.close(); await wait(200); }
+    scrollTo(0, 0); return out;
+  });
+  check("a menu whose button the page hides stays in its place, also when the page scrolls; one whose button is gone goes at the next scroll", r.hidden[0] !== "closed" && new Set(r.hidden).size === 1 && r.removed[0] !== "closed" && r.removed[1] === r.removed[0] && r.removed[2] === "closed", r);
+  const esc = [], see = () => p.evaluate(() => `${sf.input.value}|${kit.floating()}`); await p.evaluate(() => { window.sf = kit.searchField({ label: "Find", onSearch() {} }); kit.openPopover(make(), { label: "Pick", body: sf.el }); }); await p.waitForTimeout(200);
+  await p.keyboard.type("hat"); esc.push(await see()); for (let i = 0; i < 2; i++) { await p.keyboard.press("Escape"); esc.push(await see()); }
+  check("Escape in a filled search field of a popover empties it, the next one closes the popover", esc.join() === "hat|1,|1,|0", esc);
+  const name = [], told = async () => name.push(await p.evaluate(() => `${nm.input.value} ${log.join("/")} ${kit.floating()}`));
+  await p.evaluate(() => { log = []; window.nm = kit.textField({ label: "Title", value: "One", onSave: (v) => log.push(v) }); kit.openPopover(make(), { label: "Organize", body: nm.el }); nm.input.focus(); nm.input.select(); }); await p.waitForTimeout(200);
+  await p.keyboard.type("Tw"); await p.keyboard.press("Escape"); await told();
+  await p.evaluate(() => { kit.toast({ text: "Removed", action: { label: "Undo", onPress: () => log.push("undo") } }); }); await p.getByRole("button", { name: "Undo" }).click(); await told(); await p.keyboard.press("Escape"); await told();
+  check("a name changed in place in a popover: Escape gives the old one back and saves nothing, 'Undo' in a message leaves the popover open, the next Escape closes it", name.join() === "One  1,One undo 1,One undo 0", name);
+  const said = [], hear = async () => { await p.waitForTimeout(50); said.push(await p.evaluate(() => `${answers.join("/")}|${kit.floating()}`)); }, ask = async () => { await p.evaluate(() => { void kit.confirm({ title: "Leave it?", body: "x", confirm: "Leave" }).then((v) => answers.push(v)); }); await p.waitForTimeout(350); };
+  await p.evaluate(() => { window.answers = []; kit.openPopover(make(), { label: "Programs", body: kit.button({ label: "Leave" }).el }); });
+  await ask(); await p.keyboard.press("Escape"); await hear(); await ask(); const no = await deep(p, "footer button:first-child"); await p.mouse.click(no.x, no.y); await hear(); await p.keyboard.press("Escape"); await hear();
+  check("a question over a popover: Escape and Cancel answer the question only, the next Escape closes the popover", said.join() === "false|1,false/false|1,false/false|0", said);
+  r = await p.evaluate(async () => {
+    const host = document.body.appendChild(document.createElement("div")), own = kit.mount(host).box, out = [];
+    for (const lose of [() => document.body.prepend(host), () => host.remove()]) { const b2 = kit.button({ label: "B" }).el; let told = 0; own.append(b2); void kit.openPopover(b2, { label: "P", body: "x" }).closed.then(() => { told++; }); lose(); for (let i = 0; i < 60 && !told; i++) await wait(50); out.push([told, kit.floating(), b2.getAttribute("aria-expanded")].join()); }
+    return out;
+  });
+  check("a redraw moved or removed a popover: it counts as closed, says so, and takes no key", r.join(" ") === "1,0,false 1,0,false", r);
+  r = await p.evaluate(async () => {
+    const low = make(); low.style.top = "560px"; const body = kit.h("div", null, "Loading"), f = kit.openPopover(low, { label: "Late", body }); await wait(300);
+    body.append(kit.h("div", { style: "height:420px" })); await wait(200); const q = f.el.getBoundingClientRect(), fits = q.top >= 0 && q.bottom <= innerHeight; f.close();
+    const b2 = kit.button({ label: "Kind" }).el, d = kit.openDialog({ title: "W", body: kit.h("div", { style: "height:3000px;padding-top:200px" }, b2) }); await wait(400);
+    const m = kit.openMenu(b2, { label: "Kind", items: [{ label: "One", onPress() {} }] }), was = parseInt(m.el.style.top); await wait(200); d.body.scrollTop = 60; await wait(200); const now = parseInt(m.el.style.top); m.close(); d.close(); return { fits, moved: was - now };
+  });
+  check("what comes late in a popover does not push it out of the window; a menu follows its button when a window of ours scrolls", r.fits && r.moved === 60, r);
  },
  /** The parts as the extension loads them: separate files that look their imports up, the tooltip part last. */
  async split(p) {
@@ -403,15 +493,35 @@ const parts = {
   const at = await p.evaluate(() => { const ho = document.createElement("div"); ho.style.cssText = "position:fixed;left:200px;top:200px"; document.body.append(ho); window.R = L.ui.mount(ho); window.ib = L.ui.iconButton({ icon: "M7 7l10 10", label: "Close it" }).el; R.box.append(ib); const q = ib.getBoundingClientRect(); return [q.left + 9, q.top + 9]; });
   await p.mouse.move(...at); await p.waitForTimeout(30); const plain = await p.evaluate(() => ib.title); await p.mouse.move(5, 5);
   await load(rest); await p.mouse.move(...at); await p.waitForTimeout(650);
-  const r = await p.evaluate(async () => { const t = ib.getRootNode().querySelector("[role=tooltip]"); const e = L.ui.h("div", null, "x"), w = L.ui.h("div", null, e); R.box.append(w); void L.ui.enter(e); const one = L.ui.running(); void L["ui/flow"].reorder(w, () => e.remove()); return { tip: t?.textContent, title: ib.title, one, two: L.ui.running() }; });
+  const r = await p.evaluate(async () => { const t = ib.getRootNode().querySelector("[role=tooltip]"); const e = L.ui.h("div", null, "x"), w = L.ui.h("div", null, e); R.box.append(w); void L.ui.enter(e); const one = e.getAnimations().length; void L["ui/flow"].reorder(w, () => e.remove()); return { tip: t?.textContent, title: ib.title, one, two: e.getAnimations().length }; });
   check("split files: an icon button has the plain tip first, ours once that part is there", plain === "Close it" && r.tip === "Close it" && r.title === "", { plain, ...r });
-  check("split files: all parts share one motion engine", r.one >= 1 && r.two >= 1 && r.two <= r.one, r);
+  check("split files: all parts share one motion engine", r.one >= 1 && r.two >= 1 && r.two <= r.one, r); // with an engine of its own the second one would not know what is moving already
  },
  async page() {
   let r;
   const p = await open("hostile=1&theme=light");
   r = await p.evaluate(() => { const x = [...document.querySelectorAll("div")].find((d) => d.shadowRoot).shadowRoot, c = getComputedStyle(x.querySelector(".k-btn")); return [c.letterSpacing, c.textTransform, c.borderTopWidth, c.marginTop, c.opacity, c.fontFamily.includes("cursive")]; });
   check("page CSS does not reach the kit", JSON.stringify(r) === '["normal","none","0px","0px","1",false]', r);
+ },
+ /** Windows: a second press on the button that opened one, and two panels at the side. Breaks if the dimmed area listens at once, or a panel opens over a panel. */
+ async twice(p) {
+  await p.evaluate(() => { document.body.append(window.go = document.createElement("button")); go.style.cssText = "position:fixed;left:20px;top:300px;width:80px;height:40px"; window.shut = []; go.onclick = () => { window.w = kit.openDialog({ title: "W", body: "x", onClose: () => shut.push("w") }); }; });
+  await p.mouse.click(60, 320); await p.mouse.click(60, 320); await p.waitForTimeout(700); const quick = await p.evaluate(() => shut.length); await p.mouse.click(60, 320); await p.waitForTimeout(300);
+  check("a second press on the button that opened a window leaves it open, a later one beside it closes it", quick === 0 && (await p.evaluate(() => shut.join())) === "w", { quick, shut: await p.evaluate(() => shut) });
+  await p.evaluate(() => { shut = []; for (const n of ["a", "b"]) window[n] = kit.openDialog({ title: n, at: "side", body: n, onClose: () => shut.push(n) }); }); await p.waitForTimeout(600);
+  check("one panel at the side: the next one closes the one before", (await p.evaluate(() => [shut.join(), a.el.isConnected, b.el.isConnected, b.el.inert].join())) === "a,false,true,false", await p.evaluate(() => [shut, a.el.isConnected, b.el.isConnected]));
+  await p.evaluate(() => { b.close(); }); await p.waitForTimeout(400);
+  check("and that one closes as always", (await p.evaluate(() => [shut.join("+"), b.el.isConnected].join())) === "a+b,false", await p.evaluate(() => shut));
+ },
+ /** Switches, tips and messages. Breaks if a double click switches off again, a tip keeps words that were taken away, or the same message stands twice. */
+ async again(p) {
+  await p.evaluate(() => { const b = kit.button({ label: "Filter", pressed: false, onPress: () => { log.push(!on); b.set({ pressed: on = !on }); } }); let on = false; b.el.id = "sw"; b.el.title = "Old words"; root.box.append(b.el); });
+  const sw = p.locator("#h #sw"), words = () => p.evaluate(() => [...document.querySelectorAll("div")].flatMap((d) => [...(d.shadowRoot?.querySelectorAll(".k-tip:not([inert])") ?? [])]).map((t) => t.textContent).join());
+  await sw.dblclick(); await p.waitForTimeout(400); const once = await p.evaluate(() => log.join()); await sw.click(); check("a double click on a switch is one press, a later press counts", once === "true" && (await p.evaluate(() => log.join())) === "true,false", await p.evaluate(() => log));
+  await p.mouse.move(500, 500); await sw.hover(); await p.waitForTimeout(700); const had = await words();
+  await p.mouse.move(500, 500); await p.waitForTimeout(400); await p.evaluate(() => { root.box.querySelector("#sw").title = ""; }); await sw.hover(); await p.waitForTimeout(700); check("a tip that was taken away does not come back", had === "Old words" && await words() === "", [had, await words()]);
+  await p.evaluate(() => { for (const text of ["Same words", "Same words", "Other words"]) kit.toast({ text }); }); await p.waitForTimeout(500);
+  const said = await p.evaluate(() => [...document.querySelectorAll("div")].flatMap((d) => [...(d.shadowRoot?.querySelectorAll(".k-ts:not([inert])") ?? [])]).filter((t) => t.checkVisibility({ opacityProperty: true })).map((t) => t.textContent)); check("the same message stands once", said.length === 2, said);
  },
 };
 async function part(name) {

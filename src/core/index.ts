@@ -1,6 +1,6 @@
 // What features import from the core: `import { h, send, type Ctx } from "../../core";`. It is already on the page, so this costs nothing.
 // The request layer is its own file, loaded once by the first feature that needs it: "../../core/net".
-export { h, report } from "./dom";
+export { h, report, wrote } from "./dom";
 export { motion } from "./runtime";
 export { hides, type Part } from "./privacy";
 export { defaultOf, readStored, setting, watchSettings, settingsReady } from "./settings/store";

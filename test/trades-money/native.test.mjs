@@ -14,13 +14,10 @@ const ROL = Rl.parseRolimonsRows({
   3: ["Proj", "", 2000, 1000, 1000, 1, 0, 1, -1, -1, 1],     // projected
 });
 
-t("card line helpers: short amounts, tooltip, names, nameless users, status text", () => {
-  assert.deepEqual([0, 6000, 99_999, 100_000, 1_250_000, 23_400_000].map(T.shortAmount), ["0", "6,000", "99,999", "100K", "1.25M", "23.4M"]);
+t("card line helpers: short amounts, tooltip, nameless users", () => {
+  assert.deepEqual([0, 6000, 99_999, 100_000, 1_250_000, 23_400_000].map(T.brief), ["R$ 0", "R$ 6,000", "R$ 99,999", "R$ 100K", "R$ 1.2M" /* changed: 1.25M, now the one short form of the whole extension */, "R$ 23.4M"]);
   assert.match(T.itemTitle(T.itemInfo(ROL.get(1))), /^Rolimons Value: R\$ 1,500\nRAP: R\$ 1,100\nDemand: High\nTrend: Stable\nFlags: Rare\n/);
-  assert.equal(T.normName("  @Fair  Pal "), "fair pal");
-  assert.deepEqual([...T.partnerNames([{ user: { name: "fairpal", displayName: "Fair Pal" } }, { user: { name: "", displayName: "Al" } }])], ["fairpal", "fair pal"]);
   assert.deepEqual(T.namelessUsers([{ user: { id: 5, name: "", displayName: "" } }, { user: { id: 6, name: "x", displayName: "X" } }, { user: { id: 5, name: "" } }]), [5]);
-  assert.deepEqual(["Completed", " declined ", "Expired", "Pending", ""].map(T.tabOfStatus), ["Completed", "Inactive", "Inactive", null, null]);
 });
 
 t("itemInfo: value, RAP, labels and flags", () => {
@@ -55,39 +52,9 @@ t("sideSum + outcome: W/L in Robux and %, received Robux after the 30% fee", () 
   assert.equal(T.chipLabel(l), "L -43%");
   assert.equal(T.chipLabel(fair), "Fair");
   const gift = T.outcome(T.sideSum([], 0, false), T.sideSum([T.itemInfo(undefined, 50)], 0, true), "rap", 5);
-  assert.deepEqual([gift.pct, gift.verdict, T.chipLabel(gift)], [null, "win", "W +R$ 50"]);
+  assert.deepEqual([gift.pct, gift.verdict, T.chipLabel(gift)], [null, "unknown", "Can't tell"]); // changed: Roblox takes no trade with an empty side, so one we see is one we can't read
 });
 
-t("page text: side headings, partner, tabs", () => {
-  assert.equal(T.sideOfHeading("Items you gave"), "give");
-  assert.equal(T.sideOfHeading("  Items you will give "), "give");
-  assert.equal(T.sideOfHeading("Items you received"), "get");
-  assert.equal(T.sideOfHeading("Items you will receive"), "get");
-  assert.equal(T.sideOfHeading("Items you"), null);
-  assert.equal(T.sideOfHeading("Your inventory"), null);
-  assert.equal(T.partnerOf("Trade with  Bob_1"), "Bob_1");
-  assert.equal(T.partnerOf("Trade completed"), null);
-  assert.deepEqual(["Received", "Sent", "Completed", "Closed", "Inbound", "Inactive", "Other"].map(T.tabType), ["Inbound", "Outbound", "Completed", "Inactive", "Inbound", "Inactive", null]);
-});
-t("wholeNumber: separators yes, abbreviations never guessed", () => {
-  assert.equal(T.wholeNumber("R$ 1,234"), 1234);
-  assert.equal(T.wholeNumber("1.234.567"), 1234567);
-  assert.equal(T.wholeNumber("Robux 500"), 500);
-  assert.equal(T.wholeNumber("1.2K"), null);
-  assert.equal(T.wholeNumber("none"), null);
-});
-t("assetIdOf", () => {
-  assert.equal(T.assetIdOf("https://www.roblox.com/catalog/1365767/Valkyrie-Helm"), 1365767);
-  assert.equal(T.assetIdOf("/de/catalog/42"), 42);
-  assert.equal(T.assetIdOf("/catalog/?Keyword=x"), null);
-  assert.equal(T.assetIdOf(null), null);
-});
-t("matchRows: by partner name, in order, two trades with one partner stay apart", () => {
-  const rows = ["Bob @bob 2 items", "Alice @alice", "Bob @bob 1 item", "Nobody"];
-  const m = T.matchRows(rows, [{ id: 1, user: { name: "bob" } }, { id: 2, user: { name: "alice", displayName: "Alice" } }, { id: 3, user: { name: "bob" } }, { id: 4, user: { name: "zed" } }]);
-  assert.deepEqual([...m.entries()].sort((a, b) => a[0] - b[0]), [[0, 1], [1, 2], [2, 3]]);
-  assert.equal(T.matchRows(["ab"], [{ id: 9, user: { name: "ab" } }]).size, 0, "names under 3 letters are never matched");
-});
 t("history: net over time, best and worst, unknown trades counted but not summed", () => {
   const h = T.history([
     { id: 1, at: "2026-11-03T00:00:00Z", diff: -300, partner: "c" },

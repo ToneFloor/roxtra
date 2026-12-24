@@ -1,5 +1,4 @@
-// The Activity page's lists. First part: the assertions of test/unit/notify.test.mjs for the same rules, unchanged but for names (the old
-// functions answered { ok, reason }, these throw the reason). Breaks if: two quick removals undo each other, an item added elsewhere is lost,
+// The Activity page's lists. Breaks if: two quick removals undo each other, an item added elsewhere is lost,
 // a list lands on another account, a mistyped price becomes "any drop", or an empty name replaces a known one.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -42,13 +41,15 @@ test("creators: links, ids and refusals", () => {
   assert.throws(() => m.addCreator(Array.from({ length: 10 }, (_, i) => ({ id: i + 1, type: "User" })), { id: 99, type: "User" }), /At most 10/);
 });
 test("a target price is a number or nothing, never a guess", () => {
-  assert.equal(m.targetOf(""), null); assert.equal(m.targetOf(" 1,250 "), 1250); assert.equal(m.targetOf("0"), 0);
-  for (const bad of ["-5", "abc", "12.5", "1e3", "5 robux"]) assert.throws(() => m.targetOf(bad), m.Refused, bad);
+  assert.equal(m.targetOf(""), null); assert.equal(m.targetOf(" 1,250 "), 1250); assert.equal(m.targetOf("0"), 0); assert.equal(m.targetOf("1,250,000"), 1250000);
+  for (const bad of ["-5", "abc", "12.5", "1e3", "5 robux", "12,5", "1,2,3"]) assert.throws(() => m.targetOf(bad), m.Refused, bad);
 });
 test("names: an empty answer never replaces a known name", () => {
   const have = { 7: { n: "Amy", u: "amy_b" } };
   assert.deepEqual(m.addNames(have, [{ id: 7, n: "", u: "" }]), have);
   assert.deepEqual(m.addNames(have, [{ id: 8, n: "", u: "dan" }])[8], { n: "dan", u: "dan" });
+  const full = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [i + 1000, { n: "x", u: "x" }]));
+  assert.deepEqual(m.addNames(full, [{ id: 7, n: "Amy", u: "amy" }])[7], { n: "Amy", u: "amy" }, "a full list never drops the name that was just added");
 });
 
 // ── saving ──
@@ -106,7 +107,8 @@ test("whose data: every account with keys of that kind plus the signed-in one; n
   const asked = fakeRoblox((q) => /authenticated/.test(q.url) ? { json: { id: 42, name: "milo", displayName: "Milo" } } : { json: { data: q.body.userIds.map((id) => ({ id, name: "milo", displayName: "Milo" })) } });
   const { accountsWithData } = await load("features/settings-ui/people.ts"), got = await accountsWithData({ signal: new AbortController().signal }, "rx.nt.");
   assert.deepEqual(got.ids, [42, 43]); assert.equal(got.signedIn, 42);
-  assert.deepEqual(got.names[42], { n: "Milo", u: "milo" }); assert.equal(got.names[43].n, "Old");
+  assert.deepEqual([got.names[42], got.names[43].n], [undefined, "Old"], "nothing waits for a name");
+  assert.deepEqual((await got.later)[42], { n: "Milo", u: "milo" });
   assert.deepEqual(asked.filter((q) => q.body).map((q) => q.body.userIds), [[42]]);
   assert.deepEqual(Object.keys(c.storage.local.data["rx.us.names"]), ["42", "43"]);
   delete globalThis.document;

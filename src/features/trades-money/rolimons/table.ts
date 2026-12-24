@@ -1,4 +1,4 @@
-// Rolimons' public item table: reading its rows, and what an item is worth. Facts: docs/port/specs/rolimons.md.
+// Rolimons' public item table: reading its rows, and what an item is worth.
 // A row: [name, acronym, rap, value, default_value, demand, trend, projected, hyped, rare, limitedVersion]. -1 means "not set".
 import { ago } from "../../../core/format";
 

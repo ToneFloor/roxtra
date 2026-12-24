@@ -1,34 +1,30 @@
-// "What Play does": Play joins a server by the user's rule. When no server can be found it still plays, on a server Roblox picks.
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:112756-112800 + 145127 (Default Server Join Mode).
+// "What Play does": Roblox's own Play joins a server by the user's rule. When none is found, Play still plays (quickJoin sees to that).
 import type { Feature, Start } from "../../../core";
 import { oops } from "../../../ui";
-import { join, playMode, type JoinOptions, type JoinResult } from "../public";
+import { playMode } from "../public";
 import { isPlay, PLAY_BOX } from "./buttons";
 import type { Quick } from "./plan";
-import { quickJoin, serverStore } from "./store.shared";
+import { quickJoin, serverStore, shout } from "./store.shared";
 
 export const feature: Feature = { on: { all: ["servers.quick", { id: "servers.joinMode", not: "roblox" }] }, pages: ["game"], when: { appears: `${PLAY_BOX} > button` } };
 
 export const start: Start = (ctx) => {
-  const store = serverStore(ctx);
-  if (!store || !document.querySelector('meta[name="user-data"]')) return;
-  const play = async (press: JoinOptions["press"]): Promise<JoinResult> => {
-    const mode = ctx.get("servers.joinMode");
-    try { if (mode !== "roblox" && await quickJoin(ctx, store, mode as Quick, 0, press, () => {})) return "player"; }
-    catch (e) { oops(e); return "none"; } // the launcher did not load: a plain join needs the same file
-    if (ctx.signal.aborted) return "none";
-    return join({ kind: "public", placeId: store.placeId }, { press, notice: { kind: "auto", title: document.querySelector(".game-title-container h1")?.textContent ?? "" } });
+  if (!ctx.page.id || !document.querySelector('meta[name="user-data"]')) return; // signed out: Play is Roblox's
+  type Play = NonNullable<typeof playMode.play>;
+  const begin = async (press: Parameters<Play>[0]): Promise<boolean> => {
+    const rule = ctx.get("servers.joinMode") as Quick | "roblox", store = serverStore(ctx);
+    return rule !== "roblox" && !!store && !ctx.signal.aborted && quickJoin(ctx, store, rule, 1, press, (text, now) => { if (now === "asks") shout(text); }, true);
   };
-  playMode.play = play;
-  ctx.undo(() => { if (playMode.play === play) playMode.play = null; });
-  ctx.each(PLAY_BOX, (box) => {
-    const click = (e: Event) => {
-      const m = e as MouseEvent, b = (m.target as Element).closest("button");
-      if (!b || !m.isTrusted || m.button !== 0 || m.ctrlKey || m.metaKey || m.shiftKey || m.altKey || b.classList.contains("rx-qb") || !isPlay(b)) return;
-      m.preventDefault(); m.stopImmediatePropagation();
-      void play(m);
-    };
-    box.addEventListener("click", click, true);
-    return () => box.removeEventListener("click", click, true);
-  });
+  const ours: Play = (press) => begin(press).then((begun) => begun ? "player" : "none", (e: unknown) => { oops(e); return "none"; });
+  playMode.play = ours;
+  ctx.undo(() => { if (playMode.play === ours) playMode.play = null; });
+
+  // on the box, on the way down: Roblox redraws the button in it, and must not hear a click that is ours
+  ctx.each<HTMLElement>(PLAY_BOX, (box) => ctx.on(box, "click", (e) => {
+    if (!e.isTrusted || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || ctx.get("servers.joinMode") === "roblox") return;
+    const b = (e.target as Element).closest<HTMLElement>("button");
+    if (!b || b.matches(".rx-qb,.play-on-web-button-container *") || !isPlay(b)) return; // "Play in browser" is another choice than Play
+    e.preventDefault(); e.stopImmediatePropagation();
+    void ours(e);
+  }, { capture: true }));
 };

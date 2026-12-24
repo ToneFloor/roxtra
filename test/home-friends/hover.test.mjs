@@ -1,5 +1,5 @@
 // Hover card rules: which links open one, and where it may stand. Breaks if a card could cover Roblox's own card (its Join button), leave the
-// window, open for the page's own community or inside our own lists of communities, or if our link rule and communities' own drift apart.
+// window, open for a link that is no profile (someone's trade window, inventory or friends), for whom the page itself belongs to or inside our own lists of communities, or if our link rule and communities' own drift apart.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
@@ -9,12 +9,13 @@ const o = { groups: true, ours: false, page: "/home" };
 
 test("links", () => {
   for (const [href, id] of [["https://www.roblox.com/users/5/profile", 5], ["/users/5", 5], ["/users/7/profile#x", 7], ["/de/users/8/profile?a=1", 8]]) assert.deepEqual(whoIn(href, o), { kind: "player", id }, href);
-  for (const href of ["/users/friends", "/users/0/profile", "/users/5x/profile", "", null, "/communities/configure?id=5", "/users/99999999999999999/profile"]) assert.equal(whoIn(href, o), null, String(href));
-  for (const href of ["https://www.roblox.com/communities/123/Some-Name", "/communities/45", "/groups/7/x#!/about", "/de/communities/8?x=1", "/communities", "/communities/abc", "/communities/0", ""]) assert.equal(whoIn(href, o)?.id ?? null, groupIdOf(href), href);
+  for (const href of ["/users/friends", "/users/0/profile", "/users/5x/profile", "", null, "/communities/configure?id=5", "/users/99999999999999999/profile", "/users/5/trade", "/users/5/inventory", "/users/5/favorites#!/places", "https://www.roblox.com/users/5/friends?tab=1", "/login?next=/users/5/profile"]) assert.equal(whoIn(href, o), null, String(href));
+  for (const href of ["https://www.roblox.com/communities/123/Some-Name", "/communities/45", "/groups/7/x#!/about", "/de/communities/8?x=1", "/communities", "/communities/abc", "/communities/0", "", "/login?next=/communities/5", "/x#/groups/5", "https://evil.com/communities/5", "https://create.roblox.com/communities/9"]) assert.equal(whoIn(href, o)?.id ?? null, groupIdOf(href), href);
   assert.equal(whoIn("/communities/45", { ...o, groups: false }), null, "switched off");
   assert.equal(whoIn("/communities/45", { ...o, ours: true }), null, "not in our own lists");
   assert.equal(whoIn("/communities/45/name", { ...o, page: "/communities/45/about" }), null, "not on its own page");
   assert.deepEqual(whoIn("/users/5/profile", { ...o, ours: true, groups: false }), { kind: "player", id: 5 }, "players also in our own lists");
+  for (const page of ["/users/5/profile", "/users/5/friends", "/de/users/5/inventory"]) assert.deepEqual([whoIn("/users/5/profile", { ...o, page }), whoIn("/users/5/profile", { ...o, ours: true, page }), whoIn("/users/55/profile", { ...o, ours: true, page })?.id], [null, null, 55], `on ${page}`);
 });
 
 const box = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h }), size = { w: 320, h: 300 }, view = { w: 1280, h: 900 };

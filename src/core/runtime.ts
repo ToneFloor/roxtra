@@ -1,7 +1,6 @@
 // Which features run on this page, and their whole life: start at the right moment, stop when the setting goes off or the page changes.
-import { again, AGAIN, back, passes } from "./again";
+import { again, AGAIN, back, doc, passes, shown, wait } from "./again";
 import { loading, each, find, h, layout, near, place, report, settled } from "./dom";
-import { wait } from "./loader";
 import type { Page, PageName } from "./pages";
 import { isOn } from "./on";
 export { isOn };
@@ -24,13 +23,7 @@ type Run = {
   busy: Promise<void>; // the last stop, while things animate away
   lost: number; // failed starts on this page
 };
-type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
-
-/** A listener on the document that comes before Roblox's. */
-export const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
-  document.addEventListener(type, run, { capture: true, passive: true });
-  return () => document.removeEventListener(type, run, { capture: true });
-};
+type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; bring(file: string, needs: readonly string[]): Promise<() => Record<string, unknown>>; page(): Page };
 
 export function createRuntime(host: Host) {
   const rows = new Map<string, Row>(), runs = new Map<string, Run>();
@@ -58,11 +51,6 @@ export function createRuntime(host: Host) {
   };
   const soon = (run: () => void) => { if (queue.push(run) === 1) setTimeout(pump); };
 
-  const shown = (run: () => void): (() => void) => {
-    if (!document.hidden) { run(); return () => {}; }
-    const off = doc("visibilitychange", () => { if (!document.hidden) { off(); run(); } });
-    return off;
-  };
   const parsed = (run: () => void): (() => void) => {
     if (!loading()) { run(); return () => {}; }
     return doc("DOMContentLoaded", run);
@@ -81,7 +69,7 @@ export function createRuntime(host: Host) {
     }
     if ("message" in when) return; // see wake()
     if ("hover" in when) {
-      const over = (e: Event) => { const hit = (e.target as Element | null)?.closest?.(when.hover); if (hit) go(hit); };
+      const over = (e: Event) => { const hit = (e.composedPath() as Element[]).find((x) => x.matches?.(when.hover)); if (hit) go(hit); }; // the path: also into our own open roots
       undo.push(doc("pointerover", over), doc("focusin", over));
       return;
     }
@@ -99,28 +87,32 @@ export function createRuntime(host: Host) {
       const ms = AGAIN[r.lost], was = r.ctx, more = alive() && passes(e);
       if (!more || !ms || (e as Error).name !== "ApiError") report(name, e); // Roblox not answering is news only once we stop asking
       if (!more) return;
-      const go = () => shown(() => { if (!alive() || r.ctx !== was) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); }); // another hover may have started it meanwhile
+      const go = () => { shown(() => { if (!alive() || r.ctx !== was) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); }); }; // another hover may have started it meanwhile
       if (ms) { r.lost++; void wait(ms).then(go); } else back(go);
     };
     if (slot) {
       const box = h("div", { "data-rx-slot": name, style: { minHeight: slot.height + "px" } });
       r.slot = { box, out: place(box, slot) };
     }
-    let started: Promise<boolean> | null = null;
-    const launch = async (hit: Element | null): Promise<boolean> => {
-      const m = await host.load(name, needs);
+    let started: Promise<boolean> | null = null, hit: Element | null = null;
+    const hover = typeof when === "object" && "hover" in when;
+    const launch = async (): Promise<boolean> => {
+      const open = await host.bring(name, needs);
       if (!alive()) return false;
-      for (const off of r.undo.splice(0)) off();
-      // the start itself is the slice's work. After an awaited promise all of them would run in one go, behind the slice
+      // running its files for the first time and the start itself are the slice's work. After an awaited promise all of them would run in one go, behind the slice
       return new Promise((done) => soon(async () => {
         if (!alive()) return done(false);
+        for (const off of r.undo.splice(0)) off();
         const ctx = r.ctx = makeCtx(name, page, hit, r.slot?.box ?? null, urls);
-        try { await (m["start"] as Start)(ctx); } catch (e) { failed(e); }
+        try { await (open()["start"] as Start)(ctx); } catch (e) { failed(e); }
         if (r.ctx === ctx && r.slot && !r.slot.box.childNodes.length && !r.slot.box.shadowRoot) { r.slot.out(); r.slot = null; } // nothing to show after all
         done(true);
       }));
     };
-    r.go = (hit) => started ??= launch(hit).catch((e) => { started = null; failed(e); return false; });
+    r.go = (el) => {
+      if (!started || hover) hit = el; // the pointer moves on while the file loads: the last one counts
+      return started ??= launch().catch((e) => { started = null; failed(e); return false; });
+    };
     arm(when, r.undo, r.go);
   }
 
@@ -186,6 +178,7 @@ export function createRuntime(host: Host) {
       if (!h || input === null) return { ok: false, error: h ? "Not readable" : "Nobody listens here" };
       try { return { ok: true, value: await h.run(input) }; } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) }; }
     },
+    more,
     running: () => [...runs].filter(([, r]) => r.ctx).map(([name]) => name),
   };
 }
@@ -196,6 +189,8 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
   const alive = () => !signal.aborted;
   /** Remember how to undo something. After the stop it is undone at once. */
   const undo = (run: () => void) => { if (alive()) undos.push(run); else run(); };
+  /** Done or called off: let go of it. */
+  const drop = (run: () => void) => { const i = undos.indexOf(run); if (i >= 0) undos.splice(i, 1); };
   const safe = <A extends unknown[]>(run: (...a: A) => void) => (...a: A) => { if (alive()) try { run(...a); } catch (e) { report(name, e); } };
   const leave = async (p: { el: HTMLElement; out: () => void }) => {
     if (!mine.delete(p)) return;
@@ -214,14 +209,17 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
       undo(() => { set.delete(go); });
     },
     on(target: EventTarget, type: string, run: (e: never) => void, o?: AddEventListenerOptions) { if (alive()) target.addEventListener(type, safe(run) as (e: Event) => void, { ...o, signal: o?.signal ? AbortSignal.any([signal, o.signal]) : signal }); },
-    after(ms, run) { const id = setTimeout(safe(run), ms), off = () => clearTimeout(id); undo(off); return off; },
+    after(ms, run) {
+      const off = () => { clearTimeout(id); drop(off); }, id = setTimeout(() => { drop(off); safe(run)(); }, ms);
+      undo(off);
+      return off;
+    },
     again: (go) => again(stop, name, go),
+    back(ms, run) { back(() => { safe(run)(); return true; }, signal, ms); },
     every(ms, run) {
-      let id = 0, late = false, over = false;
-      const next = () => { if (!over) id = window.setTimeout(tick, ms); };
-      const tick = () => { if (document.hidden) { late = true; return; } safe(run)(); next(); };
-      const back = doc("visibilitychange", () => { if (late && !document.hidden) { late = false; tick(); } });
-      const off = () => { over = true; clearTimeout(id); back(); };
+      let id = 0, over = false;
+      const next = () => { if (!over) id = window.setTimeout(shown, ms, () => { if (over) return; safe(run)(); next(); }); };
+      const off = () => { over = true; clearTimeout(id); };
       next(); undo(off);
       return off;
     },
@@ -229,7 +227,7 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
     find: (sel: string, ms = 2 ** 31 - 1) => find(sel, ms, signal) as Promise<never>,
     each(sel: string, run: (el: never) => void | (() => void), o?: { attrs?: readonly string[] }) { if (alive()) undo(each(sel, run as never, o?.attrs)); },
     near(el, run) {
-      const off = near(el, safe(run)), stop = () => { off(); const i = undos.indexOf(stop); if (i >= 0) undos.splice(i, 1); };
+      const off = near(el, () => { drop(stop); safe(run)(); }), stop = () => { off(); drop(stop); };
       if (alive()) undos.push(stop); else off();
       return stop;
     },

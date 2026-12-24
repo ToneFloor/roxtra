@@ -1,11 +1,9 @@
-// Small mistakes in Roblox's own layout. Pure CSS. The bell is on every page, so its line is in page.feature.ts.
-// Derived from RoValra (GPL-3.0) @4c2206d, https://github.com/NotValra/RoValra: cssfixes.js. Modified for ROXTRA.
-// Guess: these names were not checked on signed-in pages. A wrong one changes nothing.
+// Two small mistakes in Roblox's layout, on Home and profiles. The shop pages' two: shop.feature.ts. The bell and the footer, on every page: page.feature.ts.
 import type { Feature, Start } from "../../core";
 
-export const feature: Feature = { on: "ui.siteFixes", pages: ["home", "profile", "catalog", "item", "bundle"], when: "now" };
+export const feature: Feature = { on: "ui.siteFixes", pages: ["home", "profile"], when: "now" };
 
-export const FIXES = `a[data-testid=section-header-title-subtitle-container]{width:fit-content!important;max-width:100%}
-.slide-item-name.games.font-title{line-height:normal!important}
-.cart-item-container .rm-item-btn-container button{width:18px;height:18px}`;
+export const FIXES = `a[data-testid=section-header-title-subtitle-container]{flex:0 1 auto!important;width:fit-content!important;max-width:100%!important}
+.slide-item-name.games.font-title{line-height:1.4!important}`;
+
 export const start: Start = (ctx) => { ctx.style(FIXES); };

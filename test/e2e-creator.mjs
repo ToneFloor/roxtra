@@ -148,7 +148,7 @@ try {
     await settle("sorted by visits", async () => (await firstName()) === "Game 42", 3000);
     check("sort by visits", (await firstName()) === "Game 42", await firstName());
     const like = (await rowOf("Game 10")).cells[4];
-    check("no votes -> ratio '-'", like === "-", like);
+    check("no votes -> ratio '?'", like === "?", like);
     const filter = pane("games").getByRole("searchbox", { name: "Filter games" });
     await filter.fill("game 1"); await settle("filtered", async () => (await grid.count()) < 60, 3000);
     const filtered = await grid.count();

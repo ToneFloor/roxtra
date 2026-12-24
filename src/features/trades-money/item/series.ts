@@ -1,5 +1,5 @@
 // The numbers behind the value card of a Limited: one row per day for the chart, value against RAP, resellers. No DOM, no requests.
-import { robux, short } from "../money/format";
+import { number, short } from "../../../core/format";
 import type { Point } from "../money/market";
 
 const DAY = 86_400_000;
@@ -83,11 +83,10 @@ export function resellerSummary(json: unknown): Resellers | null {
   const prices = j.data.map((r) => (r as { price?: unknown } | null)?.price).filter((p): p is number => typeof p === "number" && Number.isFinite(p) && p > 0);
   return { count: prices.length, more: !!j.nextPageCursor && typeof j.nextPageCursor === "string", best: prices.length ? Math.min(...prices) : null };
 }
-export const resellerText = (r: Resellers): string => (r.count ? `${r.count.toLocaleString("en-US")}${r.more ? "+" : ""} reseller${r.count === 1 && !r.more ? "" : "s"}` : "No resellers");
+export const resellerText = (r: Resellers): string => (r.count ? `${number(r.count)}${r.more ? "+" : ""} reseller${r.count === 1 && !r.more ? "" : "s"}` : "No resellers");
 export const isCollectibleId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 
 /** "+R$ 1.2K" */
 export const signedShort = (n: number): string => `${n > 0 ? "+" : n < 0 ? "-" : ""}R$ ${short(Math.abs(n))}`;
 /** Demand 0 to 4 as filled parts of 5; not set is none. */
 export const demandBars = (n: number | null): number => (n === null ? 0 : Math.max(0, Math.min(4, n)) + 1);
-export { robux };

@@ -1,21 +1,20 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-2.js:21530-21600
-// (private server link code taken out of the address before Roblox launches it).
-// Roblox starts a ?privateServerLinkCode= link by itself. Before its scripts run, the code leaves the address and waits for our question
-// (held.feature.ts). The setting can't be read yet: off, or unreadable, puts the address back a moment later.
+// A private server link: takes its code out of the address before Roblox sees it and keeps the whole link, so that we can ask first (held.feature.ts).
 import type { Early } from "../../../core/types";
 
 export const early: Early = { pages: ["game"] };
-const CODE = "privateServerLinkCode", INVITE = "rx.psInvite", ALLOW = "rx.psAllow", KEY = "roxtra.settings";
+const CODE = "privateServerLinkCode", KEPT = "rx.psInvite", PASS = "rx.psAllow", SETTINGS = "roxtra.settings"; // core/settings/store.ts KEY; importing it would cost more than the rest
+
 export function run(): void {
-  const u = new URL(location.href), code = u.searchParams.get(CODE);
-  if (!code || !/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?games\/\d+/i.test(u.pathname)) return;
+  const full = location.href, bare = new URL(full), code = bare.searchParams.get(CODE), show = (url: string) => history.replaceState(history.state, "", url);
+  if (!code || !/^\/([a-z]{2,3}(-[a-z\d]+)*\/)?games\/\d+(\/|$)/i.test(bare.pathname)) return;
+  let asked: Promise<Record<string, unknown>>;
   try {
-    if (sessionStorage.getItem(ALLOW) === code) { sessionStorage.removeItem(ALLOW); return; } // our own way back after Join
-    const settings = chrome.storage.local.get(KEY), full = u.href; // no extension any more: this throws, and nothing is held
-    sessionStorage.setItem(INVITE, full);
-    u.searchParams.delete(CODE);
-    history.replaceState(history.state, "", u.href);
-    const back = () => { if (sessionStorage.getItem(INVITE) === full) { sessionStorage.removeItem(INVITE); history.replaceState(history.state, "", full); } };
-    void settings.then((g) => { if ((g[KEY] as Record<string, unknown> | undefined)?.["games.psConfirm"] === false) back(); }, back);
-  } catch { /* storage is blocked: the link works as Roblox made it */ }
+    if (sessionStorage.getItem(PASS) === code) { sessionStorage.removeItem(PASS); return; }
+    asked = chrome.storage.local.get(SETTINGS); // first: it throws when the extension is gone, and then nothing may be held
+    sessionStorage.setItem(KEPT, full);
+  } catch { return; }
+  const release = () => { if (sessionStorage.getItem(KEPT) === full) { sessionStorage.removeItem(KEPT); show(full); } }; // taken already: we are asking
+  bare.search = bare.search.slice(1).split("&").filter((p) => !new URLSearchParams(p).has(CODE)).join("&"); // by hand: searchParams would write the others anew
+  try { show(bare.href); } catch { sessionStorage.removeItem(KEPT); return; }
+  asked.then((got) => { if ((got[SETTINGS] as Record<string, unknown> | undefined)?.["games.psConfirm"] === false) release(); }, release);
 }

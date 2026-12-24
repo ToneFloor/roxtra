@@ -2,10 +2,10 @@
 export type Kind = "Asset" | "Bundle";
 export type Ref = { readonly kind: Kind; readonly id: number };
 
-/** What Roblox sells right now, read from Roblox's own answer for that id. */
+/** What Roblox sells right now for one id. */
 export type Offer = {
   kind: Kind; id: number; name: string;
-  /** Exact Robux for a new copy, 0 = free. Sent as expectedPrice: Roblox refuses when it differs. */
+  /** Exact Robux for a new copy, 0 is free. */
   price: number;
   sellerId: number; sellerType: "User" | "Group"; sellerName: string | null;
   collectibleItemId: string | null; collectibleProductId: string | null; productId: number | null;
@@ -13,14 +13,18 @@ export type Offer = {
 export type NoOffer = { reason: "limited" | "offsale" | "experiences" | "unknown"; name: string | null };
 export type OfferResult = { ok: true; offer: Offer } | ({ ok: false } & NoOffer);
 /** One reseller's copy of a Limited. */
-export type Listing = { price: number; collectibleProductId: string; collectibleItemInstanceId: string; sellerId: number; sellerType: "User" | "Group" };
-
-export type PurchaseRequest = { url: string; body: Record<string, unknown>; collectible: boolean; method?: "POST" | "PATCH" };
-
-/** What an answer means. unknown: it may have gone through, so it is never sent again by itself. */
+export type Listing = { price: number; sellerId: number; sellerType: Offer["sellerType"]; collectibleProductId: string; collectibleItemInstanceId: string };
+export type PurchaseRequest = {
+  url: string; body: Record<string, unknown>;
+  /** The marketplace address, which takes an idempotency key. */
+  collectible: boolean;
+  /** Default: POST. */
+  method?: "POST" | "PATCH";
+};
+/** What an answer means. "unknown": it may have gone through, so nothing sends it again by itself. */
 export type Outcome =
   | { kind: "bought"; pending: boolean }
-  | { kind: "refused"; code: string; message: string; owned?: boolean; openPage?: boolean }
+  | { kind: "refused"; code: string; message: string; /** It is yours already. */ owned?: boolean; /** Only possible on the item's own page. */ openPage?: boolean }
   | { kind: "unknown"; message: string };
 
 /** A payment that was started and has no clear end. It blocks the same payment for this account: other tabs, after a reload, and MCP. */
@@ -57,9 +61,23 @@ export type Checked =
   | { ok: true; order: Order; offer: Offer; listing: Listing | null; balance: number }
   | { ok: false; reason: NoOffer["reason"] | "owned" | "open" | "loggedOut" | "account" | "unreadable"; name: string | null; message: string; /** Who asked, when `payment` is there. */ viewer?: number; payment?: Payment };
 
-export type BuyLine = { key: string; kind: Kind; id: number; name: string; /** The price the user confirmed. */ expected: number; resale: boolean };
+/** One thing to buy in a run. */
+export type BuyLine = {
+  /** The caller's name for this line. */
+  key: string;
+  kind: Kind; id: number; name: string;
+  /** The price the user confirmed. */
+  expected: number;
+  /** A reseller's copy of a Limited. */
+  resale: boolean;
+};
 export type LineState = "checking" | "buying" | "bought" | "skipped" | "failed" | "notsent" | "unknown";
-export type RunResult = { bought: string[]; skipped: string[]; failed: string | null; unknown: string | null; notSent: string[]; stoppedByUser: boolean; reason: string | null };
+/** Lines by their key. At most one of `failed` and `unknown` is set. */
+export type RunResult = {
+  bought: string[]; skipped: string[]; notSent: string[]; failed: string | null; unknown: string | null; stoppedByUser: boolean;
+  /** One sentence for the user: why the run ended early. */
+  reason: string | null;
+};
 
 export interface Gate {
   /** Offer, owned and balance, all fresh. Anything unreadable stops. `again`: the user said that open payment did not go through. */

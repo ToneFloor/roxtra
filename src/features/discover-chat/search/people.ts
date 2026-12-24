@@ -1,4 +1,5 @@
 // People in the suggestions: friends, the exact username, banned accounts. No DOM, no network.
+import { byName } from "../../../core/format";
 import { isObj } from "../lists/clean";
 import { rowsOf } from "../notify/model";
 import { fold, isUsername, matchScore } from "./text";
@@ -35,9 +36,9 @@ export function friendMatches(friends: readonly Friend[], query: string, max = 4
   const q = fold(query).trim().replace(/^@/, "");
   if (q.length < 2) return [];
   return friends.flatMap((f): Sug[] => {
-    const byName = matchScore(q, f.name), score = Math.max(byName && byName + 2, matchScore(q, f.displayName));
+    const user = matchScore(q, f.name), score = Math.max(user && user + 2, matchScore(q, f.displayName));
     return score < (q.length >= 3 ? 40 : 65) ? [] : [{ key: `user:${f.id}`, kind: "user", id: f.id, title: f.displayName || f.name, sub: `@${f.name} · Friend`, score: score + 500, href: `/users/${f.id}/profile`, thumb: { type: "headshot", id: f.id }, friend: true }];
-  }).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, max);
+  }).sort((a, b) => b.score - a.score || byName(a.title, b.title)).slice(0, max);
 }
 
 /** A text can be a username, a user id, or (only digits) both. */

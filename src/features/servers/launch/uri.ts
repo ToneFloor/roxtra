@@ -1,76 +1,79 @@
-// What opens Roblox: the roblox-player: address Roblox's own Play button builds, and the plain roblox:// link when there is no ticket.
-// Pure: also used by the MCP worker.
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js 57582-57658 (address parts), 57738-57790 (locale, channel, browser id), 58648-58666 (launch info).
+// The addresses that open Roblox: roblox-player: with a login ticket, as Roblox's own Play button does, and the plain roblox:// without one.
 
-/** public: Roblox picks the server. server: that one server. private: by access or link code. follow: the server a user is in. */
+import { id } from "../../../core/lookups";
+
 export type JoinTarget =
   | { kind: "public"; placeId: number }
   | { kind: "server"; placeId: number; jobId: string }
   | { kind: "private"; placeId: number; accessCode?: string; linkCode?: string }
   | { kind: "follow"; userId: number };
-
-export type LaunchInfo = {
-  /** A login credential. It goes into the one address handed to the computer and nowhere else. */
+type Maybe = string | null | undefined;
+export interface LaunchInfo {
   ticket: string; launchTime: number; browserTrackerId: string; joinAttemptId: string;
-  robloxLocale?: string | null; gameLocale?: string | null; channel?: string | null; launchExperience?: string | null;
-};
+  robloxLocale?: Maybe; gameLocale?: Maybe; channel?: Maybe; launchExperience?: Maybe;
+}
 
 export const TICKET_URL = "https://auth.roblox.com/v1/authentication-ticket";
-export const TICKET_HEADER = "rbx-authentication-ticket";
-const REQUEST = { public: "RequestGame", server: "RequestGameJob", private: "RequestPrivateGame", follow: "RequestFollowUser" } as const;
 
-/** Whole positive ids and a non-empty server or code. Anything else launches nothing. */
+const MAX_TEXT = 300; // job ids and codes have under 100
+const isText = (v: unknown) => typeof v === "string" && v !== "" && v.length <= MAX_TEXT;
+const missing = (v: unknown) => v === undefined || v === null || v === "";
+
+/** May this be launched? */
 export function validTarget(t: unknown): t is JoinTarget {
-  if (!t || typeof t !== "object") return false;
+  if (typeof t !== "object" || t === null) return false;
   const o = t as Record<string, unknown>;
-  const id = (v: unknown) => Number.isSafeInteger(v) && (v as number) > 0, text = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 200;
-  if (o["kind"] === "follow") return id(o["userId"]);
-  if (!id(o["placeId"])) return false;
-  return o["kind"] === "public" || (o["kind"] === "server" && text(o["jobId"])) || (o["kind"] === "private" && (text(o["accessCode"]) || text(o["linkCode"])));
-}
-
-/** The address the player calls back to join. */
-export function placeLauncherUrl(t: JoinTarget, i: Pick<LaunchInfo, "browserTrackerId" | "joinAttemptId">): string {
-  const q = new URLSearchParams({ request: REQUEST[t.kind], browserTrackerId: i.browserTrackerId });
-  if (t.kind === "follow") q.set("userId", String(t.userId));
-  else {
-    q.set("placeId", String(t.placeId));
-    if (t.kind === "server") q.set("gameId", t.jobId);
-    if (t.kind === "private") { if (t.accessCode) q.set("accessCode", t.accessCode); if (t.linkCode) q.set("linkCode", t.linkCode); }
-    else q.set("isPlayTogetherGame", "false");
+  switch (o["kind"]) {
+    case "public": return !!id(o["placeId"]);
+    case "server": return !!id(o["placeId"]) && isText(o["jobId"]);
+    case "private": {
+      const codes = [o["accessCode"], o["linkCode"]].filter((c) => !missing(c)); // one bad code spoils the target: it would be sent too
+      return !!id(o["placeId"]) && codes.length > 0 && codes.every(isText);
+    }
+    case "follow": return !!id(o["userId"]);
+    default: return false;
   }
-  q.set("joinAttemptId", i.joinAttemptId);
-  q.set("joinAttemptOrigin", "Roxtra");
-  return `https://www.roblox.com/Game/PlaceLauncher.ashx?${q}`;
 }
 
-/** Parts are joined by "+", so every value is encoded: none can add a part of its own. */
+/** Written like a web form, without what is missing or empty. */
+const query = (o: Record<string, string | number | null | undefined>): string =>
+  String(new URLSearchParams(Object.entries(o).flatMap(([k, v]) => missing(v) ? [] : [[k, String(v)]])));
+
+/** What the join address says about the target. */
+function request(t: JoinTarget): Record<string, string | number | undefined> {
+  switch (t.kind) {
+    case "public": return { request: "RequestGame", placeId: t.placeId, isPlayTogetherGame: "false" };
+    case "server": return { request: "RequestGameJob", placeId: t.placeId, gameId: t.jobId, isPlayTogetherGame: "false" };
+    case "private": return { request: "RequestPrivateGame", placeId: t.placeId, accessCode: t.accessCode, linkCode: t.linkCode };
+    case "follow": return { request: "RequestFollowUser", userId: t.userId };
+  }
+}
+
+/** The address with the ticket. Throws for text that can't be encoded. */
 export function playerUri(t: JoinTarget, i: LaunchInfo): string {
-  const parts: [string, string | number | null | undefined][] = [["gameinfo", i.ticket], ["launchtime", i.launchTime], ["placelauncherurl", placeLauncherUrl(t, i)],
-    ["browsertrackerid", i.browserTrackerId], ["robloxLocale", i.robloxLocale || "en_us"], ["gameLocale", i.gameLocale || "en_us"], ["channel", i.channel], ["LaunchExp", i.launchExperience]];
-  return `roblox-player:1+launchmode:play+${parts.filter(([, v]) => v).map(([k, v]) => `${k}:${encodeURIComponent(String(v))}`).join("+")}`;
+  const join = query({ ...request(t), browserTrackerId: i.browserTrackerId, joinAttemptId: i.joinAttemptId, joinAttemptOrigin: "Roxtra" });
+  const parts: [string, Maybe][] = [
+    ["gameinfo", i.ticket], ["launchtime", String(i.launchTime)], ["placelauncherurl", `https://www.roblox.com/Game/PlaceLauncher.ashx?${join}`], ["browsertrackerid", i.browserTrackerId],
+    ["robloxLocale", i.robloxLocale || "en_us"], ["gameLocale", i.gameLocale || "en_us"], ["channel", i.channel], ["LaunchExp", i.launchExperience],
+  ];
+  return ["roblox-player:1", "launchmode:play", ...parts.flatMap(([k, v]) => v ? [`${k}:${encodeURIComponent(v)}`] : [])].join("+");
 }
 
-/** Without a ticket. The computer's Roblox app asks who you are by itself. */
+/** The address without a ticket. */
 export function fallbackUrl(t: JoinTarget): string {
-  const q = new URLSearchParams();
-  if (t.kind === "follow") q.set("userId", String(t.userId));
-  else {
-    q.set("placeId", String(t.placeId));
-    if (t.kind === "server") q.set("gameInstanceId", t.jobId);
-    if (t.kind === "private") { if (t.accessCode) q.set("accessCode", t.accessCode); if (t.linkCode) q.set("linkCode", t.linkCode); }
-  }
-  return `roblox://experiences/start?${q}`;
+  const q = t.kind === "follow" ? { userId: t.userId }
+    : { placeId: t.placeId, gameInstanceId: t.kind === "server" ? t.jobId : null, ...(t.kind === "private" && { accessCode: t.accessCode, linkCode: t.linkCode }) };
+  return `roblox://experiences/start?${query(q)}`;
 }
 
-/** The ticket from the answer's headers. null: missing, or it does not look like one. */
+/** null when it does not look like a ticket: a wrong one opens Roblox with an error, the plain address still works. */
 export function ticketFrom(headers: { get(name: string): string | null } | null | undefined): string | null {
-  const v = headers?.get(TICKET_HEADER)?.trim() ?? "";
-  return /^[\x21-\x7e]{16,4096}$/.test(v) ? v : null;
+  const ticket = (headers?.get("rbx-authentication-ticket") ?? "").trim(), long = ticket.length;
+  return long < 20 || long > 8192 || /[^!-~]/.test(ticket) ? null : ticket;
 }
 
-/** Roblox's own browser id from its cookie, else a random one of 11 digits, as Roblox does. */
+/** From the text of document.cookie. Without a usable one a random number of 11 digits, as Roblox does. */
 export function browserTrackerId(cookie: string): string {
-  const own = /(?:^|;)\s*RBXEventTrackerV2=([^;]*)/.exec(cookie)?.[1], id = own ? new URLSearchParams(own).get("browserid") : null;
-  return id && /^\d+$/.test(id) ? id : String(Math.floor(Math.random() * 9e10) + 1e10);
+  const known = [...cookie.matchAll(/(?:^|;)\s*RBXEventTrackerV2\s*=([^;]*)/g)].map((m) => new URLSearchParams(m[1]).get("browserid"));
+  return known.find((v) => v && !/\D/.test(v)) ?? Array.from({ length: 11 }, (_, i) => Math.floor(i ? Math.random() * 10 : 1 + Math.random() * 9)).join("");
 }

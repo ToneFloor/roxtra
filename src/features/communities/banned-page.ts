@@ -66,6 +66,6 @@ function portrait(ctx: Ctx, face: HTMLElement, id: number): void {
 /** Friends come without names most of the time. They are asked for the cards on screen, a hundred at once. */
 function friend(ctx: Ctx, f: Friend): HTMLElement {
   const label = f.displayName || f.name, t = tile({ href: `/users/${f.id}/profile`, pic: picture(ctx, "users/avatar-headshot", f.id, label || "?", 88), name: label || `ID ${f.id}`, sub: f.name && `@${f.name}` });
-  if (!f.name) void person(ctx, f.id).then((p) => { if (p) t.set(p.displayName, `@${p.name}`); }, () => {}); // the id stays
+  if (!f.name) void ctx.again(() => person(ctx, f.id).then((p) => { if (p) t.set(p.displayName, `@${p.name}`); }));
   return mask(t.el, "friends");
 }

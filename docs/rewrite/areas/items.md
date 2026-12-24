@@ -23,7 +23,7 @@ How a fact was checked is marked: **[run]** I ran code and measured it, **[code]
 | # | Feature | Setting id | Default | Pages |
 |---|---|---|---|---|
 | 1 | The ROXTRA block under the price (master switch for 2-13) | `items.extras` | on | Item, Bundle |
-| 2 | "You receive" after the 30% fee, plus a "Sell at" box on Limiteds | `items.fee` | on | Item, Bundle |
+| 2 | "Sell at" box on Limiteds: what you keep when you resell one (70%, or 50% when the community made it: Roblox pays creators of other items 30 to 70%, so nothing is said there) | `items.fee` | on | Item |
 | 3 | Price floor, and how far the price is from it (login) | `items.priceFloor` | on | Item, Bundle |
 | 4 | Hidden sale timer | `items.saleTimer` | on | Item, Bundle |
 | 5 | Price on items you own (login) | `items.ownedPrice` | on | Item, Bundle |
@@ -260,7 +260,7 @@ Main-thread time was not measured here; it needs a browser on the owner's PC.
 All motion comes from `ui/motion`; nothing here writes its own transition. Roblox's Buy button stays the only filled button: ours are quiet outlines.
 
 - **Block:** one flat card under the price, titled "Market insights" on Limiteds and "ROXTRA" elsewhere. Rows with a label on the left: Details, Avatar, File, Watch, History. Its height is reserved from the settings before any answer arrives. Placeholders cross-fade to values in place; a cell that has nothing to say fades and its neighbours slide over.
-- **Details:** a grid of small facts in a fixed order: price floor, you receive, leaves sale in, price you own it at, friends, you own this. Late answers fill their own slot and never push another. "Estimated RAP" sits behind a small "?".
+- **Details:** a grid of small facts in a fixed order: price floor, leaves sale in, price you own it at, friends, you own this. Late answers fill their own slot and never push another. "Estimated RAP" sits behind a small "?".
 - **Fee box:** "You receive" counts to the new number as you type.
 - **Limited:** four figures on top, chart left, table right; stacked below 800 px and at 360 px.
 - **File row:** the main download first, then the others, in today's order. A button shows progress inside itself, then a tick; the sentence below is read out by screen readers.
@@ -290,7 +290,7 @@ All motion comes from `ui/motion`; nothing here writes its own transition. Roblo
 | `shared/assetkind.ts` | Merged into `files/kind.ts` |
 | `shared/itemfile.ts` | Merged into `files/row.ts` and `facts.ts` |
 | `shared/rbxm.ts` | Rewritten as `files/rbxm.ts` |
-| `shared/bundleids.ts` | Merged into `cells.ts`. Its RoGold origin note must stay with the code |
+| `shared/bundleids.ts` | Merged into `cells.ts`, written new in December 2026 |
 | `shared/itemextras.ts` | Used as `parse.ts`. Card, owned and stock helpers go to `catalog-buying`; `downloadUrl` is dropped |
 | `shared/itemanchor.ts` | Merged into `page.ts` |
 | `shared/view3dLoader.ts` | Merged into `api.ts` |
@@ -376,7 +376,7 @@ Logins and requests:
 
 Money:
 
-11. "You receive" equals price × 70 ÷ 100, floored, for every price from 0 to 10,000. Written as `price * 0.7` it is 1 Robux short for 143 of them (90 is the first) **[run]**; the existing tests use none of those prices.
+11. "You receive" equals price × share ÷ 100, floored, share 70 or 50, for every price from 0 to 10,000. Written as `price * 0.7` it is 1 Robux short for 143 of them (90 is the first) **[run]**; `test/items/parse.test.mjs` covers it.
 12. The lowest price shown is the resale price on Limiteds and the sale price elsewhere, never an off-sale one.
 
 Hostile files:
@@ -413,7 +413,9 @@ Seen in a real Chromium with a stand-in Roblox only: the four browser checks bel
 - The store page's test ids were read signed out on 2026-12-21. **Guesses:** the version history table and the animated image's file (both from RoValra).
 - Checks: `test/items/create.browser.mjs`, `create.test.mjs`.
 
-### Built later: four RoValra features (decision 48)
+### Built later: four features RoValra has too (decision 48)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 
 Tested on stand-in pages only (`extras.browser.mjs`, `was.browser.mjs`, `wave2.test.mjs`). Not seen on the real site.
 

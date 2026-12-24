@@ -61,7 +61,7 @@ export const area = (o = {}) => ({
   set: async (n) => { Object.assign(o, structuredClone(n)); }, remove: async (k) => { for (const x of [k].flat()) delete o[x]; },
 });
 // what an area's public.ts opens for pages only is dropped, as in the real worker, but its imports are still looked up
-const tables = tablesPlugin({ "rx:settings": { ON: [], VALUES: {} }, "rx:limits": {}, "rx:features": { LISTED: [] } });
+const tables = tablesPlugin({ "rx:settings": "export const OFF = { has: () => true }, VALUES = {};", "rx:limits": {}, "rx:features": { BARE: [] } });
 const built = new Map();
 let n = 0;
 export async function loadOld({ groups = false, more = "", listen = false } = {}) {

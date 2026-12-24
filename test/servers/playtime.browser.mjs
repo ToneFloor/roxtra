@@ -1,7 +1,8 @@
 // The Playtime page and the label on game pages:  node build.mjs --test && RX_OUT=dist-test node test/servers/playtime.browser.mjs
-// Breaks if: streamer mode leaves a name, a date, a total or the calendar readable, totals mix two accounts, a new minute closes a menu, delete touches another account, or a web page's click opens the page.
+// Breaks if: the label on a game page still says the time from before you played, or stays away after your first time in a game, streamer mode leaves a name, a date, a total or the calendar readable, totals mix two accounts, a new minute closes a menu, delete touches another account, or a web page's click opens the page.
 import { openBrowser } from "../browser.mjs";
-import { checker, foreign, gamePage, ME, ours, PLACE, press, roblox } from "./mock.mjs";
+import { inExtension } from "../items/old.mjs";
+import { checker, foreign, gamePage, ME, ours, PLACE, press, roblox, soon } from "./mock.mjs";
 
 const { check, end } = checker(), shots = process.env.RX_SHOTS;
 const b = await openBrowser({ settings: {} });
@@ -97,12 +98,20 @@ try {
   check("no page errors", !errors.length, errors); await p.close();
 
   // the label on a game page
-  let weekly = { universeWeeklyScreentimes: [{ universeId: 50, weeklyMinutes: 95 }] };
-  const r = roblox({ "https://apis.roblox.com/parental-controls-api/*": () => ({ json: weekly }) });
+  let asked = 0; const weekly = { universeWeeklyScreentimes: [{ universeId: 50, weeklyMinutes: 95 }] };
+  const r = roblox({ "https://apis.roblox.com/parental-controls-api/*": () => { asked++; return { json: weekly }; } });
   const game = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes);
   await game.waitForSelector("#rx-playtime-chip button"); await game.waitForTimeout(500);
-  check("Roblox's own week", /Played 1.6 h this week/.test(await game.locator("#rx-playtime-chip button").innerText()), await game.locator("#rx-playtime-chip button").innerText());
+  check("Roblox's own week", /Played 1h 35m this week/.test(await game.locator("#rx-playtime-chip button").innerText()), await game.locator("#rx-playtime-chip button").innerText());
   if (shots) await game.screenshot({ path: `${shots}/playtime-chip.png` });
+  const back = (p) => p.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); });
+  const label = (p) => p.locator("#rx-playtime-chip button").allInnerTexts().then(String), later = async (p) => { await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 660_000; }"); await back(p); };
+  weekly.universeWeeklyScreentimes[0].weeklyMinutes = 130; await back(game); await game.waitForTimeout(500);
+  check("back at once: not asked again", asked === 1 && /1h 35m/.test(await label(game)), asked);
+  await later(game); check("back from playing, ten minutes on: the time of now", /Played 2h 10m this week/.test(await soon(() => label(game), (t) => /2h/.test(t))) && await game.locator("#rx-playtime-chip").count() === 1, await label(game));
+  const never = await b.page(`/games/${PLACE}/Other`, gamePage().replace('data-universe-id="50"', 'data-universe-id="77"'), r.routes); await soon(() => asked, (n) => n === 3); await never.waitForTimeout(700);
+  const none = await never.locator("#rx-playtime-chip").count(); weekly.universeWeeklyScreentimes.push({ universeId: 77, weeklyMinutes: 12 }); await later(never);
+  check("a game never played: no label, and it comes after the first time", none === 0 && /Played 12m this week/.test(await soon(() => label(never), Boolean)), [none, await label(never)]); await never.close();
   await game.evaluate(() => document.querySelector("#rx-playtime-chip").shadowRoot.querySelector("button").click()); await game.waitForTimeout(500);
   const open = () => b.ctx.pages().filter((x) => x.url().endsWith("options/playtime.html")).length;
   check("a script-made click opens nothing", open() === 0);

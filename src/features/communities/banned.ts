@@ -1,6 +1,6 @@
 // Banned players: what Roblox tells about them, and the words when it tells nothing. No page, no network.
-import { short } from "../../core/format";
-import { utcDate } from "./format";
+import { number } from "../../core/format";
+import { counted, utcDate } from "./format";
 import { count, obj, rows, str } from "./parse";
 import { isBannedUser } from "./public";
 
@@ -23,7 +23,7 @@ export type GameCard = { readonly universeId: number; readonly placeId: number; 
 /** Only games that can be linked to, the most visited first. */
 export const gameCards = (raw: unknown): GameCard[] => rows(raw).flatMap((g) => { const id = g["id"], place = obj(g["rootPlace"])["id"]; return strictId(id) && strictId(place) ? [{ universeId: id, placeId: place, name: str(g["name"]).trim() || "Untitled game", visits: count(g["placeVisits"]) }] : []; })
   .sort((a, b) => (b.visits ?? -1) - (a.visits ?? -1));
-export const visitsText = (n: number | null): string => (n == null ? "" : `${short(n)} visits`);
+export const visitsText = (n: number | null): string => (n == null ? "" : counted(n, "visit"));
 
 // ── why a list is missing ──
 export type Blocked = "unavailable" | "denied" | "busy" | "error";
@@ -35,7 +35,7 @@ export const mayRetry = (k: Blocked): boolean => k === "busy" || k === "error";
 export function blockedText(k: Blocked, what: string, total: number | null = null): string {
   if (k === "busy") return "Roblox is limiting requests. Try again in a minute.";
   if (k === "error") return `Couldn't load the ${what}.`;
-  if (total) return `${total.toLocaleString("en-US")} ${what}. Roblox did not share the list with you.`;
+  if (total) return `${number(total)} ${what}. Roblox did not share the list with you.`;
   return k === "denied" ? `Roblox did not share the ${what} of this player with you.` : `Roblox does not share ${what} for this account.`;
 }
 

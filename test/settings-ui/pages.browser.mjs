@@ -32,7 +32,8 @@ try {
   // ── settings ──
   let p = await open("options.html"); await p.locator("#shell.all").waitFor();
   assert.equal(await p.locator(".row").count(), (await load("core/settings/registry.ts")).SETTINGS.length, "every setting is there");
-  assert.ok(await p.evaluate(() => performance.getEntriesByType("layout-shift").reduce((n, e) => n + e.value, 0)) < 0.02);
+  const moved = async () => { const n = await p.evaluate(() => new Promise((done) => { let n = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) n += e.value; }).observe({ type: "layout-shift", buffered: true }); setTimeout(() => done(n), 300); })); assert.ok(n < 0.02, `the page moved: ${n}`); };
+  await moved();
   await p.locator("#nav-g-Games").click(); const hash = await p.evaluate(() => location.hash);
   await p.reload(); await p.locator("#shell.ready").waitFor(); assert.equal(await p.evaluate(() => location.hash), hash); assert.equal(await p.locator("#nav-g-Games").getAttribute("aria-current"), "page");
   await p.locator("#nav-changed").click(); await p.goBack(); assert.equal(await p.evaluate(() => location.hash), hash);
@@ -46,12 +47,12 @@ try {
   assert.ok(await p.locator(".example-dock img").first().evaluate((i) => i.decode().then(() => i.naturalWidth)) > 0, "the sample picture is there");
   // every example draws from what it is given: its file is a bundle of its own, whose copy of the settings is never read
   const ids = (await load("features/settings-ui/previews/ids.ts")).PREVIEWS, all = (await load("core/settings/registry.ts")).SETTINGS.map(({ id, type, default: d, parent, requires }) => ({ id, type, default: d, parent, requires, title: id }));
-  assert.deepEqual(await p.evaluate(async ([ids, all]) => {
-    const values = Object.fromEntries(all.map((o) => [o.id, o.type === "toggle" ? true : o.default])), art = (await import("/f/settings-previews.js")).previews({ map: new Map(all.map((o) => [o.id, o])), signal: new AbortController().signal, values: () => values, ask: null });
+  assert.deepEqual(await p.evaluate(async ([ids, all, F]) => {
+    const values = Object.fromEntries(all.map((o) => [o.id, o.type === "toggle" ? true : o.default])), art = (await import(`/${F}/settings-previews.js`)).previews({ map: new Map(all.map((o) => [o.id, o])), signal: new AbortController().signal, values: () => values, ask: null });
     return ids.flatMap((id) => { const box = document.createElement("div"); try { art.draw(id, box, values); return box.children.length > 2 ? [] : [`${id}: empty`]; } catch (e) { return [`${id}: ${e.message}`]; } });
-  }, [ids, all]), [], "every example draws");
+  }, [ids, all, `f${JSON.parse(fs.readFileSync("package.json", "utf8")).version}`]), [], "every example draws");
   await p.locator("#rx-themepacks").getByText("Midnight Red").waitFor({ timeout: 5000 });
-  assert.ok(await p.evaluate(() => performance.getEntriesByType("layout-shift").reduce((n, e) => n + (e.hadRecentInput ? 0 : e.value), 0)) < 0.02);
+  await moved();
 
   // a hostile file
   await p.locator("#nav-manage-settings").click(); await p.locator("#import").waitFor();
@@ -75,10 +76,11 @@ try {
   await p.locator("#ac-search").fill("CYRUS"); await p.waitForTimeout(400); assert.match(await p.locator("#ac-log").textContent(), /20 of 60/);
   await p.getByRole("tab", { name: "Items" }).click(); assert.equal(await p.locator(".ac-it a").nth(1).textContent(), "Mega <b>Bundle</b>");
   await p.locator(".ac-it input").nth(2).fill("4");
-  const ask = (id) => p.locator(`.ac-it[data-id="${id}"]`).getByRole("button", { name: "Remove" }).click(), yes = () => p.locator("dialog").getByRole("button", { name: "Remove", exact: true }).click();
-  await ask(1); await p.waitForTimeout(700); assert.equal((await get("rx.nt.items@1")).length, 3, "the first press only asks");
-  await yes(); await p.locator("dialog").waitFor({ state: "detached" }); await ask(2); await yes(); await p.waitForTimeout(700);
-  assert.deepEqual((await get("rx.nt.items@1")).map((x) => x.id), [3], "both removals stick"); assert.equal(await p.locator(".ac-it input").inputValue(), "4", "a price being typed stays");
+  const drop = (id) => p.locator(`.ac-it[data-id="${id}"]`).getByRole("button", { name: "Remove" }).click(), left = async () => (await get("rx.nt.items@1")).map((x) => x.id);
+  await drop(1); await p.waitForTimeout(700); assert.deepEqual(await left(), [2, 3], "off the list at once");
+  await p.getByRole("button", { name: "Undo" }).click(); await p.waitForTimeout(700); assert.deepEqual((await left()).sort(), [1, 2, 3], "and Undo brings it back");
+  await drop(1); await drop(2); await p.waitForTimeout(700);
+  assert.deepEqual(await left(), [3], "both removals stick"); assert.equal(await p.locator(".ac-it input").inputValue(), "4", "a price being typed stays");
   await p.locator(".ac-it input").fill("abc"); await p.locator(".ac-save").click(); await p.waitForTimeout(200); assert.equal((await get("rx.nt.items@1"))[0].target, null); assert.match(await p.locator("#ac-items").textContent(), /whole number/);
   await p.getByRole("tab", { name: "Friends" }).click(); await p.locator("#ac-choose").click(); await p.locator("#ac-picker .ac-fr").first().waitFor();
   await p.locator("#ac-pq").fill("dan"); for (let i = 0; i < 50 && await p.locator("#ac-picker .ac-fr").count() !== 1; i++) await p.waitForTimeout(100); assert.equal(await p.locator("#ac-picker .ac-fr").count(), 1);
@@ -95,7 +97,8 @@ try {
 
   // ── popup ──
   p = await open("popup.html"); await p.locator("#streamer").click(); await p.waitForTimeout(400); assert.equal((await get("roxtra.settings"))["streamer.preset"], "streaming");
-  await p.locator("#streamer").click(); await p.waitForTimeout(400); s = await get("roxtra.settings"); assert.deepEqual([s["streamer.preset"], s["streamer.last"]], ["off", "streaming"]);
+  assert.match(await get("rx.streamer.css"), /--rx-mask-robux/, "no Roblox page is open: the first one finds its masks here");
+  await p.locator("#streamer").click(); await p.waitForTimeout(400); s = await get("roxtra.settings"); assert.deepEqual([s["streamer.preset"], s["streamer.last"]], ["off", "streaming"]); assert.equal(await get("rx.streamer.css"), undefined);
   assert.equal(await p.locator("#mcp").count(), 0, "remote control stays closed and asks nothing until it is opened");
   await put({ "mcp.log": [{ t: new Date().toISOString(), tool: "roxtra_status", target: "x", result: "ok", ms: 5 }] });
   await p.getByRole("button", { name: /Remote control/ }).click(); await p.locator("#mcp-log-clear").click(); await p.waitForTimeout(700);

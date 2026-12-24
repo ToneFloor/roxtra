@@ -25,15 +25,13 @@ test("likeRatio rounds down and needs votes", () => {
   assert.equal(O.likeRatio({ data: [{ upVotes: 1, downVotes: 2 }] }).pct, 33.3);
 });
 
-test("compact and statText", () => {
-  assert.equal(O.compact(950), "950");
-  assert.equal(O.compact(12345), "12.3K");
-  assert.equal(O.compact(999_999), "999K");
-  assert.equal(O.compact(1_250_000_000), "1.2B");
-  assert.equal(O.compact(45_880_536_708), "45.8B");
+test("statText: Roblox's own text while it still says the number, then its style", () => {
+  assert.equal(O.statText(123_456_789, "123M+"), "123M+");
+  assert.equal(O.statText(9_250_000, "9.1M+"), "9.2M+");
+  assert.equal(O.statText(1200, "1.200"), "1.200");
   assert.equal(O.statText(9_150_000, "9.1M+"), "9.1M+");
-  assert.equal(O.statText(1234, "1,200", "en-US"), "1,234");
-  assert.equal(O.statText(12_400, "12K"), "12.4K");
+  assert.equal(O.statText(1234, "1,200"), "1,234");
+  assert.equal(O.statText(12_400, "12K"), "12K"); assert.equal(O.statText(13_400, "12K"), "13.4K");
 });
 
 test("sparkline samples: one per half-minute, capped, never mutates", () => {
@@ -66,6 +64,8 @@ test("rarityLabel follows Roblox's words", () => {
   assert.equal(O.rarityLabel(5), "Extreme");
   assert.equal(O.rarityLabel(1), "Insane");
   assert.equal(O.rarityLabel(0.4), "Impossible");
+  // Breaks if: Roblox's fraction is shown as a percentage: 13% of the players as "0.1% (Impossible)"
+  assert.equal(O.rarityText(0.13), "13.0% (Hard)");
 });
 
 test("canManage, creatorHub, creatorGames", () => {
@@ -98,10 +98,12 @@ test("hiddenBadges: earned in this experience's places, not listed", () => {
   ];
   assert.deepEqual(M.hiddenBadges(mine, [{ id: 1 }], places), [{ id: 2, name: "Hidden badge", enabled: false }, { id: 5, name: "Still enabled", enabled: true }]);
   assert.deepEqual(M.hiddenBadges([], [], places), []);
+  assert.deepEqual(M.hiddenBadges(mine, [{ id: "1" }, { id: "2" }, null, "x"], places).map((b) => b.id), [5], "listed ids that come as text count too");
+  assert.deepEqual(M.hiddenBadges([null, "x", { id: "6", awarder: { id: "100" } }, { id: 7, awarder: { id: 100, type: "User" } }], [], places), [{ id: 6, name: "Badge 6", enabled: true }], "odd rows are passed over, and only a place gives badges");
 });
 
 test("songTime", () => {
-  assert.equal(M.songTime(237), "3:57");
+  assert.equal(M.songTime(200), "3:20");
   assert.equal(M.songTime(60), "1:00");
   assert.equal(M.songTime(5), "0:05");
 });

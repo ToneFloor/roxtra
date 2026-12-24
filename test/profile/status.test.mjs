@@ -15,6 +15,22 @@ test("reading: the first s: line, plain, 128 letters at most", () => {
   assert.equal(statusFrom("s:a\u202eb\u0007c"), "abc", "no direction or control characters");
 });
 
+test("an emoji is written as it was typed, and the cut takes a whole one", () => {
+  // breaks when the marks that make a sign look as it does count as invisible ones: the user's public About text would lose them
+  const england = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+  for (const s of ["\u2764\ufe0f love \u2694\ufe0f", "1\ufe0f\u20e3 Tycoon", `${england} home`]) { assert.equal(withStatus("hello", s), `hello\ns:${s}`); assert.equal(statusFrom(`s:${s}`), s); }
+  for (const e of ["\u2764\ufe0f", "\u{1f600}", england]) assert.equal(statusFrom(`s:${"a".repeat(126)} ${e}`), "a".repeat(126));
+  assert.equal(statusFrom("s:\u200b\ufe0f \ufe0f\u{e0067}"), "", "nothing to see is nothing");
+});
+
+test("reading: an answer about nobody is not kept, so the next look asks again", async () => {
+  fakePage(); fakeChrome();
+  const { readStatus } = await load("features/profile/statusText.ts"), life = { signal: new AbortController().signal };
+  let about = {}; fakeRoblox(() => ({ json: about }));
+  await assert.rejects(readStatus(life, 10));
+  about = { id: 10, description: "s:hi" };
+  assert.equal(await readStatus(life, 10), "hi");
+});
 test("writing: only that line changes, byte for byte", () => {
   assert.equal(withStatus("hello\r\ns:old\r\n\r\n  world \n", "new\nline"), "hello\r\ns:newline\r\n\r\n  world \n");
   assert.equal(withStatus("s:old\ns:second", "x"), "s:x\ns:second", "a later line that looks the same is the user's own text");
@@ -81,6 +97,16 @@ test("no answer is not called saved, and is not sent again", async () => {
   answer = () => "lost";
   const r = await saveStatus(life, 10, "x", yes);
   assert.equal(r.ok, false); assert.match(r.text, /may have worked/); assert.equal(posts().length, 1);
+});
+test("the window closed meanwhile: told as it went, and before the question nothing is said", async () => {
+  // breaks when a save that never left is called refused by Roblox, or one that went through is not said
+  const at = async (n) => { // closed while request n is on its way: 1 the text, 2 the text again after the yes, 3 who is logged in, 4 the save
+    const c = new AbortController(); text = "I like cats"; let seen = 0;
+    R = fakeRoblox((q) => { if (++seen === n) c.abort(); return q.url.endsWith("/users/authenticated") ? { json: { id: 10 } } : q.method === "POST" ? answer(q) : { json: { description: text } }; });
+    const r = await saveStatus(c, 10, "x", yes); return [r && (r.text ?? r.status), posts().length];
+  };
+  const never = ["The window closed before your status was saved. Nothing was changed.", 0];
+  assert.deepEqual([await at(1), await at(2), await at(3), await at(4)], [[null, 0], never, never, ["x", 1]]);
 });
 test("another account signed in meanwhile: not sent", async () => {
   R = fakeRoblox((q) => q.url.endsWith("/users/authenticated") ? { json: { id: 11 } } : { json: { description: "their text" } });

@@ -7,7 +7,7 @@ import { asker, statusOf } from "./ask";
 import { CSS } from "./bits";
 import { IDS_CSS } from "./bundleIds";
 import { cells, CELLS, SELL_CSS } from "./cells";
-import { detailsOf } from "./data";
+import { detailsOf, whenBought } from "./data";
 import { DETAILS_ROW, itemOf, visited } from "./page.shared";
 import { currentPrice, type ItemDetails } from "./parse.shared";
 import { SINCE_CSS } from "./friendsSince";
@@ -43,8 +43,9 @@ export const start: Start = async (ctx) => {
     if ([400, 404].includes(statusOf(e))) { showRow(row, false); return null; } // not an item Roblox tells about: no empty row
     return new Promise<ItemDetails | null>((again) => { box.replaceChildren(failed("Couldn't load the details.", e, () => { box.replaceChildren(skeleton("text", { count: 3 })); again(load()); })); });
   });
-  const d = await load();
-  if (!d || ctx.signal.aborted) return;
+  const first = await load();
+  if (!first || ctx.signal.aborted) return;
+  let d = first;
   if (me) visited.hear(ctx, () => { if (ctx.get("items.recent")) changeRecent(me, { do: "price", item, price: currentPrice(d) }).catch((e: unknown) => report(ctx.name, e)); });
 
   let drawn = new AbortController();
@@ -57,4 +58,5 @@ export const start: Start = async (ctx) => {
   ctx.undo(() => drawn.abort());
   draw();
   ctx.watch(CELLS, draw);
+  if (me) whenBought(ctx, ask, item, (now) => { if (now.owned !== d.owned) { d = now; draw(); } }); // only then: drawing again empties what was typed there
 };

@@ -1,4 +1,5 @@
 // Revenue maths: days and weeks, this period against the one before, best sellers, categories. No DOM, no requests.
+import { byName } from "../../../core/format";
 import { csv, dayKey } from "../money/csv";
 import type { Tx } from "./parse";
 
@@ -62,7 +63,7 @@ export function topItems(txs: readonly Tx[], n = 10): TopItem[] {
     if (!it) by.set(key, it = { key, id: t.itemId, name: t.name || (t.itemId !== null ? `Item ${t.itemId}` : "(unknown)"), type: itemKind(t.itemType), count: 0, total: 0, share: 0 });
     it.count++; it.total += t.amount; all += t.amount;
   }
-  return [...by.values()].map((i) => ({ ...i, share: all ? i.total / all : 0 })).sort((a, b) => b.total - a.total || b.count - a.count || a.name.localeCompare(b.name)).slice(0, n);
+  return [...by.values()].map((i) => ({ ...i, share: all ? i.total / all : 0 })).sort((a, b) => b.total - a.total || b.count - a.count || byName(a.name, b.name)).slice(0, n);
 }
 
 export type Amount = { key: string; label: string; value: number };
@@ -70,13 +71,13 @@ export type Line = Amount & { share: number };
 /** Biggest first; `share` is against the biggest, for the length of the bar. */
 export function shares(lines: readonly Amount[]): Line[] {
   const max = Math.max(0, ...lines.map((l) => Math.abs(l.value)));
-  return lines.filter((l) => l.value).map((l) => ({ ...l, share: Math.abs(l.value) / max })).sort((a, b) => b.share - a.share || a.label.localeCompare(b.label));
+  return lines.filter((l) => l.value).map((l) => ({ ...l, share: Math.abs(l.value) / max })).sort((a, b) => b.share - a.share || byName(a.label, b.label));
 }
 
 /** The keys of `transaction-totals` that bring Robux in. */
 export const USER_INCOME: Record<string, string> = {
   salesTotal: "Sales of goods", affiliateSalesTotal: "Affiliate sales", affiliatePayoutTotal: "Audience expansion rewards", groupPayoutsTotal: "Community payouts",
-  premiumPayoutsTotal: "Engagement payouts", groupPremiumPayoutsTotal: "Community engagement payouts", adsRevsharePayoutsTotal: "Immersive ads",
+  premiumPayoutsTotal: "Daily engagement rewards", groupPremiumPayoutsTotal: "Community engagement rewards", adsRevsharePayoutsTotal: "Immersive ads",
   groupAdsRevsharePayoutsTotal: "Community immersive ads", subscriptionsRevshareTotal: "Subscriptions", groupSubscriptionsRevshareTotal: "Community subscriptions",
   publishingAdvanceRebatesTotal: "Publishing advance rebates", licensingPaymentTotal: "Licensing payments", privateServerEngagementPayoutsTotal: "Private server engagement",
   incomingRobuxTransferTotal: "Incoming transfers", premiumStipendsTotal: "Robux stipends", currencyPurchasesTotal: "Bought Robux", tradeSystemEarningsTotal: "Trades",

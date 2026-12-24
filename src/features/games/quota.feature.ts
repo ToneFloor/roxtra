@@ -1,17 +1,17 @@
-// "Free badges: 3 left today" in Roblox's stats row.
-// Adapted from RoValra (GPL-3.0) src/content/features/games/freeBadgeQuota.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// "Free badges today: 3" at the end of Roblox's stats row, in Roblox's own markup.
 import { h, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
-import { gameOf } from "./game.shared";
-import { parseQuota, quotaText } from "./logic/manage";
+import { gameOf, MINUTE, noIs } from "./game.shared";
+import { parseQuota } from "./logic/manage";
 
-export const feature: Feature = { on: "games.badgeQuota", pages: ["game"], when: { appears: ".game-stat-container" } };
+const ROW = "ul.game-stat-container";
+export const feature: Feature = { on: "games.badgeQuota", pages: ["game"], when: { appears: ROW } };
 
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx);
   if (!game) return;
-  const left = await read(ctx, `https://badges.roblox.com/v1/universes/${game.universeId}/free-badges-quota`, { maxAge: 300_000, retry: false, parse: parseQuota });
-  if (left === null) return; // unreadable: say nothing rather than 0
-  ctx.place(h("li", { class: "game-stat rx-bq", title: "Badges this game can still create for free. Roblox allows 5 free badges per game every 24 hours." },
-    h("p", { class: "text-label text-overflow font-caption-header" }, "Free badges"), h("p", { class: "text-lead font-caption-body rx-own" }, quotaText(left))), { at: ".game-stat-container", where: "last" });
+  const left = await read(ctx, `https://badges.roblox.com/v1/universes/${game.universeId}/free-badges-quota`, { maxAge: 5 * MINUTE, retry: false, parse: parseQuota }).catch(noIs(null));
+  if (left === null) return;
+  ctx.place(h("li", { class: "game-stat rx-bq", title: "After these, a badge costs 100 Robux. The count starts again at midnight GMT." }, // Roblox's help page on badges, read 2026-12-22
+    h("p", { class: "text-label text-overflow font-caption-header" }, "Free badges today"), h("p", { class: "text-lead font-caption-body rx-own" }, String(left))), { at: ROW, where: "last" });
 };

@@ -18,4 +18,5 @@ const set = (bg, frame) => follow({ get: (id) => ({ "theme.noThumbBackground": b
 await set(false, false); assert.equal(writes, 0, "off costs nothing");
 await set(true, false); await set(true, false); assert.equal(writes, 1, "written once"); assert.equal(rules.length, 2);
 await set(true, true); assert.equal(rules.length, 2); await set(false, false); assert.deepEqual(rules, [other], "only its own rule goes");
+await Promise.all([set(true, false), set(false, false)]); assert.deepEqual(rules, [other], "on and off at once: off"); // break: both look before the first has written
 console.log("thumbs: ok");

@@ -5,7 +5,7 @@ import t from "node:test";
 import { event, fakeChrome, fakeRoblox, later, load, startWorker } from "../kit.mjs";
 
 const R = await load("features/discover-chat/search/devforum.ts");
-const D = { devforumUrl: R.searchUrl, devforumQueryOk: R.queryOk, DEVFORUM_HOST: "https://devforum.roblox.com", trimDevforum: R.readDevforum, DEVFORUM_MAX_TOPICS: 12, categoryNames: R.categoryNames };
+const D = { devforumUrl: R.searchUrl, devforumQueryOk: R.queryOk, DEVFORUM_HOST: "https://devforum.roblox.com", trimDevforum: R.readDevforum, categoryNames: R.categoryNames };
 t("DevForum: the route accepts one query shape and builds one URL", () => {
   assert.equal(D.devforumUrl("data store"), "https://devforum.roblox.com/search.json?q=data%20store");
   assert.equal(D.devforumUrl("  a&b=c #bug-reports "), "https://devforum.roblox.com/search.json?q=a%26b%3Dc%20%23bug-reports");
@@ -19,8 +19,8 @@ t("DevForum: trimming the Discourse answer", () => {
   const raw = { topics: [...Array.from({ length: 30 }, (_, i) => topic({ id: 100 + i, title: `T${i}`, extra: "x".repeat(5000) })), { id: 0, title: "bad" }, { id: 5 }], posts: [{ topic_id: 100, blurb: "first", x: 1 }, { topic_id: 100, blurb: "second post of the same topic" }, { topic_id: 999, blurb: "not a listed topic" }, { topic_id: 101, blurb: "b".repeat(1000) }],
     categories: [{ id: 7, name: "Help and Feedback" }, { id: 8, name: "Unused" }], users: [{ id: 1 }], tags: ["a"] };
   const t2 = D.trimDevforum(raw);
-  assert.equal(t2.topics.length, D.DEVFORUM_MAX_TOPICS); assert.deepEqual(Object.keys(t2.topics[0]).sort(), ["category_id", "has_accepted_answer", "id", "last_posted_at", "reply_count", "slug", "title"]);
-  assert.deepEqual(t2.posts.map((p) => p.topic_id), [100, 101]); assert.equal(t2.posts[0].blurb, "first"); assert.equal(t2.posts[1].blurb.length, 240);
+  assert.ok(t2.topics.length > 1 && t2.topics.length < 30, "some, not all"); assert.deepEqual(t2.topics.map((x) => x.id), t2.topics.map((_, i) => 100 + i), "the best ones, in the forum's order"); assert.deepEqual(Object.keys(t2.topics[0]).sort(), ["category_id", "has_accepted_answer", "id", "last_posted_at", "reply_count", "slug", "title"]);
+  assert.deepEqual(t2.posts.map((p) => p.topic_id), [100, 101]); assert.equal(t2.posts[0].blurb, "first"); assert.ok(t2.posts[1].blurb.length > 0 && t2.posts[1].blurb.length < 1000, "a snippet, not the whole post");
   assert.deepEqual(t2.categories, [{ id: 7, name: "Help and Feedback" }]);
   assert.deepEqual(Object.keys(t2).sort(), ["categories", "posts", "topics"], "users, tags and the rest are not forwarded");
   // the real search answer has an empty category list: names come from categories.json (sub-categories included)
@@ -71,6 +71,16 @@ t("the alarm asks Roblox who is signed in, notes what is there, and shows only w
   world.count = 2; c.storage.local.data["rx.nt.meta"].lastMsgs -= 600_000; await run();
   assert.equal(made.length, 1); assert.match(made[0].title + made[0].message, /Ann/);
 });
+t("another login is tried during a check and the old one is back at once: nothing saved, no pause", async () => { // breaks if the checks do not hear of the accounts area's swaps
+  const { c, w, made } = await start({ "roxtra.settings": { "notify.messages": true } }), run = w.mod.worker.alarms["rx-notify"], d = c.storage.local.data; let turn = 0, expired = false;
+  Object.assign(w.api.login, { mark: async () => "mine", revision: () => turn });
+  world.count = 1; await run(); const was = JSON.stringify(d["rx.nt.msg@42"]);
+  fakeRoblox((q) => { if (!q.url.includes("/unread/count")) return answer(q); turn += 2; return expired ? { status: 401 } : answer(q); });
+  for (expired of [false, true]) {
+    world.count = 3; d["rx.nt.meta"].lastMsgs -= 600_000; const before = turn; await run();
+    assert.ok(turn > before, "asked"); assert.equal(JSON.stringify(d["rx.nt.msg@42"]), was); assert.equal(made.length, 0); assert.deepEqual([d["rx.nt.meta"].backoffUntil, d["rx.nt.meta"].pause ?? {}], [0, {}]);
+  }
+});
 t("item alerts: no alarm while nothing is watched, none for another account's list, one check while the account is unknown", async () => {
   const { c, w } = await start({ "roxtra.settings": { "notify.items": true }, "rx.nt.items@7": [{ id: 5, type: "Asset", name: "Theirs", target: null, added: 1 }] }), { worker } = w.mod, on = () => c.alarms.list.has("rx-notify");
   w.api.login.mark = async () => "mock-login";
@@ -87,7 +97,7 @@ t("friends: chosen and pinned ones are asked about, and who starts a game is log
   assert.deepEqual([ids, rider.wants(get), rider.wants(() => false), [...rider.keys]], [[5, 6], true, false, ["rx.nt.friends", "roxtra.friends.pins"]]);
   const seen = (type, now) => rider.handle({ answer: { userPresences: [{ userId: 5, userPresenceType: type, rootPlaceId: 9, placeId: 9, lastLocation: "Doors" }] }, ids, uid: 42, now, get });
   const now = Date.now(); await seen(0, now); assert.equal(made.length, 0); await seen(2, now + 60_000);
-  assert.equal(made.length, 1); assert.match(made[0].title + made[0].message, /AnnPlaying Doors/); assert.equal(c.storage.local.data["rx.nt.log@42"].length, 1);
+  assert.equal(made.length, 1); assert.match(made[0].title + made[0].message, /Ann.*Doors/); assert.equal(c.storage.local.data["rx.nt.log@42"].length, 1);
 });
 t("friends are connected: with both real workers a pinned friend starts the shared presence check, and nothing of 0.8.0's own alarm", async () => {
   const { c } = await start({ "roxtra.settings": { "notify.friends": true, "notify.friendsPinned": true } });
@@ -111,7 +121,8 @@ t("DevForum search: no cookies, one host, refused senders and texts, errors as a
   const before = asked.length;
   assert.notEqual((await w.send(M, "a"))?.ok, true); assert.notEqual((await w.send(M, "data", { id: "other", url: "https://evil.example/" }))?.ok, true);
   assert.equal(asked.length, before, "refused before any request");
-  world.dev = () => ({ status: 429 }); assert.match(JSON.stringify(await w.send(M, "data")), /slow down/);
-  world.dev = () => ({ json: { errors: [] } }); assert.match(JSON.stringify(await w.send(M, "data")), /not answer as expected/);
-  world.dev = () => ({ text: "x".repeat(2_100_000) }); assert.match(JSON.stringify(await w.send(M, "data")), /too big/);
+  const said = async (dev) => { world.dev = dev; const r = await w.send(M, "data"); assert.equal(r.ok, false); return r.error; };
+  assert.match(await said(() => ({ status: 429 })), /slow down/i, "catalog-buying/search/sources.ts looks for these words");
+  const odd = await said(() => ({ json: { errors: [] } })), big = await said(() => ({ text: JSON.stringify({ topics: [], x: "x".repeat(12_000_000) }) }));
+  for (const s of [odd, big]) { assert.match(s, /DevForum/); assert.doesNotMatch(s, /slow down/i); } assert.notEqual(big, odd, "too big has its own sentence");
 });

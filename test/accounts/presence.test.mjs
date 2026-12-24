@@ -49,6 +49,11 @@ test("not now: no more questions until the switch was off", async () => {
   await set({ "presence.offline": false }); await set({ "presence.offline": true });
   assert.equal(await ask(), "ask");
 });
+test("a Not now on a question still open in another tab, after the yes here: the yes stays", async () => {
+  await yes();
+  assert.equal(await ask({ mode: "offline", as: uid, yes: false }), "offline");
+  assert.equal(rules.size, 1); assert.equal(await ask(), "offline");
+});
 test("switched off: the rule goes at once, and so does the yes", async () => {
   await yes();
   await set({ "presence.offline": false });
@@ -113,6 +118,36 @@ for (const [name, change] of [["off", [{ "presence.offline": false }]], ["off an
     await set({ "presence.offline": true, "presence.studio": false });
     assert.equal(await ask(), "ask");
   });
+test("a yes that waited behind another tab's question while the switch went off and on again is dropped", async () => {
+  const held = Promise.withResolvers(), begun = Promise.withResolvers();
+  fakeRoblox(async () => { begun.resolve(); await held.promise; return { json: { id: uid } }; });
+  const first = ask(); await begun.promise;
+  const waiting = yes(); await later(5);
+  await set({ "presence.offline": false }); await set({ "presence.offline": true });
+  held.resolve(); await first;
+  assert.equal(await waiting, null); assert.equal(rules.size, 0); assert.equal(chrome.storage.local.data[YES], undefined);
+  assert.equal(await ask(), "ask");
+});
+test("off and on again while the browser is still taking the rule away: the old yes does not count once more", async () => {
+  await yes();
+  const held = Promise.withResolvers(), rule = chrome.declarativeNetRequest.updateSessionRules;
+  chrome.declarativeNetRequest.updateSessionRules = async (o) => { if (!o.addRules.length) await held.promise; return rule(o); };
+  await set({ "presence.offline": false }); await set({ "presence.offline": true });
+  const asking = ask(); await later(20); held.resolve();
+  assert.equal(await asking, "ask"); assert.equal(rules.size, 0);
+});
+test("switched on: the page that asks at that same moment gets its question", async () => {
+  const { local } = chrome.storage, get = local.get;
+  local.get = async function (...a) { await later(4); return get.apply(this, a); };
+  for (const ms of [0, 1, 2, 3, 6]) {
+    await set({ "presence.offline": false }); await later(40);
+    const saved = Promise.withResolvers(), heard = (c, area) => { if (area === "local" && c[KEY]) saved.resolve(); };
+    chrome.storage.onChanged.addListener(heard);
+    const save = w.as((api) => api.saveSettings({ "presence.offline": true }));
+    await saved.promise; chrome.storage.onChanged.removeListener(heard); if (ms) await later(ms);
+    assert.equal(await ask(), "ask", `${ms} ms after the save`); await save;
+  }
+});
 test("only a page of www.roblox.com may ask", async () => {
   const r = await w.send("rx-presence", { said: null }, { id: "roxtra-test", frameId: 0, url: "https://evil.example/", tab: { id: 8 } });
   assert.equal(r.ok, false);

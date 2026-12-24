@@ -1,4 +1,5 @@
 // Outfits with deleted items: which items are gone, and a picture without them. Reads only; asks Roblox for one picture at a time.
+import { isDrawing } from "../../../core/again";
 import { batch } from "../../../core/net";
 import { readFor, updateFor } from "../../../core/store";
 import { cleanImgStore, imageOk, putImage, sameDefinition, type ImgStore } from "../look/imgstore";
@@ -10,10 +11,10 @@ import { definitionKey } from "../viewer/model.shared";
 import { getOutfit } from "./avatar.shared";
 import { renderAvatar } from "./render.shared";
 
-/** Roblox's word for the picture of an item: "Completed", "Blocked", "Pending"... "Pending" is never kept. */
+/** Roblox's word for the picture of an item: "Completed", "Blocked"... A word for "still drawing" is never kept. */
 const states = (kind: "users/outfits" | "assets", param: string) => batch<number, string>({ max: 100, wait: 40, maxAge: 600_000,
   load: (life, ids) => read(life, `https://thumbnails.roblox.com/v1/${kind}?${param}=${ids.join(",")}&size=150x150&format=Webp`, { parse: parseStates, maxAge: 0 })
-    .then((m) => new Map([...m].filter(([, s]) => s !== "Pending"))) });
+    .then((m) => new Map([...m].filter(([, s]) => !isDrawing(s)))) });
 const outfitStates = states("users/outfits", "userOutfitIds"), assetStates = states("assets", "assetIds");
 /** null: not known (yet). */
 export const outfitState = (life: Life, id: number): Promise<string | null> => outfitStates(life, id);

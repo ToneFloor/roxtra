@@ -1,6 +1,6 @@
 // Suggestions in Roblox's search box. See world.mjs for how to run it.
 // Breaks if: something is asked before the box has focus, a friend's empty name is shown, one press of a key is one request, an old answer beats a
-// newer one, Enter without a pick stops Roblox's search, or friends' names are readable in streamer mode.
+// newer one, Enter without a pick stops Roblox's search, our list pushes Roblox's out of a low window, or friends' names are readable in streamer mode.
 import { doc, ME, run, shown as whole, until } from "./world.mjs";
 
 // Roblox's own list is fixed under the box and open while the box has focus and text (2026-12-17)
@@ -35,6 +35,9 @@ await run("search", {}, async (b, check, step) => {
     const ours = await page.getByRole("listbox", { name: "Suggestions" }).boundingBox();
     await until("Roblox's rows below ours", async () => (await page.locator(".new-dropdown-menu").boundingBox()).y >= ours.y + ours.height - 2);
     check("Roblox's own rows stay visible below ours", await page.getByText("in Games").isVisible());
+    const size = page.viewportSize(); await page.setViewportSize({ width: 882, height: 440 }); await type("no"); await type("nod"); await until("rows", async () => (await rows.count()) >= 6); await page.waitForTimeout(400);
+    const low = await page.getByRole("listbox", { name: "Suggestions" }).boundingBox();
+    check("a low window keeps room for four of Roblox's rows, 40 px each", low.height >= 120 && low.y + low.height + 160 <= 441, low); await page.setViewportSize(size);
   });
   await step("streamer mode", async () => {
     await type("nod"); await until("rows", async () => (await rows.count()) >= 6); await b.set({ "streamer.preset": "recording" });
@@ -61,7 +64,7 @@ await run("search", {}, async (b, check, step) => {
     await type("nod"); await until("the last row", async () => (await power.count()) === 1 && /Power Search/.test((await texts()).at(-1))); check("its row has a magnifier, not a letter", await power.locator(".pic svg").count() === 1 && !(await power.locator(".pic").innerText()).trim());
     await power.evaluate((e) => e.click()); await page.waitForTimeout(300); check("a script's click opens nothing", await page.getByRole("combobox", { name: "Search Roblox" }).count() === 0);
     await whole(power); await power.click(); await box.waitFor(); check("Power Search opens with the text", await box.inputValue() === "nod", await box.inputValue());
-    await page.keyboard.press("Escape"); await box.waitFor({ state: "hidden" });
+    await page.keyboard.press("Escape"); check("Escape empties the field first", await box.isVisible() && await box.inputValue() === ""); await page.keyboard.press("Escape"); await box.waitFor({ state: "hidden" });
   });
   await step("switched off", async () => {
     await b.set({ "search.navSuggest": false }); await until("gone", async () => !await page.locator(".rx-nsd-on").count());

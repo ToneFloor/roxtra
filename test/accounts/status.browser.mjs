@@ -47,11 +47,12 @@ try {
     const tab = ".rbx-tab-content", last = () => p.locator(tab).evaluate((t) => { const own = t.querySelector(".tab-pane"), us = t.querySelector("#rx-account-info"); return !!own && t.lastElementChild === us && us.getBoundingClientRect().top >= own.getBoundingClientRect().bottom; });
     const again = (wait) => p.evaluate(async ([sel, ms]) => { const t = document.querySelector(sel); for (const e of t.querySelectorAll(".tab-pane")) e.remove(); await new Promise((r) => setTimeout(r, ms)); const n = document.createElement("div"); n.className = "tab-pane active"; n.style.height = "300px"; t.append(n); }, [tab, wait]);
     await until(last, true, "last"); await again(0); await until(last, true, "drawn again"); await again(400); await until(last, true, "drawn again, late");
-    await p.evaluate((sel) => { const t = document.querySelector(sel), n = t.cloneNode(false); t.replaceWith(n); setTimeout(() => { n.innerHTML = '<div class="tab-pane active" style="height:300px"></div>'; }, 400); }, tab);
-    await p.waitForTimeout(200); assert.equal(await info().count(), 0, "not alone in an empty tab"); await until(last, true, "a new, empty tab first");
+    await p.evaluate((sel) => { const t = document.querySelector(sel), n = t.cloneNode(false); t.replaceWith(n); }, tab);
+    await p.waitForTimeout(300); assert.equal(await info().count(), 0, "not alone in an empty tab");
+    await p.evaluate((sel) => { document.querySelector(sel).innerHTML = '<div class="tab-pane active" style="height:300px"></div>'; }, tab); await until(last, true, "a new, empty tab first");
     const names = await info().locator(".row b:first-child").allInnerTexts(); assert.deepEqual(names.filter((x) => /First|Trusted|Theme/.test(x)), ["First account", "Trusted Creator Program", "Theme"]);
     const css = (l, ...k) => l.evaluate((e, ks) => ks.map((x) => getComputedStyle(e)[x]), k);
-    assert.deepEqual(await css(info().locator(".card"), "borderTopLeftRadius", "borderTopWidth"), ["16px", "1px"]); assert.deepEqual(await css(row("First account"), "paddingTop", "paddingLeft"), ["16px", "20px"]);
+    assert.deepEqual(await css(info().locator(".card"), "borderTopLeftRadius", "borderTopWidth"), ["12px", "1px"]); assert.deepEqual(await css(row("First account"), "paddingTop", "paddingLeft"), ["16px", "20px"]);
   });
   await step("theme: asks, Cancel changes nothing, a refusal leaves it as it was, yes saves once", async () => {
     const light = info().getByRole("radio", { name: "Light" }).or(info().getByRole("button", { name: "Light" })).first();

@@ -1,52 +1,68 @@
-// What a friend is doing, in words. Rules only: no request, no page.
-// Adapted from RoValra (GPL-3.0) content/features/home/friendsCarouselRedesign.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// Subplaces are derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-153.js:296-345
+// What Roblox says a person is doing right now, as one clean record, and the words shown for it. Only rules: no page, no request.
 import { ago } from "../../../core/format";
-import { isObj, list, num, text } from "./read";
+import { id, isObj, list, num, text } from "./read";
 
 export type Kind = "ingame" | "studio" | "online" | "offline";
-/** Ids are 0 and texts "" when Roblox hides them. */
+/** A number Roblox hides is 0, a text it hides is "". `lastOnline`: the date as Roblox wrote it. */
 export type Presence = { userId: number; kind: Kind; location: string; placeId: number; rootPlaceId: number; universeId: number; gameId: string; lastOnline: string };
-const KINDS: Readonly<Record<number, Kind>> = { 1: "online", 2: "ingame", 3: "studio" }; // 0 and 4 (invisible) read as offline
+
+const KINDS = new Map<unknown, Kind>([[1, "online"], [2, "ingame"], [3, "studio"]]); // not here: offline. Also 4, invisible: who hides is never told apart from who is away
+const NAMED: ReadonlySet<Kind> = new Set<Kind>(["ingame", "studio"]); // elsewhere the location is a word like "Website"
+const OPENED = /* @__PURE__ */ Date.UTC(2004, 0, 1); // before it Roblox had no users, so such a date (it sends the year 1) means "not known"
 
 export function normalizePresence(raw: unknown): Presence | null {
-  if (!isObj(raw) || !num(raw["userId"]) || typeof raw["userPresenceType"] !== "number") return null;
-  const kind = KINDS[raw["userPresenceType"]] ?? "offline";
-  return {
-    userId: num(raw["userId"]), kind, location: kind === "ingame" || kind === "studio" ? text(raw["lastLocation"]).trim() : "",
-    placeId: num(raw["placeId"]), rootPlaceId: num(raw["rootPlaceId"]), universeId: num(raw["universeId"]), gameId: text(raw["gameId"]), lastOnline: text(raw["lastOnline"]),
-  };
+  const row = isObj(raw) ? raw : {}, who = id(row["userId"]), state = row["userPresenceType"];
+  if (who === null || typeof state !== "number") return null;
+  const p: Presence = { userId: who, kind: KINDS.get(state) ?? "offline", lastOnline: text(row["lastOnline"]), location: "", gameId: text(row["gameId"]), placeId: 0, rootPlaceId: 0, universeId: 0 };
+  for (const field of ["universeId", "rootPlaceId", "placeId"] as const) p[field] = num(row[field]);
+  if (NAMED.has(p.kind)) p.location = text(row["lastLocation"]).trim();
+  return p;
 }
-/** All usable rows. A bad row never hides the others. */
-export const presenceMap = (answers: readonly unknown[]): Map<number, Presence> =>
-  new Map(answers.flatMap((a) => list(isObj(a) ? a["userPresences"] : null)).map(normalizePresence).filter((p) => p !== null).map((p) => [p.userId, p]));
 
-/** Roblox writes "never" as the year 1. */
+export function presenceMap(answers: readonly unknown[]): Map<number, Presence> {
+  const people = new Map<number, Presence>();
+  for (const answer of answers) for (const row of isObj(answer) ? list(answer["userPresences"]) : []) {
+    const p = normalizePresence(row);
+    if (p) people.set(p.userId, p);
+  }
+  return people;
+}
+
 export function parseLastOnline(iso: unknown): number | null {
-  const t = typeof iso === "string" ? Date.parse(iso) : NaN;
-  return t >= Date.UTC(2006, 0, 1) ? t : null;
+  const ms = Date.parse(text(iso));
+  return ms >= OPENED ? ms : null; // NaN is never more
 }
 
-/** The status line under a friend. `sub`: the place inside the game, when known. */
+/** "" when it adds nothing to the game's name. */
+export function subplaceLabel(game: string, sub: string): string {
+  const name = sub.trim();
+  return name.toLowerCase() === game.trim().toLowerCase() ? "" : name;
+}
+
+/** The place someone is in when it is not the game's first one, else 0: nothing to look up. */
+export function subplaceId(p: Presence | undefined): number {
+  if (p?.kind !== "ingame") return 0;
+  const known = p.rootPlaceId > 0, atStart = p.placeId === p.rootPlaceId;
+  return !known || atStart ? 0 : p.placeId;
+}
+
+/** The game's page. It never joins. */
+export function presenceHref(p: { kind?: string; placeId?: number; rootPlaceId?: number } | undefined): string | null {
+  if (p?.kind !== "ingame") return null;
+  const page = [p.rootPlaceId, p.placeId].find(Boolean); // the first place, or the one they are in
+  return page === undefined ? null : `https://www.roblox.com/games/${page}`;
+}
+
+/** `sub`: the name of the place inside the game. "unknown" is not offline: nobody has answered yet. */
 export function statusLine(p: Presence | undefined, now: number, sub = ""): { kind: Kind | "unknown"; text: string } {
   if (!p) return { kind: "unknown", text: "" };
-  if (p.kind === "ingame") { const where = [p.location, subplaceLabel(p.location, sub)].filter(Boolean).join(" · "); return { kind: "ingame", text: where ? `Playing ${where}` : "In a game" }; }
-  if (p.kind === "studio") return { kind: "studio", text: p.location && !/^studio$/i.test(p.location) ? `In Studio: ${p.location}` : "In Studio" };
-  if (p.kind === "online") return { kind: "online", text: "Online" };
-  const seen = ago(parseLastOnline(p.lastOnline), now);
-  return { kind: "offline", text: seen ? `Last online ${seen}` : "Offline" };
-}
-/** The page of the game someone is in, or null when Roblox does not say which. */
-export function presenceHref(p: { kind?: string; placeId?: number; rootPlaceId?: number } | undefined): string | null {
-  const place = p?.kind === "ingame" ? num(p.rootPlaceId) || num(p.placeId) : 0;
-  return place ? `https://www.roblox.com/games/${place}` : null;
-}
-
-// ── places inside a game ──
-/** The place id when someone is in another place than the game's first one, else 0. */
-export const subplaceId = (p: Presence | undefined): number => (p?.kind === "ingame" && p.rootPlaceId > 0 && p.placeId !== p.rootPlaceId ? p.placeId : 0);
-/** "" when the place only repeats the game's name. */
-export function subplaceLabel(game: string, sub: string): string {
-  const s = sub.trim();
-  return s.toLowerCase() === game.trim().toLowerCase() ? "" : s;
+  const { kind, location } = p;
+  if (kind === "ingame") {
+    const place = subplaceLabel(location, sub), dot = location && place ? " · " : "";
+    return { kind, text: location || place ? `Playing ${location}${dot}${place}` : "In a game" };
+  }
+  if (kind === "studio") return { kind, text: location && location.toLowerCase() !== "studio" ? `In Studio: ${location}` : "In Studio" };
+  if (kind === "online") return { kind, text: "Online" };
+  const seen = parseLastOnline(p.lastOnline);
+  return { kind, text: seen === null ? "Offline" : `Last online ${ago(seen, now)}` };
 }

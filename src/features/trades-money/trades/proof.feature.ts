@@ -1,49 +1,61 @@
-// "Save proof picture" for a completed trade that is open on Roblox's page, in our result card when that is there. Which trade it is comes from Roblox's list, never from the page alone.
-// Adapted from RoValra (GPL-3.0) src/content/features/trading/tradeProof.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// "Save proof picture" for the completed trade that is open on Roblox's page. The page shows no trade id, so which one it is comes from Roblox's
+// list, and only when exactly one fits.
 import { h, type Feature, type Start } from "../../../core";
 import { button, enter, mount } from "../../../ui";
 import { iDownload } from "../../../ui/icons";
+import { sleep } from "../net";
 import { putUnder, sameTrades, shownTrade } from "./opened.shared";
-import { normName, partnerOf } from "./reading";
+import { oneTrade, Said } from "./onetrade";
 import { detail, listing, more, sorry, who, type Trade } from "./store.shared";
 
-export const feature: Feature = { on: "trades.proof", pages: ["trades"], when: { near: "#content a[href*='/catalog/']" } };
-export const start: Start = (ctx) => {
-  const host = h("div", { style: "clear:both;margin-top:12px" });
-  const save = button({ label: "Save proof picture", icon: iDownload, size: "s", onPress: () => void press() });
-  mount(host, { signal: ctx.signal }).box.append(save.el);
-  let planned = false;
-  const draw = () => {
-    const s = shownTrade();
-    if (!s || !(s.tabs.open === "Completed" || (!s.tabs.open && sameTrades(s.trade, ["Completed"]).length))) return host.remove();
-    const fresh = !host.isConnected;
-    putUnder(host, s.trade);
-    if (fresh) void enter(host, { from: "fade" });
-  };
-  const plan = () => { if (planned) return; planned = true; ctx.after(80, () => { planned = false; draw(); }); };
+const LINK = '#content a[href*="/catalog/"],#content a[href*="/bundles/"]';
+export const feature: Feature = { on: "trades.proof", pages: ["trades"], when: { near: LINK } };
 
-  /** The newest completed trades with the partner in the title. Two with the same items: which one is open can't be known. */
-  async function find(): Promise<Trade | string> {
-    const s = shownTrade();
-    if (!s) return "This trade is closed.";
-    await who(ctx);
-    const l = listing("Completed"), title = [...s.app.querySelectorAll("h1,h2,h3,h4,span,div,p")].map((e) => partnerOf(e.textContent ?? "")).find((n) => n);
-    if (!l.started) await more(ctx, "Completed");
-    if (l.error) return l.error;
-    for (const t of l.rows.filter((r) => !title || [r.user.name, r.user.displayName].some((n) => normName(n) === normName(title))).slice(0, 12)) if (!t.shown) await detail(ctx, t);
-    const hits = sameTrades(s.trade, ["Completed"]);
-    return hits.length === 1 ? hits[0]! : hits.length ? "Two of your trades have these items. Point at the right row in the list and save it there." : "This trade is not among your latest completed trades.";
-  }
-  async function press(): Promise<void> {
-    save.set({ busy: true });
-    const t = await find().catch((e: unknown) => sorry(e, "this trade"));
-    save.set({ busy: false });
-    if (ctx.signal.aborted) return;
-    if (typeof t === "string") (await import("../../../ui/toast.shared")).toast({ text: t, kind: "bad" });
-    else await (await import("./proofPicture")).saveProof(ctx, t, save);
-  }
-  ctx.each("#content a[href*='/catalog/'],#content img,[data-rx-tn=res]", () => { plan(); return plan; }, { attrs: ["href", "src"] });
-  ctx.on(document, "click", () => { plan(); ctx.after(500, plan); }, { capture: true, passive: true });
-  ctx.watch(["trades.native", "trades.rolimons"], () => ctx.after(200, plan)); // the card may leave, and take the button along
+const REDRAW = 100; // a trade's items arrive one by one: one look for all of them
+const TAB = 500; // Roblox has changed the tab by then
+const MOST = 12; // reads for one press: more would run into Roblox's limit for trades
+
+export const start: Start = (ctx) => {
+  const host = h("div"), b = button({ label: "Save proof picture", icon: iDownload, size: "s", onPress: () => save() });
+  Object.assign(host.style, { marginTop: "12px", clear: "both" });
+  mount(host, { signal: ctx.signal }).box.append(b.el);
   ctx.undo(() => host.remove());
+
+  let off: (() => void) | null = null, busy = false;
+  const soon = (ms = REDRAW) => { off?.(); off = ctx.after(ms, () => { off = null; draw(); }); };
+  function draw(): void {
+    const s = shownTrade(), open = s?.tabs.open;
+    // shortcut: on a phone with the marks switched off nobody has read the list, so there is no button; read Completed here once somebody misses it
+    if (!s || (open ? open !== "Completed" : !sameTrades(s.trade, "Completed").some((t) => t.shown))) { host.remove(); return; }
+    const was = host.isConnected;
+    putUnder(host, s.trade);
+    if (!was) void enter(b.el, { from: "fade" });
+  }
+  ctx.each(`${LINK},[data-rx-tn=res]`, () => { soon(); return () => soon(); }, { attrs: ["href"] });
+  ctx.on(document, "click", () => { soon(); ctx.after(TAB, draw); }, { capture: true, passive: true });
+  ctx.watch(["trades.native", "trades.rolimons"], () => soon(TAB));
+
+  async function save(): Promise<void> {
+    if (busy) return;
+    busy = true; b.set({ busy: true });
+    try {
+      const t = await which();
+      if (!ctx.signal.aborted) await (await import("./proofPicture")).saveProof(ctx, t, b);
+    } catch (e) {
+      if (ctx.signal.aborted) return;
+      const { toast } = await import("../../../ui/toast.shared");
+      if (!ctx.signal.aborted) toast({ text: e instanceof Said ? e.message : sorry(e, "this trade"), kind: "bad" });
+    } finally { busy = false; b.set({ busy: false }); }
+  }
+  async function which(): Promise<Trade> {
+    const s = shownTrade();
+    if (!s) throw new Said("This trade is closed.");
+    const can = () => sameTrades(s.trade, "Completed"); // by what the page showed at the press: it can move on
+    await who(ctx);
+    const l = listing("Completed");
+    while (l.busy && !ctx.signal.aborted) await sleep(ctx, 100); // the list's own part is reading it
+    if (!l.started) await more(ctx, "Completed");
+    if (!l.started) throw new Said(l.error || sorry(l.why, "trades"));
+    return oneTrade(can().slice(0, MOST), (t) => detail(ctx, t), can);
+  }
 };

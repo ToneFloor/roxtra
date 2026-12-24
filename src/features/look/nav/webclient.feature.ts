@@ -1,19 +1,36 @@
-// "Web Client" in the left menu, under Communities: Roblox's own experimental client for the browser, on Crossroads. A plain link in a new tab.
-// Adapted from RoValra (GPL-3.0) src/content/features/navigation/webclientlink.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// A link to Roblox's own browser client in the left menu, under Communities. A plain link: we start and ask nothing.
 import type { Feature, Start } from "../../../core";
 import { enter } from "../../../ui";
 import { iPlay } from "../../../ui/icons";
 import { rowLike } from "./row";
 
-const ROW = "#left-navigation-container nav>ul>li", LINK = `${ROW}>a[href*="/communities"],${ROW}>a[href*="/my/groups"]`;
-export const feature: Feature = { on: "bar.webClient", pages: "*", when: { near: '#left-navigation-container a[href*="/communities"]' } };
+/** Older menus lead to /my/groups. */
+const COMMUNITIES = `#left-navigation-container nav>ul>li>a:is([href$="/communities"],[href$="/my/groups"])`;
+export const feature: Feature = { on: "bar.webClient", pages: "*", when: { near: COMMUNITIES } };
+
+/** 1818 is Crossroads: Roblox's own, public, always there and light. The setting's text names it. */
+const CLIENT = "https://play.roblox.com/games/start?placeId=1818";
 
 export const start: Start = (ctx) => {
-  const model = document.querySelector(LINK)?.parentElement;
-  if (!model) return;
-  const { li, a } = rowLike(model, iPlay, "Web Client");
-  li.id = "rx-webclient";
-  Object.assign(a, { href: "https://play.roblox.com/games/start?placeId=1818", target: "_blank", rel: "noopener noreferrer" });
-  ctx.place(li, { at: () => document.querySelector(LINK)?.parentElement ?? null });
-  void enter(li, { from: "fade" });
+  let row: HTMLElement | null = null;
+  /** Only the first link decides: with an own link to a community in the menu there are two, and two would pull at the row for ever. */
+  const put = () => {
+    const li = document.querySelector(COMMUNITIES)?.parentElement;
+    if (!li) return;
+    if (!row) {
+      const { li: made, a } = rowLike(li, iPlay, "Web Client");
+      made.id = "rx-webclient";
+      Object.assign(a, { href: CLIENT, target: "_blank", rel: "noopener noreferrer" });
+      row = made;
+      li.after(row);
+      void enter(row, { from: "fade" });
+    } else if (li.nextElementSibling !== row) li.after(row);
+  };
+  ctx.each(COMMUNITIES, (link) => {
+    const moved = new MutationObserver(put); // Roblox redraws its menu, or moves Communities in it
+    moved.observe(link.parentElement!.parentElement!, { childList: true });
+    put();
+    return () => moved.disconnect();
+  });
+  ctx.undo(() => row?.remove());
 };

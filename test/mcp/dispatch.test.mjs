@@ -58,7 +58,7 @@ before(async () => {
   mkdirSync(work);
   for (const f of ["mcp.mjs", "agent.mjs"]) copyFileSync(join(HELPER, f), join(dir, f));
   for (const f of ["tools", "oc"]) cpSync(join(HELPER, f), join(dir, f), { recursive: true });
-  cpSync(join("node_modules", "tweetnacl"), join(dir, "node_modules", "tweetnacl"), { recursive: true });
+  cpSync(join("node_modules", "tweetnacl"), join(dir, "node_modules", "tweetnacl"), { recursive: true, dereference: true }); // also where the package is a link: Windows lets only an admin make one
   const ORIGIN = `chrome-extension://${"a".repeat(32)}/`;
   writeFileSync(join(dir, "native-host.json"), JSON.stringify({ name: "com.roxtra.roles", type: "stdio", path: "x.cmd", allowed_origins: [ORIGIN] }));
   writeFileSync(keyLog, "");

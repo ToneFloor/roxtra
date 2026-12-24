@@ -16,6 +16,7 @@ test("animated image: frames, and what is refused", () => {
 test("versions and places", () => {
   assert.deepEqual(["12", " v12 ", "Version 1,234", "12 Published", "1234"].map(m.versionOf), [12, 12, 1234, 12, 1234]);
   assert.deepEqual(["", "0", "12/01/2026", "12.5", "Published 12", "1,23"].map(m.versionOf), [null, null, null, null, null, null]);
+  assert.equal(m.versionOf("12 January 2026"), null, "a date: restoring version 12 would be the wrong one");
   assert.equal(m.historyPlace("/dashboard/creations/experiences/1/places/23/version-history"), 23);
   for (const no of ["/dashboard/creations/experiences/1/places/23/overview", "/dashboard/creations/experiences/1/version-history", "/store/asset/23/version-history"]) assert.equal(m.historyPlace(no), null);
   assert.equal(m.storeAsset("/store/asset/5/Name"), 5); assert.equal(m.storeAsset("/store/asset/5x"), null);
@@ -44,9 +45,10 @@ test("favourite: a lost answer is unknown, and never sent again", async () => {
   assert.equal(parseFavorite(null), false); assert.equal(parseFavorite({}), false, "an empty answer"); assert.equal(parseFavorite({ userId: 10, assetId: 5, created: "2026-01-01" }), true);
   for (const no of [[1], "yes", { errors: [] }]) assert.throws(() => parseFavorite(no));
 });
-test("a place file goes to a download only when it is one", async () => {
-  const saved = [], bytes = (s) => new TextEncoder().encode(s); let body = "<roblox!\u0089";
-  globalThis.document = { createElement: () => ({ click() { saved.push(this.download); } }) }; URL.createObjectURL = () => "blob:x"; URL.revokeObjectURL = () => {};
+test("a place file goes to a download only when it is one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const saved = [], bytes = (s) => new TextEncoder().encode(s); let body = "<roblox!\u0089", freed = 0;
+  globalThis.document = { createElement: () => ({ click() { saved.push(this.download); } }) }; URL.createObjectURL = () => "blob:x"; URL.revokeObjectURL = () => { freed++; };
   globalThis.fetch = async (u, o) => { assert.equal(o.credentials, "omit"); return new Response(bytes(body)); };
   const { savePlace } = await load("features/items/files/fetch.shared.ts"), asked = [];
   const from = { signal: new AbortController().signal, ask: () => async (u, o) => { asked.push(u); return o.parse({ locations: [{ location: "https://c0.rbxcdn.com/x" }] }); } };
@@ -54,5 +56,6 @@ test("a place file goes to a download only when it is one", async () => {
   body = "<roblox xmlns"; await savePlace(from, 23, "My place", 12);
   body = "<html>sign in"; await assert.rejects(savePlace(from, 23, "My place", 13));
   assert.deepEqual(saved, ["My place v11.rbxl", "My place v12.rbxlx"]); assert.equal(asked[0], "https://assetdelivery.roblox.com/v2/assetId/23/version/11");
+  t.mock.timers.tick(60_000); assert.equal(freed, 2, "the memory of both files");
   delete globalThis.document;
 });

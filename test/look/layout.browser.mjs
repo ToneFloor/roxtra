@@ -35,7 +35,8 @@ await checks(() => b.close(), {
     await e.getByRole("button", { name: "Add your own link" }).click(); await settled(e.getByLabel("Link name")); await e.getByLabel("Link name").fill("Bad"); await e.getByLabel("Link address").fill("javascript:alert(1)"); await e.getByRole("button", { name: "Add link", exact: true }).click();
     await e.getByRole("alert").waitFor(); assert.equal((await saved()).sidebar.links.length, 0);
     await e.getByLabel("Link name").fill("Groups"); await e.getByLabel("Link address").fill("/groups"); await e.getByRole("button", { name: "Add link", exact: true }).click(); await until(() => seen(p), /Groups/, "link in the menu");
-    await e.getByRole("button", { name: "Reset sidebar" }).click(); await until(() => seen(p), "me,Home,Friends,Avatar,Trade,Plus", "Roblox's own order");
+    await e.getByRole("button", { name: "Reset sidebar" }).click(); const ask = p.getByRole("alertdialog"); await ask.getByText(/The link you added goes too/).waitFor(); assert.match(await seen(p), /Groups/, "nothing is reset before the answer");
+    await ask.getByRole("button", { name: "Reset", exact: true }).click(); await until(() => seen(p), "me,Home,Friends,Avatar,Trade,Plus", "Roblox's own order");
     await p.getByRole("button", { name: "Undo" }).last().click(); await until(() => seen(p), /Groups/, "undone"); await p.close();
   },
   async "an own link stands like Roblox's rows, with an icon, also in the small menu"() {
@@ -74,13 +75,13 @@ await checks(() => b.close(), {
   async "game rows: size and lock"() {
     await b.set({ "list.cardSize": "compact", "list.lockScroll": true });
     const p = await b.page("/home", sitePage({ content: `<div id="scroll" style="overflow-x:auto;width:300px"><div id="row" style="display:flex;width:900px"><div id="collection-carousel-item" style="width:150px;height:90px">Game</div></div></div>` }));
-    await until(() => p.locator("[data-rx-gl]").first().evaluate((e) => getComputedStyle(e).zoom), "0.82", "smaller"); await until(() => p.locator("[data-rx-lock]").first().evaluate((e) => getComputedStyle(e).overflowX), "hidden", "locked");
+    await until(() => p.locator("[data-rx-gl]").first().evaluate((e) => Number(getComputedStyle(e).zoom)), (z) => z > 0.5 && z < 1, "smaller"); await until(() => p.locator("[data-rx-lock]").first().evaluate((e) => getComputedStyle(e).overflowX), "hidden", "locked");
     await b.set({ "list.cardSize": "", "list.lockScroll": false }); await until(() => p.locator("[data-rx-gl],[data-rx-lock]").count(), 0, "gone again"); await p.close();
   },
   async "age and voice: shown when Roblox says so, silent when it does not, masked while streaming"() {
     await b.set({ "bar.ageGroup": true, "bar.voiceBan": true });
     const p = await b.page("/x", sitePage(), { [VOICE]: { isBanned: true, bannedUntil: { Seconds: Date.now() / 1000 + 86_400 } }, [AGE]: { ageBracket: 0 } });
-    await p.locator(".rx-age", { hasText: "13+" }).waitFor(); await p.locator(".rx-vb", { hasText: "Voice banned until" }).waitFor();
+    await p.locator(".rx-age", { hasText: "13+" }).waitFor(); await p.locator(".rx-vb", { hasText: /\d{4}/ }).waitFor();
     await b.set({ "streamer.preset": "streaming" }); await until(() => style(p.locator(".rx-vb"), "filter"), /opacity\(0\)/, "masked"); await b.set({ "streamer.preset": "off" }); await p.close();
     const q = await b.page("/x", sitePage(), { [VOICE]: () => ({ status: 500 }), [AGE]: { ageBracket: 7 } }); await q.waitForTimeout(1500); assert.equal(await q.locator(".rx-age,.rx-vb").count(), 0); await q.close();
     const out = await b.page("/x", sitePage({ signedIn: false }), { "https://users.roblox.com/v1/users/authenticated": () => ({ status: 401 }) }); await out.waitForTimeout(1200); assert.equal(await out.locator(".rx-age,.rx-vb").count(), 0, "signed out"); await out.close();

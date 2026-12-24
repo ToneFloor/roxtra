@@ -1,5 +1,5 @@
 // Requests from a page: roblox.com or one of our own. See netcore.ts for read, write, batch, pages and download.
-import { createNet, type Life } from "./netcore";
+import { ApiError, createNet, type Life } from "./netcore";
 export { ApiError, type Life, type Outcome, type ReadOptions, type WriteOptions } from "./netcore";
 
 const positive = (v: unknown): number | null => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : null; };
@@ -9,7 +9,9 @@ export const viewer = (): number | null => { const tag = meta("user-data"); retu
 
 // ── answers kept for the next page of this tab: sessionStorage, which Roblox's scripts can read and change. Public answers only. ──
 const P = "rx.c.", MAX_KEPT = 200, MAX_CHARS = 1_000_000, MAX_ONE = 100_000;
-const reloaded = (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload"; // F5 asks for new answers
+const reloaded = (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+/** F5 asks for new answers: something kept in this tab from before it no longer counts. `at`: when it was kept. */
+export const outdated = (at: number): boolean => reloaded && at < performance.timeOrigin;
 const quiet = <T>(run: () => T): T | null => { try { return run(); } catch { return null; } }; // storage blocked, full, or edited by the page
 const index = (): [string, number][] => {
   const v = quiet(() => JSON.parse(sessionStorage.getItem(P + "idx") ?? "[]"));
@@ -17,9 +19,8 @@ const index = (): [string, number][] => {
 };
 const kept = {
   get(key: string) {
-    if (reloaded) return null;
     const e = quiet(() => JSON.parse(sessionStorage.getItem(`${P}${viewer() ?? 0}.${key}`) ?? "null"));
-    return e && typeof e.at === "number" ? { at: e.at as number, value: e.v as unknown } : null;
+    return e && typeof e.at === "number" && !outdated(e.at) ? { at: e.at as number, value: e.v as unknown } : null;
   },
   set(key: string, at: number, v: unknown) {
     const k = `${P}${viewer() ?? 0}.${key}`, text = JSON.stringify({ at, v }), size = k.length + text.length;
@@ -49,11 +50,15 @@ const net = createNet({
 });
 export const { read, write, batch, pages, download, freshViewer, sleep } = net;
 
-/** The signed-in user, also on pages that don't say: then Roblox is asked once. null: signed out or not known. */
+/** The signed-in user, also on pages that don't say: then Roblox is asked once. null: signed out. Rejects when Roblox gave no answer: a feature that starts with this is started again later. */
 let asked: Promise<number | null> | undefined;
 export function whoIs(life: Life): Promise<number | null> {
   const id = viewer();
-  if (id || meta("user-data") || document.querySelector("#wrap.logged-out, body.logged-out")) return Promise.resolve(id);
-  asked ??= freshViewer({ signal: new AbortController().signal }, true).then((v) => { if (v === null) setTimeout(() => { asked = undefined; }, 10_000); return v; });
-  return life.signal.aborted ? Promise.resolve(null) : asked.then((v) => viewer() ?? v);
+  if (id || life.signal.aborted || meta("user-data") || document.querySelector("#wrap.logged-out, body.logged-out")) return Promise.resolve(id);
+  asked ??= freshViewer({ signal: new AbortController().signal }, true).then((v) => {
+    if (!v) setTimeout(() => { asked = undefined; }, v === null ? 10_000 : 0);
+    if (v === undefined) throw new ApiError(0, "Couldn't check who is logged in");
+    return v;
+  });
+  return asked.then((v) => viewer() ?? v, (e) => viewer() ?? Promise.reject(e));
 }

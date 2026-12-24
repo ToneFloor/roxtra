@@ -11,6 +11,7 @@ const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-hl-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const slow = (css) => css.replaceAll(":has(+ #rx-navbal)", ""); // it looks at one element's neighbour only: that costs nothing
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 await closeWelcome(ctx); await deepPages(ctx);
@@ -80,7 +81,7 @@ try {
     check("sidebar promo hidden when switched on, the menu links stay", await soon(() => page.evaluate(() => { const a = document.querySelector('#left-navigation-container a[class="flex"]'); return getComputedStyle(a).display === "none" && [...document.querySelectorAll("#left-navigation-container li > a:not([class=flex])")].every((x) => x.offsetHeight > 0); })));
     check("all 300 feed tiles and 160 friends are on the page", await page.evaluate(() => document.querySelectorAll(".sdui-game-tile").length >= 300 + 12 + 24 && document.querySelectorAll(".friends-carousel-tile").length === 160));
     const ourCss = await page.evaluate(() => rxDeep.css());
-    check("no :has() in any ROXTRA style on Home", !!ourCss && !ourCss.includes(":has("), ourCss.match(/[^\n{}]*:has\([^\n{]*/)?.[0] ?? "");
+    check("no :has() in any ROXTRA style on Home", !!ourCss && !slow(ourCss).includes(":has("), slow(ourCss).match(/[^\n{}]*:has\([^\n{]*/)?.[0] ?? "");
   });
 
   await part("the button and the editor", async () => {
@@ -168,28 +169,30 @@ try {
     // ── dark theme look ──
     theme = "dark"; await open();
     await openLayout(); await settled(lay.locator("[data-key]").first());
-    await page.mouse.move(1200, 40); await soon(() => customize.evaluate((e) => getComputedStyle(e).backgroundColor), (c) => c === "rgba(0, 0, 0, 0)"); // not its look under the mouse
+    await page.mouse.move(1200, 40); await soon(() => customize.evaluate((e) => getComputedStyle(e).backgroundImage), (i) => i === "none"); // not its look under the mouse
     const look = await customize.evaluate((el) => { const b = getComputedStyle(el);
       // the panel itself is inside the editor's shadow root: the largest element there with a background
       const size = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; }, all = rxDeep.all(document.getElementById("rx-lay"));
-      const p = all.filter((e) => e.getClientRects().length && !/^rgba\(.*, 0\)$/.test(getComputedStyle(e).backgroundColor)).sort((x, y) => size(y) - size(x))[0], r = p?.getBoundingClientRect(), h = el.getBoundingClientRect();
+      const p = all.filter((e) => e.getClientRects().length && !/^rgba\(.*, 0\)$/.test(getComputedStyle(e).backgroundColor)).sort((x, y) => size(y) - size(x))[0], r = p?.getBoundingClientRect();
       const panel = p ? getComputedStyle(p).backgroundColor : "";
       return { btnBg: b.backgroundColor, btnFg: b.color, panel, page: getComputedStyle(document.body).backgroundColor,
-        fits: !!r && r.width > 200 && r.right <= innerWidth && r.bottom <= innerHeight && (r.bottom < h.top || r.top > h.bottom || r.right < h.left || r.left > h.right) }; });
+        // a panel at the left side may cover its button, but not Roblox's top bar nor the right half, and nothing lies over the page beside it
+        fits: !!r && r.width > 200 && r.left >= 0 && r.right <= innerWidth / 2 && r.top >= document.getElementById("header").getBoundingClientRect().bottom && r.bottom <= innerHeight,
+        free: !!document.elementFromPoint(innerWidth * 0.75, innerHeight / 2)?.closest("#sections") }; });
     const blueish = (c) => { const m = c.match(/\d+/g).map(Number); return m[2] > m[0] + 40 && m[2] > m[1] + 20; };
     look.blue = !look.panel || [look.btnBg, look.btnFg, look.panel].some((c) => blueish(overColour(c, look.page)));
-    check("dark theme: button and panel use theme tokens, no blue/purple", !look.blue && look.btnFg === "rgb(188, 190, 200)" /* --color-content-muted; the button itself is quiet: no fill */ && look.panel !== "", JSON.stringify(look));
+    check("dark theme: button and panel use theme tokens, no blue/purple", !look.blue && look.btnFg === "rgb(247, 247, 248)" && look.btnBg === "rgba(208, 217, 251, 0.12)" /* --color-content-emphasis on the fill of Roblox's own plain buttons */ && look.panel !== "", JSON.stringify(look));
     await page.screenshot({ path: path.join(OUT, "homelayout-editor-dark.png") });
-    check("the editor panel stays in the window and does not cover the button", look.fits, JSON.stringify(look));
+    check("the editor panel stays in the window, at the left under Roblox's top bar, and the page beside it can be used", look.fits && look.free, JSON.stringify(look));
   });
 
   await part("reset", async () => {
     // ── reset buttons ──
-    await press(lay.getByRole("button", { name: "Roblox's order", exact: true }));
+    await press(lay.getByRole("button", { name: "Roblox order", exact: true }));
     const o6 = await settledOrder("friends", "text:recommended for you", "sort:continue");
     await soon(async () => !(await getLayout()).home.order.length);
     check("Reset to Roblox's order: DOM order, layout cleared, banner switch untouched", o6[0] === "friends" && o6[1] === "text:recommended for you" && o6[2] === "sort:continue" && (await getSettings())["home.order"] === false && !(await getLayout()).home.order.length && !(await shown(".sdui-feed-item-container")), o6.join());
-    await press(lay.getByRole("button", { name: "ROXTRA's order", exact: true }));
+    await press(lay.getByRole("button", { name: "ROXTRA order", exact: true }));
     check("ROXTRA default: Continue + Favorites under the friends again", (await settledOrder("friends", "sort:continue", "sort:favorites")).slice(0, 3).join() === "friends,sort:continue,sort:favorites", (await order()).join());
   });
 

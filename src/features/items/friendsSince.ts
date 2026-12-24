@@ -1,64 +1,70 @@
-// Adapted from RoValra (GPL-3.0) src/content/features/catalog/friendOwnership.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// "When did they get it?" under the friends who own an item. Asked only after a press: ten friends at most, one after the other, the newest 500 items of
-// this type each. RoValra uses an API key it makes on your account for this; Roxtra reads the ordinary inventory list.
+// "When did they get it?", under the friends who own an item. Only after a press, one friend at a time, from the ordinary inventory list.
 import { h } from "../../core";
 import { date, dateTime } from "../../core/format";
 import { button, mask, tip } from "../../ui";
-import { collapse, swap } from "../../ui/flow.shared";
+import { collapse, swap, waitText } from "../../ui/flow.shared";
+import { acquiredAt } from "../trades-money/public";
 import { statusOf, type Ask } from "./ask";
 import type { FriendOwners } from "./friends";
 import { posId, type ItemDetails, type ItemRef } from "./parse.shared";
 
-const MOST = 10, PAGES = 5;
-export const SINCE_CSS = `.since{margin:4px 0 0;padding:0;list-style:none}.since>li>div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}.since b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.since span{flex:none}.ask{margin-top:4px}`;
+/** 10 friends, 5 pages: a press costs 50 requests at worst, and mostly about ten. The setting's text says 10 too. */
+const FRIENDS = 10, PAGES = 5, PAGE_SIZE = 100;
+export const SINCE_CSS = `
+.since{display:grid;margin:8px 0 0;padding:0;list-style:none}.since>li>div{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.since .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.since .when{flex:none;color:var(--rx-text-muted)}.since-foot{margin-top:8px}`;
 
 export type Dated = { id: number; type: number };
-/** What to look for: the item itself, or the first item of a bundle, because a bundle is bought whole. */
+/** A bundle is in nobody's list, its items are. */
 export function datedAs(item: ItemRef, d: Pick<ItemDetails, "assetType" | "bundledItems">): Dated | null {
-  const part = item.type === "Asset" ? { id: item.id, assetType: d.assetType } : d.bundledItems?.find((i) => i.type === "Asset" && posId(i.assetType)), id = posId(part?.id), type = posId(part?.assetType);
-  return id && type ? { id, type } : null;
+  const a = item.type === "Asset" ? { id: item.id, assetType: d.assetType } : d.bundledItems?.find((i) => i.type === "Asset" && i.assetType);
+  return a?.assetType ? { id: a.id, type: a.assetType } : null;
 }
-/** One page of someone's inventory: when they got this item, oldest copy first, and where the list goes on. */
-export function copiesIn(json: unknown, id: number): { times: string[]; next: string } {
+export function copiesIn(json: unknown, id: number): { times: number[]; next: string } {
   const o = json as { data?: unknown; nextPageCursor?: unknown } | null;
-  if (!Array.isArray(o?.data)) throw new Error("not an inventory page");
-  const times = o.data.flatMap((r: { assetId?: unknown; created?: unknown } | null) => (r?.assetId === id && typeof r.created === "string" && !isNaN(Date.parse(r.created)) ? [r.created] : []));
-  return { times: times.sort((a, b) => Date.parse(a) - Date.parse(b)), next: typeof o.nextPageCursor === "string" ? o.nextPageCursor : "" };
+  if (!Array.isArray(o?.data)) throw new Error("not an inventory");
+  const times = o.data.flatMap((r: { assetId?: unknown; created?: string; updated?: string } | null) => (posId(r?.assetId) === id ? acquiredAt(r?.created, r?.updated) ?? [] : []));
+  return { times: times.sort((a, b) => a - b), next: typeof o.nextPageCursor === "string" ? o.nextPageCursor : "" };
 }
-/** null: not among the newest 500. shortcut: with several copies it is the oldest on the first page that has one; read on when Limiteds need more. */
-export async function gotAt(ask: Ask, user: number, item: Dated): Promise<string | null> {
+/** shortcut: the oldest copy on the first page that has one; read on to the end when somebody misses an older copy. */
+export async function gotAt(ask: Ask, user: number, item: Dated): Promise<number | null> {
   for (let page = 0, cursor = ""; page < PAGES; page++) {
-    const { times, next } = await ask(`https://inventory.roblox.com/v2/users/${user}/inventory/${item.type}?limit=100&sortOrder=Desc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { parse: (j) => copiesIn(j, item.id), private: true, maxAge: 600_000, retry: false });
+    const { times, next } = await ask(`https://inventory.roblox.com/v2/users/${user}/inventory/${item.type}?limit=${PAGE_SIZE}&sortOrder=Desc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`,
+      { parse: (x) => copiesIn(x, item.id), private: true, maxAge: 600_000, retry: false });
     if (times[0]) return times[0];
-    if (!next || next === cursor) return null;
+    if (!next || next === cursor) break;
     cursor = next;
   }
   return null;
 }
 
 export function since(ask: Ask, signal: AbortSignal, owners: FriendOwners["owners"], item: Dated, nameOf: (id: number) => Promise<string | null>): HTMLElement {
-  const some = owners.slice(0, MOST), list = h("ul", { class: "since small" }), say = h("div", { class: "small", role: "status" }), bar = h("div", { class: "ask" });
-  let at = 0, names: Promise<(string | null)[]> | undefined; // one question for all names
-  const b = button({ label: "When did they get it?", size: "s", onPress: async () => {
-    b.set({ busy: true }); say.textContent = "";
-    names ??= Promise.all(some.map((o) => nameOf(o.id).catch(() => null)));
-    for (; at < some.length; at++) {
-      const o = some[at]!;
-      let when: string, title = "";
-      try { const t = await gotAt(ask, o.id, item); when = t ? date(t) : "date not found"; title = t ? dateTime(t) : "Not among their newest 500 items of this kind"; }
-      catch (e) {
+  const some = owners.slice(0, FRIENDS), list = mask(h("ul", { class: "since" }), "friends"), note = h("p", { class: "small muted", role: "status" });
+  const b = button({ label: "When did they get it?", size: "s", onPress: () => go() }), foot = h("div", { class: "since-foot" }, b.el);
+  b.el.title = `Reads the inventories of up to ${FRIENDS} of them`;
+  let next = 0, names: Promise<(string | null)[]> | undefined;
+  const go = async () => {
+    b.set({ busy: true }); note.textContent = "";
+    const known = await (names ??= Promise.all(some.map((o) => nameOf(o.id).catch(() => null)))); // together: one question
+    if (signal.aborted) return;
+    for (let o = some[next]; o; o = some[++next]) {
+      let said: string, why = "";
+      try {
+        const at = await gotAt(ask, o.id, item);
+        [said, why] = at ? [date(at), dateTime(at)] : ["date not found", `Not among their newest ${PAGES * PAGE_SIZE} items of this kind`];
+      } catch (e) {
         if (signal.aborted) return;
-        if (statusOf(e) === 429) { say.textContent = "Roblox asked us to slow down. Go on in a minute."; return b.set({ busy: false, label: "Go on" }); }
-        when = statusOf(e) === 403 ? "private inventory" : "no answer";
+        const status = statusOf(e);
+        if (status === 429) { note.textContent = waitText(e).trim(); b.set({ busy: false, label: "Go on" }); return; } // with the same friend
+        said = status === 403 ? "private inventory" : "no answer";
       }
-      const name = (await names)[at] ?? o.name;
       if (signal.aborted) return;
-      const line = h("li", { hidden: true }, h("div", { title }, tip(h("b", null, name), "friends", name), h("span", null, when)));
-      list.append(line); void collapse(line, true);
+      const name = known[next] || o.name, line = h("li", { hidden: true }, h("div", null, tip(h("span", { class: "who" }, name), "friends", name), " ", h("span", { class: "when num", title: why || null }, said)));
+      list.append(line);
+      void collapse(line, true);
     }
-    void swap(bar, owners.length > MOST ? h("div", { class: "small" }, `The first ${MOST} of ${owners.length} friends.`) : null);
-  } });
-  b.el.title = `Reads the inventories of up to ${MOST} of them`;
-  bar.append(b.el, say);
-  return h("div", null, mask(list, "friends"), bar);
+    void swap(foot, owners.length > some.length ? mask(h("p", { class: "small muted" }, `The first ${some.length} of ${owners.length} friends.`), "friends") : null);
+  };
+  foot.append(note);
+  return h("div", null, list, foot);
 }

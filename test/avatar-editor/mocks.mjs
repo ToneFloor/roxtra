@@ -1,5 +1,5 @@
 // A stand-in Roblox for the full editor in a real browser: /my/avatar, what is worn (with a memory), lists, and item files so the 3D engine draws a body
-// and two hats. The files are made here; meshes are the renderer's own head mesh. Nothing reaches Roblox.
+// and two hats. The files are made here; meshes are the head mesh we ship. Nothing reaches Roblox.
 //   node build.mjs --test && RX_OUT=dist-test node test/avatar-editor/<name>.browser.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -12,7 +12,7 @@ const one = (id, meta) => ({ id, name: ITEMS[id]?.[2] ?? `Item ${id}`, assetType
 const PARTS = ["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"], colors = Object.fromEntries(PARTS.map((p) => [`${p}Color3`, "#FFCC99"])), SCALES = { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 };
 const bound = (p, r, s) => ({ position: { xPosition: p, yPosition: p, zPosition: p }, rotation: { xRotation: r, yRotation: r, zRotation: r }, scale: { xScale: s, yScale: s, zScale: s } });
 const RULES = { playerAvatarTypes: ["R6", "R15"], scales: Object.fromEntries([["height", 0.9, 1.05], ["width", 0.7, 1], ["head", 0.95, 1], ["proportion", 0, 1], ["bodyType", 0, 1]].map(([k, min, max]) => [k, { min, max, increment: 0.01 }])),
-  wearableAssetTypes: [[8, "Hat", 10], [11, "Shirt", 1], [12, "Pants", 1], [41, "Hair Accessory", 10]].map(([id, name, maxNumber]) => ({ id, name, maxNumber })), bodyColorsPalette: [{ brickColorId: 125, hexColor: "#EAB892", name: "Light orange" }, { brickColorId: 21, hexColor: "#C4281C", name: "Bright red" }],
+  wearableAssetTypes: [[8, "Hat", 10], [11, "Shirt", 1], [12, "Pants", 1], [41, "Hair Accessory", 10], ...[2, 18, 27, 28, 29, 30, 31, 48, 50, 51, 52, 53, 54, 55].map((t) => [t, `Kind ${t}`, 1])].map(([id, name, maxNumber]) => ({ id, name, maxNumber })), bodyColorsPalette: [{ brickColorId: 125, hexColor: "#EAB892", name: "Light orange" }, { brickColorId: 21, hexColor: "#C4281C", name: "Bright red" }],
   accessoryRefinementTypes: [8, 41], accessoryRefinementLowerBounds: { Hat: bound(-0.25, -30, 0.8) }, accessoryRefinementUpperBounds: { Hat: bound(0.25, 30, 1.2) } };
 const cf = (x, y, z) => `<X>${x}</X><Y>${y}</Y><Z>${z}</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22>`, v3 = (n, a, b, c) => `<Vector3 name="${n}"><X>${a}</X><Y>${b}</Y><Z>${c}</Z></Vector3>`;
 const HAT = (name, color) => `<roblox version="4"><Item class="Accessory" referent="R1"><Properties><string name="Name">${name}</string><CoordinateFrame name="AttachmentPoint">${cf(0, 0, 0)}</CoordinateFrame></Properties><Item class="Part" referent="R2"><Properties><string name="Name">Handle</string><CoordinateFrame name="CFrame">${cf(0, 5, 0)}</CoordinateFrame>${v3("size", 1.2, 0.6, 1.2)}<Color3uint8 name="Color3uint8">${color}</Color3uint8></Properties>
@@ -20,12 +20,14 @@ const HAT = (name, color) => `<roblox version="4"><Item class="Accessory" refere
 /** Files that are read as a model: the default movements (nothing plays) and the default shirts and trousers (one of each, by skin colour). Every other file is a body part. */
 const EMPTY = new Set([507765000, 507765644, 507766388, 507766666, 507767968, 507768375, 913376220, 913384386, 913402848, 11600209531, 14366558676, 855776103, 855760101, 855766176, 855777286, 855768342, 855779323, 855773575, 855778084, 855783877, 855780360, 855781078, 855782781, 855781508, 855785499, 855782253, 855784936]);
 const PAGE = (w) => `<!doctype html><html${w.mark ? ` data-user="${w.mark}"` : ""}><head><title>Avatar</title>${w.shown ? `<meta name="user-data" data-userid="${w.shown}" data-name="tester">` : ""}<style>body{margin:0;font:16px sans-serif;background:#121215;color:#d5d7dd}#content{max-width:1260px;margin:0 auto;padding:0 0 60px}
-#chat-container{position:fixed;right:24px;bottom:0;width:260px;height:40px;background:#444;z-index:1060}</style></head><body class="rbx-body ${w.light ? "light-theme" : "dark-theme"}"><div id="header" style="height:56px"></div><div class="content"><div id="content"><div id="avatar-react-container"><h1>Avatar Editor</h1><p data-mock="roblox">Roblox's own editor</p></div></div></div><div id="chat-container"></div><script>${w.script}</script></body></html>`;
+#chat-container{position:fixed;right:20px;bottom:0;width:285px;height:48px;background:#444;z-index:1060}</style></head><body class="rbx-body ${w.light ? "light-theme" : "dark-theme"}"><div id="header" style="${w.header}"></div><div class="content"><div id="content"><div id="avatar-react-container"><h1>Avatar Editor</h1><p data-mock="roblox">Roblox's own editor</p></div></div></div><div id="chat-container"></div><script>${w.script}</script></body></html>`;
 
-/** `w.shown`: the account in the page's user-data tag, `w.mark`: on <html>, like the real page since December 2026. `w.me`: who is signed in. `w.sent`: every change that arrived. `w.next`: the next change is answered with this. */
+/** What the page of the owner's window of 882 x 593 has above the editor: Roblox's header in two lines, and a gap. */
+export const TWO_LINES = "height:82px;margin-bottom:12px", ABOVE = 94;
+/** `w.shown`: the account in the page's user-data tag, `w.mark`: on <html>, like the real page since December 2026. `w.me`: who is signed in. `w.sent`: every change that arrived. `w.next`: the next change is answered with this. `w.slow`: what is in an outfit is told when this promise is done. */
 export async function openEditorPage(over = {}, settings = {}) {
   // a browser without a window often gives a frame one update a second: every fade in it would take seconds
-  const b = await openBrowser({ settings, ext: EXT, args: ["--disable-gpu-vsync", "--disable-frame-rate-limit"] }), w = { shown: ME, me: ME, light: false, script: "", worn: { playerAvatarType: "R15", bodyColor3s: colors, scales: SCALES, assets: [one(101)] }, bg: 0, outfits: [], emotes: [], broken: false, gone: 0, sent: [], next: null, ...over };
+  const b = await openBrowser({ settings, ext: EXT, args: ["--disable-gpu-vsync", "--disable-frame-rate-limit"] }), w = { shown: ME, me: ME, light: false, script: "", header: "height:56px", worn: { playerAvatarType: "R15", bodyColor3s: colors, scales: SCALES, assets: [one(101)] }, bg: 0, outfits: [], emotes: [], broken: false, gone: 0, sent: [], next: null, ...over };
   const head = fs.readFileSync(path.join(EXT, "avatar/assets/rbxasset/avatar/heads/head.mesh"));
   await b.ctx.route(/^https?:/, async (r) => {
     const q = r.request(), u = new URL(q.url()), p = u.host.split(".")[0] + u.pathname, method = q.method(), json = (body, status = 200) => r.fulfill({ status, headers: { "content-type": "application/json", "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "*" }, body: JSON.stringify(body) });
@@ -46,11 +48,14 @@ export async function openEditorPage(over = {}, settings = {}) {
         if (t.includes("UpdateAvatarType")) w.worn = { ...w.worn, playerAvatarType: m.playerAvatarType };
         if (t.includes("UpdateBodyColors")) w.worn = { ...w.worn, bodyColor3s: Object.fromEntries(Object.entries(m.bodyColors).map(([k, v]) => [`${k}3`, v])) };
         if (t.includes("UpdateBackground")) w.bg = c.backgroundRequestModel.id;
+        if (t.includes("UpdateEmotes")) w.emotes = c.emoteRequestModels.map((x) => ({ ...x, assetName: `Emote ${x.assetId}` }));
         return json({ success: true });
       }
+      if (p === "avatar/v4/outfits/2001") return json({ success: true });
       if (p === "avatar/v4/outfits/create") { w.outfits.push({ id: 3001 + w.outfits.length, name: body.outfitDefinition.updateOutfitModel.name }); return json({ success: true, id: 3001 }); }
       b.leaks.push(`${method} ${p}`); return json({ errors: [{ code: 0 }] }, 404);
     }
+    if (p === "avatar/v2/avatar/avatar") w.reads = (w.reads ?? 0) + 1;
     if (p === "avatar/v2/avatar/avatar") return w.broken ? json({ errors: [{ code: 0 }] }, 500) : json({ ...w.worn, emotes: w.emotes });
     if (p === "avatar/v4/avatar") return json({ avatarConfigurations: { background: { backgroundAsset: { id: w.bg } }, thumbnailCustomizations: [], emotes: w.emotes } });
     if (p === "avatar/v1/avatar-rules") return json(RULES);
@@ -62,6 +67,7 @@ export async function openEditorPage(over = {}, settings = {}) {
     if (p === "avatar/v1/avatar-inventory") return json({ avatarInventoryItems: /outfit/i.test(u.search) ? w.outfits.map((o) => ({ itemId: o.id, itemName: o.name, itemCategory: { itemType: 2, itemSubType: 3 } })) : Object.keys(ITEMS).map((id) => ({ itemId: Number(id), itemName: ITEMS[id][2], itemCategory: { itemType: 1, itemSubType: ITEMS[id][0] } })), nextPageToken: null });
     if (p === "catalog/v1/search/navigation-menu-items") return json({ categories: [{ name: "Clothing", category: "Clothing", taxonomy: "abc", subcategories: [{ name: "Shirts", taxonomy: "abd" }] }] });
     if (p === "catalog/v1/catalog/items/details") return json({ data: (JSON.parse(q.postData() || "{}").items ?? []).filter((i) => ITEMS[i.id]).map((i) => ({ id: i.id, itemType: "Asset", assetType: ITEMS[i.id][0], name: ITEMS[i.id][2], price: 5, creatorName: "Maker" })) });
+    if (/^avatar\/v3\/outfits\/\d+\/details$/.test(p)) { await w.slow; return json({ id: Number(p.split("/")[3]), name: "Outfit", outfitType: "Avatar", playerAvatarType: "R15", assets: [one(201)], bodyColor3s: colors, scale: SCALES }); }
     if (/^inventory\/v1\/users\/\d+\/items\/Asset\/\d+\/is-owned$/.test(p)) return json(true);
     if (u.host === "thumbnails.roblox.com") return json({ data: (["userIds", "assetIds", "userOutfitIds"].map((k) => u.searchParams.get(k)).find(Boolean) ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: "https://tr.rbxcdn.com/x/150/150/Avatar/Png" })) });
     if (p === "assetdelivery/v2/asset") return w.gone === Number(u.searchParams.get("id")) ? json({ errors: [{ code: 0, message: "Asset not found" }] }, 404) : json({ locations: [{ assetFormat: "source", location: `https://${u.searchParams.get("id") === "101" ? "contentdelivery.roblox" : "c0.rbxcdn"}.com/${u.searchParams.get("id")}` }] });
@@ -96,7 +102,7 @@ export async function ready(page) {
 /** Roblox's chat with a window open, or only its bar again. Gives how much of our frame lies under it, in pixels: 0 would test nothing. */
 export const chat = (page, open) => page.evaluate((on) => {
   scrollTo(0, 0); // scrolled down, the frame ends above the bar
-  const c = document.getElementById("chat-container"); c.style.width = on ? "360px" : "260px"; c.style.height = on ? "520px" : "40px";
+  const c = document.getElementById("chat-container"); c.style.width = on ? "360px" : "285px"; c.style.height = on ? "520px" : "48px";
   const a = c.getBoundingClientRect(), r = document.getElementById("rx-avapp").getBoundingClientRect();
   return Math.max(0, Math.min(a.right, r.right) - Math.max(a.left, r.left)) * Math.max(0, Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top));
 }, open);

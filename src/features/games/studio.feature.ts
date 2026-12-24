@@ -1,16 +1,18 @@
 // "More from <creator>": their most visited other experiences, at the end of About. Loads when you scroll there.
 import { h, type Feature, type Start } from "../../core";
+import { short } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
-import { feedsOf, gameOf } from "./game.shared";
+import { feedsOf, gameOf, waitForAbout } from "./game.shared";
 import { creatorGames } from "./logic/places";
 import { rows } from "./logic/read";
-import { compact, type Creator } from "./logic/stats";
+import type { Creator } from "./logic/stats";
 import { pic } from "./pic";
 
 export const feature: Feature = { on: { all: ["games.overview", "games.creatorMore"] }, pages: ["game"], when: { near: '[data-rx-slot="games/studio"]' }, slot: { at: ".rbx-tab-content > #about", where: "last", height: 300 } };
 
 export const start: Start = async (ctx) => {
+  waitForAbout(ctx);
   const game = await gameOf(ctx);
   if (!game || !ctx.slot) return;
   const by = await new Promise<Creator | null>((done) => { ctx.undo(() => done(null)); feedsOf(game.universeId).numbers.follow(ctx, 0, (n) => done(n.stats.creator)); });
@@ -24,7 +26,7 @@ export const start: Start = async (ctx) => {
     const image = pic(thumb(ctx, "games/icons", g.universeId));
     image.className = "thumbnail-2d-container game-tile-thumb";
     return h("div", { class: "grid-item-container game-card-container" }, h("a", { class: "game-card-link", href: `https://www.roblox.com/games/${g.placeId}?universeId=${g.universeId}` },
-      h("div", { class: "game-card-thumb-container" }, image), h("div", { class: "game-card-name game-name-title", title: g.name }, g.name), h("div", { class: "game-card-info" }, h("span", { class: "info-label" }, `${compact(g.visits)} visits`))));
+      h("div", { class: "game-card-thumb-container" }, image), h("div", { class: "game-card-name game-name-title", title: g.name }, g.name), h("div", { class: "game-card-info" }, h("span", { class: "info-label" }, `${short(g.visits)} ${g.visits === 1 ? "visit" : "visits"}`))));
   };
   host.append(h("h3", null, `More from ${by.name || "this creator"}`), h("div", { class: "game-carousel dynamic-layout-sizing-disabled" }, games.map(tile)));
   ctx.slot.append(host);

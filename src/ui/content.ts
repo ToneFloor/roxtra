@@ -1,5 +1,5 @@
 import { AGAIN, passes } from "../core/again";
-import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Failed, Shelf, Skeleton, TileButton, WaitText } from "./api";
+import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Failed, NoMatch, Shelf, Skeleton, TileButton, WaitText } from "./api";
 import { iClose, iDown } from "./icons";
 import { add, attr, button, enter, exit, h, icon, iconButton, isStill, pageCss, real, uid, use } from "./index";
 import { collapse } from "./motion/layout";
@@ -57,18 +57,21 @@ export const emptyState: EmptyState = (o) => {
   return h("div", { class: "k-em" }, o.icon ? icon(o.icon, 32) : null, h("h3", null, o.title), o.text ? h("p", null, o.text) : null, o.action);
 };
 
+export const noMatch: NoMatch = (clear) => emptyState({ title: "Nothing matches", text: clear ? "Your filters hide everything here." : "Try another word.", ...(clear ? { action: button({ label: "Clear filters", size: "s", onPress: clear }).el } : {}) });
+
 /** Roblox asks to wait: how long. Else nothing. */
 export const waitText: WaitText = (e) => {
   const s = (e as { status?: unknown; retryAfter?: unknown } | null) ?? {};
-  return s.status === 429 ? (typeof s.retryAfter === "number" ? ` Roblox asks us to wait ${Math.ceil(s.retryAfter)} seconds.` : " Roblox asks us to wait a moment.") : "";
+  return s.status === 429 ? (typeof s.retryAfter === "number" ? ` Roblox is limiting requests. Try again in ${Math.ceil(s.retryAfter)} second${s.retryAfter > 1 ? "s" : ""}.` : " Roblox is limiting requests. Try again in a moment.") : "";
 };
 const tries = new Map<string, { n: number; at: number }>(); // how often each message pressed its own button lately
 export const failed: Failed = (what, e, retry) => {
   use(".k-fa{display:grid;gap:var(--rx-s3);justify-items:start}");
-  const el = h("div", { class: "k-fa", role: "alert" }, h("p", null, /limiting requests/.test(what) ? what : what + waitText(e)), button({ label: "Try again", onPress: () => { tries.delete(what); retry(); } }).el);
+  let pressed = false;
+  const el = h("div", { class: "k-fa", role: "alert" }, h("p", null, /limiting requests/.test(what) ? what : what + waitText(e)), button({ label: "Try again", onPress: () => { pressed = true; tries.delete(what); retry(); } }).el);
   const old = tries.get(what), n = old && Date.now() - old.at < 150_000 ? old.n : 0, ms = e && passes(e) ? AGAIN[n] : 0; // later than that it is another failure
   const go = (): void => {
-    if (!el.isConnected || !el.checkVisibility()) return; // the user was faster, or left
+    if (pressed || !el.isConnected || !el.checkVisibility()) return; // the user was faster, or left
     if (document.hidden) { document.addEventListener("visibilitychange", go, { once: true }); return; }
     tries.set(what, { n: n + 1, at: Date.now() }); retry();
   };

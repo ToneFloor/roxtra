@@ -86,6 +86,7 @@ try {
   await api(/avatar\.roblox\.com\/v1\/users\/\d+\/avatar$/, (r) => { track(r); json(r, { playerAvatarType: "R15", bodyColors: {}, scales: {}, assets: [] }); }); // the hover peek (existing feature)
   await api(/avatar\.roblox\.com\/v1\/avatar\/render$/, async (r) => { track(r); renderPosts++; const uid = JSON.parse(r.request().postData()).avatarDefinition.assets[0].id - 9000; renderTry[uid] = (renderTry[uid] ?? 0) + 1; json(r, { state: "Completed", imageUrl: `https://tr.rbxcdn.com/rv${uid}/420/420/Avatar/Png` }); });
   await api(/apis\.roblox\.com\/profile-platform-api\/v1\/profiles\/batch\/get/, (r) => { track(r); const id = JSON.parse(r.request().postData()).profileIds[0]; json(r, { profiles: { [id]: { components: { UserProfileHeader: { viewerRelationship: { friendshipStatus: id === "102" ? "Friends" : "NotFriends" }, counts: {} } } } } }); });
+  await api(/apis\.roblox\.com\/search-landing-page-api\/v1/, (r) => { track(r); json(r, { sorts: [{ sortId: "RecentlyVisited", games: [] }] }); }); // Home asks this once at its start, for the Continue row (home/ask.feature.ts)
   await api(/apis\.roblox\.com\/user-profile-api|profile-insights-api|groups\.roblox\.com|thumbnails\.roblox\.com/, (r) => { track(r); json(r, { data: [], profileDetails: [] }); });
 
   await setSettings({ "peek.enabled": false }); // the hover preview asks who is online by itself; only the filters are counted here
@@ -269,12 +270,13 @@ try {
   await step("Filters + sort", async () => {
     // ════════ 5. Filters + sort ════════
     pick = async (label) => {
-      if (label === "All") { const clear = fcBar.getByRole("button", { name: "Clear the filter" }); if (await clear.isVisible()) await clear.click(); }
+      if (label === "All") { if ((await filter.innerText()).includes("(")) { await openFilters(); await menu.getByRole("menuitem", { name: "Clear filters" }).click(); await menu.waitFor({ state: "detached" }); } }
       else { await openFilters(); await menu.getByRole("menuitemcheckbox", { name: new RegExp(`^${label}\\b`) }).click(); await menu.waitFor({ state: "detached" }); }
       await sleep(120);
     };
     const sortBy = async (label) => { await page.locator("#rx-fc-bar").getByRole("button", { name: /^Sort: / }).click(); const it = page.getByRole("option", { name: label, exact: true }); await whole(it); await it.click(); await it.waitFor({ state: "detached" }); };
-    const pressed = (label) => fcBar.getByRole("button", { name: new RegExp(`^Filter: ${label}\\b`) }).waitFor();
+    // the button says how many filters are in use, the menu which one
+    const pressed = (label) => until(`${label} is the filter in use`, async () => (await filter.innerText()) === "Filter (1)" && (await filter.getAttribute("aria-busy")) !== "true" && (await chips()).some((c) => c.startsWith(label) && c.endsWith("*")));
     check("filter counts follow the data", JSON.stringify(await chips()) === JSON.stringify(["Pinned 2", "Best friends 1", "Trusted", "Online", "In game", "Banned 2", "Duo 2", "School 1"]), JSON.stringify(await chips()));
     check("default sort: pinned first in pin order (Amy, Cy), then Roblox's order", (await visible()).join() === "102,104,101,6,103,17", (await visible()).join());
     const bar = fcBar, back = () => until("our Trusted is back", () => offers("Trusted"));
@@ -301,7 +303,7 @@ try {
     await pick("Banned"); check("Banned filter", (await visible()).join() === "6,17", (await visible()).join());
     check("filtering hides with CSS only: all 6 Roblox li still in the DOM", (await page.$$eval("ul.avatar-cards > li", (l) => l.length)) === 6);
     await pick("All");
-    await sortBy("Name");
+    await sortBy("Name: A to Z");
     check("Sort by Name (A-Z, case-insensitive)", (await visible()).join() === "102,103,104,6,17,101", (await visible()).join());
     check("still no presence request", presenceCalls.length === 0);
     await pick("Online");

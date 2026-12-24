@@ -64,7 +64,7 @@ try {
   await press(page.locator("[data-rx=view-outfits]"));
   await cards.first().waitFor({ timeout: 10000 }).catch(() => {});
   const d = { cards: await cards.count(), title: await win.getByRole("heading", { level: 2 }).first().textContent().catch(() => null), focus: await focusIn() };
-  check("click opens the Outfits dialog with the outfits (lazy module)", d.cards === 2 && d.title === "Outfits" && scripts.has("avatar-gallery.js") && outfitCalls >= 1, JSON.stringify(d));
+  check("click opens the Outfits dialog with the outfits (lazy module)", d.cards === 2 && d.title === "View outfits" && scripts.has("avatar-gallery.js") && outfitCalls >= 1, JSON.stringify(d));
   check("focus moves into the dialog, and Close is there", d.focus === true && await win.getByRole("button", { name: "Close", exact: true }).isVisible(), String(d.focus));
   await page.waitForTimeout(400); await page.screenshot({ path: path.join(OUT, "viewoutfits-dialog.png") });
   await page.keyboard.press("Escape");
@@ -82,7 +82,7 @@ try {
   await page.click("[data-rx=vo-item]");
   await cards.first().waitFor({ timeout: 8000 }).catch(() => {});
   check("menu item opens the dialog and Roblox's menu closes", await win.count() === 1 && await cards.count() === 2 && !(await page.$("#menu")));
-  await page.mouse.click(5, 5);
+  await page.waitForTimeout(500); await page.mouse.click(5, 5); // in its first 0.4 s a window stays: that press was meant for what opened it
   await win.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
   check("clicking the backdrop closes it", await win.count() === 0);
   });

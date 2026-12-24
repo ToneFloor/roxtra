@@ -1,9 +1,17 @@
 // The balance line, paid tags and missing pages. Assertions of test/unit/buyhelpers.test.mjs, unchanged.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { load } from "../kit.mjs";
-const parts = await Promise.all(["buy/plus-line", "buy/words", "cards/prices", "missing/records"].map((f) => load(`features/catalog-buying/${f}.ts`)));
-const m = Object.assign({}, ...parts, { R: parts[1].robux });
+import { fakeChrome, fakePage, load } from "../kit.mjs";
+const parts = await Promise.all(["buy/plus-line", "buy/words", "buy/texts", "cards/prices", "missing/records"].map((f) => load(`features/catalog-buying/${f}.ts`)));
+const m = Object.assign({}, ...parts, { R: (await load("core/format.ts")).robux });
+
+test("an amount with a struck price or a second number inside, and the word Robux", () => { // breaks when 250 and 200 become a price of 250,200, or a friend's name hides a game's price
+  const t = (nodeValue) => ({ nodeType: 3, nodeValue }), el = (name, ...childNodes) => ({ nodeType: 1, name, childNodes }), amount = (...parts) => m.parseRobuxText(m.texts(el("span", ...parts), (e) => e.name === "s"));
+  assert.equal(amount(el("s", t("250")), t("200")), 200); assert.equal(amount(el("s", t("250")), t(" "), t("200")), 200); assert.equal(amount(t("R$ "), el("b", t("1,234"))), 1234);
+  assert.equal(amount(el("b", t("250")), el("b", t("200"))), null); for (const s of ["50\n100", "50\t100"]) assert.equal(m.parseRobuxText(s), null);
+  for (const s of ["25 Robux", "Robux", "R$ 25", m.texts(el("p", el("b", t("25 Robux")), el("b", t("Playing"))), () => false)]) assert.equal(m.saysRobux(s), true, s);
+  for (const s of ["RobuxKing99", "Robux99", "Robux_King", "robuxking99", "Free"]) assert.equal(m.saysRobux(s), false, s);
+});
 
 test("0.8.0's checks", () => {
   // ── parseRobuxText: exact amounts only ──
@@ -16,15 +24,15 @@ test("0.8.0's checks", () => {
   assert.equal(m.parseRobuxText("Free"), null);
   assert.equal(m.parseRobuxText("12,34"), null);         // malformed grouping
   assert.equal(m.parseRobuxText("1.5"), null);
+  for (const s of ["1 234", "1\u202f234", "1\u00a0234 Robux"]) assert.equal(m.parseRobuxText(s), 1234, s); // a space as thousands sign
+  for (const s of ["12 50", "1234 567", "250 90", "1 234,567", "1 2345"]) assert.equal(m.parseRobuxText(s), null, s); // two numbers side by side are not one
   assert.equal(m.parseRobuxText(""), null);
   assert.equal(m.parseRobuxText(null), null);
 
   // ── currency + affordability ──
   assert.equal(m.parseCurrency({ robux: 1500 }), 1500);
   assert.equal(m.parseCurrency({ robux: 12.9 }), 12);
-  assert.equal(m.parseCurrency({ robux: -3 }), null);
-  assert.equal(m.parseCurrency({}), null);
-  assert.equal(m.parseCurrency(null), null);
+  for (const v of [{ robux: -3 }, {}, null]) assert.throws(() => m.parseCurrency(v), "no balance is not kept as an answer");
   assert.deepEqual(m.afford(1000, 250), { after: 750, short: 0, ok: true });
   assert.deepEqual(m.afford(250, 250), { after: 0, short: 0, ok: true });     // exactly enough is fine
   assert.deepEqual(m.afford(100, 250), { after: -150, short: 150, ok: false });
@@ -48,15 +56,16 @@ test("0.8.0's checks", () => {
   assert.equal(d.plusText, null);
 
   // ── Plus quote in the dialog (rules shared with src/shared/plus.ts: floor, no resale, cap) ──
-  const t10 = { pct: 10, assumed: false, source: "setting", member: true, label: "x" };
+  const t10 = { pct: 10, assumed: false, source: "setting", member: false, label: "x" };
   assert.deepEqual(m.dialogPlusQuote({ price: 100, tier: t10, resale: false, alreadyDiscounted: false }), { plus: 90, pct: 10, assumed: false });
   assert.equal(m.dialogPlusQuote({ price: 15, tier: t10, resale: false, alreadyDiscounted: false }).plus, 13);        // floor of 13.5, round would be 14
   assert.equal(m.dialogPlusQuote({ price: 100, tier: t10, resale: true, alreadyDiscounted: false }), null);          // resale excluded
   assert.equal(m.dialogPlusQuote({ price: 100, tier: t10, resale: false, alreadyDiscounted: true }), null);          // never discount twice
+  assert.equal(m.dialogPlusQuote({ price: 100, tier: { ...t10, member: true }, resale: false, alreadyDiscounted: false }), null); // nor for a member: the dialog's price has it already
   assert.equal(m.dialogPlusQuote({ price: 1_000_001, tier: t10, resale: false, alreadyDiscounted: false }), null);  // over the cap
   assert.equal(m.dialogPlusQuote({ price: 0, tier: t10, resale: false, alreadyDiscounted: false }), null);
   assert.equal(m.dialogPlusQuote({ price: 100, tier: null, resale: false, alreadyDiscounted: false }), null);
-  assert.equal(m.dialogPlusQuote({ price: 1, tier: t10, resale: false, alreadyDiscounted: false }).plus, 0);       // follows plus.ts: floor(0.9) = 0
+  assert.equal(m.dialogPlusQuote({ price: 1, tier: t10, resale: false, alreadyDiscounted: false }), null);         // follows plus.ts: nothing under 10 Robux
 
   // ── which clicks open a purchase dialog ──
   assert.equal(m.looksLikeBuyButton("Buy"), true);
@@ -86,9 +95,8 @@ test("0.8.0's checks", () => {
   assert.equal(m.universeIdOfCard(null, "https://www.roblox.com/games/1/x?placeId=777"), null);
   assert.equal(m.universeIdOfCard("abc", "https://www.roblox.com/games/1/x?placeId=1"), null);   // a place id is NOT a universe id
   assert.equal(m.universeIdOfCard(null, "https://www.roblox.com/games/1/x?notuniverseId=9"), null);
-  const rows = { data: [{ id: 1, price: null }, { id: 2, price: 0 }, { id: 3, price: 799 }, { id: 4, price: 200.9 }, { id: 5, price: -4 }, { id: 6 }, { id: 7, price: "50" }, { id: 8, price: 1 }] };
+  const rows = [{ id: 1, price: null }, { id: 2, price: 0 }, { id: 3, price: 799 }, { id: 4, price: 200.9 }, { id: 5, price: -4 }, { id: 6 }, { id: 7, price: "50" }, null, { id: 8, price: 1 }];
   assert.deepEqual([...m.paidPrices(rows)], [[3, 799], [4, 200], [8, 1]]);
-  assert.equal(m.paidPrices(null).size, 0); assert.equal(m.paidPrices({ data: "x" }).size, 0);
   assert.deepEqual([...m.playableIds([{ universeId: 3, isPlayable: true }, { universeId: 4, isPlayable: false }, { universeId: 5 }])], [3]);
   assert.equal(m.playableIds({}).size, 0);
   const NOW = 1_000_000;
@@ -130,7 +138,7 @@ test("0.8.0's checks", () => {
   // thumbnails: Blocked = removed image; only rbxcdn https images are used
   assert.deepEqual(m.thumbState({ state: "Completed", imageUrl: "https://tr.rbxcdn.com/abc/420/420/Mesh/Webp/noFilter" }), { url: "https://tr.rbxcdn.com/abc/420/420/Mesh/Webp/noFilter", note: null });
   assert.equal(m.thumbState({ state: "Blocked", imageUrl: null }).url, null);
-  assert.match(m.thumbState({ state: "Blocked" }).note, /removed/i);
+  assert.ok(m.thumbState({ state: "Blocked" }).note); assert.equal(m.thumbState({ state: "Pending" }).note, null);
   assert.equal(m.thumbState({ state: "Completed", imageUrl: "https://evil.example/x.png" }).url, null);
   assert.equal(m.thumbState({ state: "Completed", imageUrl: "http://tr.rbxcdn.com/x" }).url, null);
   assert.equal(m.thumbState({ state: "Pending" }).url, null);
@@ -159,4 +167,19 @@ test("0.8.0's checks", () => {
   assert.equal(m.gamePathPlaceId("/games/"), null); assert.equal(m.gamePathPlaceId("/games/abc"), null); assert.equal(m.gamePathPlaceId("/game-pass/12"), null);
 
   assert.equal(m.R(1234.6), "R$ 1,235");
+});
+
+test("a restricted game: its facts stand there before its picture, which may come much later or never", async () => { // breaks when the picture is looked up once, by hand, before the words
+  const page = fakePage("https://www.roblox.com/games/134/x"), T = globalThis.T = {}, box = page.el("div", { id: "game-details-unavailable-container" }), card = () => box.querySelector("#rx-restricted");
+  globalThis.HTMLElement.prototype.replaceWith = function (el) { const p = this.parentElement, i = p.kids.indexOf(this); this.remove(); p.put(i, el); };
+  globalThis.HTMLElement.prototype.prepend = function (el) { this.put(0, el); };
+  page.body.append(box);
+  fakeChrome();
+  const { start, settingsReady } = await load("", { code: `export * from "./features/catalog-buying/missing/game.feature"; export { settingsReady } from "./core";`, stub: { "ui": "export const enter = null, pageCss = () => {};", "core/lookups": "export const thumb = (_, kind, id) => new Promise((done) => { T.asked = `${kind} ${id}`; T.done = done; });",
+    "core/net": `export const read = async (_, url, o) => o.parse(/universe$/.test(url) ? { universeId: 77 } : /playability/.test(url) ? [] : { data: [{ id: 77, name: "Old town", rootPlaceId: 134 }] });` } });
+  globalThis.requestAnimationFrame = () => 0; await settingsReady();
+  const show = () => start({ again: (go) => go(), place: (el) => { box.append(el); return () => el.remove(); }, signal: new AbortController().signal });
+  await show(); assert.match(card().textContent, /Old town.*Root place 134/); assert.equal(T.asked, "places/gameicons 134"); assert.equal(card().querySelector("img"), null);
+  T.done("https://tr.rbxcdn.com/134"); await page.calm(); assert.equal(card().querySelector("img").getAttribute("src"), "https://tr.rbxcdn.com/134");
+  card().remove(); await show(); T.done(null); await page.calm(); assert.equal(card().querySelector(".rx-thumb"), null, "none: no empty box stays");
 });

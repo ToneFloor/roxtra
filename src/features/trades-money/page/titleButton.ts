@@ -8,8 +8,8 @@ type Window = Pick<Dialog, "close" | "closed">;
 const ICONS: Record<string, string> = { "rx-trades": iChart, "rx-spend": iHistory, "rx-inv-open": iSearch, "rx-badges-remove": iTrash, "rx-ps-bulk": iServer };
 const TITLE = "#content h1", GRACE = 8000; // Roblox often writes it seconds late, and a button that jumps is worse than one that waits
 // Right beside the title's words, inside it, like "Customize Home". Whichever loads first, the page's own button stands first and those of a single tab
-// follow it. A hidden one leaves no gap.
-const SIDE = "[data-rx-title]:not([hidden]){display:inline-block;vertical-align:middle;margin-inline-start:16px}[data-rx-title]:not([hidden])~[data-rx-title]:not([hidden]){margin-inline-start:8px}";
+// follow it. A hidden one leaves no gap, and one that finds no room starts a line of its own, right below the title's first letter.
+const SIDE = "h1:has(>[data-rx-title]){display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}[data-rx-title]:not([hidden])~[data-rx-title]:not([hidden]){margin-inline-start:-8px}";
 /** `open` hears if the page has a title. `atOnce`: also open it now, without a press, when there is one. `here`: for one tab of the page only, asked again
  *  when the address changes; elsewhere the button is hidden and its window closes. */
 export async function titleButton(ctx: Ctx, id: string, label: string, open: (titled: boolean) => Promise<Window>, atOnce = false, here?: () => boolean): Promise<void> {
@@ -19,11 +19,10 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
     if (now) return now.close();
     b.set({ busy: busy = true });
     try {
-      const d = await open(titled);
-      if (ctx.signal.aborted) return d.close();
-      now = d;
+      const d = now = await open(titled);
       b.set({ busy: false, pressed: true, label });
       void d.closed.then(() => { now = null; b.set({ pressed: false }); });
+      if (ctx.signal.aborted || here?.() === false) d.close(); // another page or tab came while the file loaded
     } catch { b.set({ busy: false, label: "Couldn't load, try again" }); }
     finally { busy = false; }
   };
@@ -33,7 +32,7 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
   const make = (style: string, at?: "row" | "line") => {
     host = h("div", { id, style, "data-rx-title": at });
     sync();
-    b = button({ label, icon: ICONS[id], size: "s", pressed: !!now, busy, onPress: () => void press() });
+    b = button({ label, icon: ICONS[id], size: "s", pressed: !!now, busy, onPress: () => press() });
     mount(host, { signal: ctx.signal }).box.append(b.el);
     return host;
   };

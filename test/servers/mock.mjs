@@ -15,12 +15,12 @@ export function roblox(over = {}) {
   const asc = Array.from({ length: 30 }, (_, i) => srv(`a${String(i).padStart(2, "0")}`, i + 1, { ping: 40 + ((i * 17) % 120), tokens: [`t${i}a`, `t${i}b`].slice(0, i + 1) }));
   asc[1] = srv("a01", 2, { fps: 25, ping: 120 }); asc[3] = srv("a03", 4, { ping: 300 });
   const second = Array.from({ length: 4 }, (_, i) => srv(`b0${i}`, 31 + i, { ping: 80 })), open = [srv("o00", 34, { fps: 15, ping: 380 }), srv("o01", 34, { ping: 50 }), srv("o02", 33)];
-  const state = { limit: false, down: false };
+  const state = { limit: 0, down: false }; // limit: the seconds Roblox makes us wait
   const routes = {
     "https://games.roblox.com/v1/games/*/servers/Public*": (q) => {
       const u = hit(q);
       if (state.down) return { status: 500 };
-      if (state.limit) return { status: 429, headers: { "retry-after": "3", "access-control-expose-headers": "retry-after" } };
+      if (state.limit) return { status: 429, headers: { "retry-after": String(state.limit), "access-control-expose-headers": "retry-after" } };
       if (u.searchParams.get("excludeFullGames") === "true") return { json: { nextPageCursor: null, data: open } };
       if (u.searchParams.get("sortOrder") === "Desc") return { json: { nextPageCursor: null, data: Array.from({ length: 5 }, (_, i) => srv(`d0${i}`, 35)) } };
       return { json: u.searchParams.get("cursor") ? { nextPageCursor: null, data: second } : { nextPageCursor: "p2", data: asc } };
@@ -35,6 +35,12 @@ export function roblox(over = {}) {
   };
   return { calls, routes, state, count: (part) => calls.filter((c) => c.includes(part)).length };
 }
+/** A card's height, and the one it has while it is not drawn. The first row: no friends' line in it. In a font that makes its number line 21 px high when nothing holds it, as on the real site. */
+export const cardHeights = async (page) => { const c = page.locator('#rx-list [data-id="a00"]'); await c.scrollIntoViewIfNeeded(); return c.evaluate((e) => {
+  const was = e.style.cssText; document.body.style.setProperty("--rx-font", "Segoe UI"); e.style.alignSelf = "start"; const drawn = e.offsetHeight;
+  e.style.containIntrinsicSize = e.style.containIntrinsicSize.replace("auto ", ""); e.style.contentVisibility = "hidden"; const kept = e.offsetHeight; // "auto" would be the height it had
+  e.style.cssText = was; document.body.style.removeProperty("--rx-font"); return [drawn, kept];
+}); };
 /** Links to the Roblox app, caught instead of opened. Call it before the page opens. */
 export async function catchLaunches(ctx) {
   const list = [];

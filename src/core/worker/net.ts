@@ -1,5 +1,5 @@
 // Requests from the worker. The build puts this file wherever worker code imports "core/net", so shared code asks the same way in both places.
-import { createNet, type Life } from "../netcore";
+import { createNet, rawOf, type Life } from "../netcore";
 import { account } from "./viewer";
 export { ApiError, type Life, type Outcome, type ReadOptions, type WriteOptions } from "../netcore";
 
@@ -13,7 +13,9 @@ const net = createNet({
   },
   awake: async () => {},
 });
-export const { read, write, raw, batch, pages, download, freshViewer, sleep } = net;
+export const { read, write, batch, pages, download, freshViewer, sleep } = net, raw = rawOf(net);
+/** Nothing was loaded again here: that is a page's question, asked by code that both share. */
+export const outdated = (): boolean => false;
 /** Only a page can say who it shows. Use whoIs(). */
 export const viewer = (): number | null => null;
 /** The signed-in user, or null: signed out or not known right now. */

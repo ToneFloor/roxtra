@@ -15,7 +15,7 @@ async function boot(rows, { path = "/games/1818/Crossroads", stored = {} } = {})
   const all = Object.entries(rows).map(([name, [on, pages, when, , slot]]) => [name, on, pages, when, [], ...(slot ? [slot] : [])]);
   const rt = core.createRuntime({
     rowsFor: async (p) => all.filter((r) => r[2] !== "*" && r[2].includes(p)), page: () => core.readPage(location),
-    load: async (file) => { loads.push(file); return { start: (ctx) => { started.push(`${file} ${ctx.page.name}:${ctx.page.id}`); ctx.undo(() => stopped.push(file)); return rows[file][3]?.(ctx); } }; },
+    bring: async (file) => { loads.push(file); return () => ({ start: (ctx) => { started.push(`${file} ${ctx.page.name}:${ctx.page.id}`); ctx.undo(() => stopped.push(file)); return rows[file][3]?.(ctx); } }); },
   });
   await core.settingsReady();
   rt.start(all.filter((r) => r[2] === "*" || r[2].includes(core.readPage(location).name)));
@@ -52,6 +52,7 @@ test("switching live starts and stops it, with everything undone, and a quick do
   await save({ "games.badges": true }); await page.calm();
   page.body.dispatchEvent(new Event("click"));
   assert.deepEqual([started.length, clicks, seen, !!document.querySelector("#ours"), page.head.children.length], [1, 1, 1, true, 1]);
+  for (const end = Date.now() + 5000; !ticks && Date.now() < end;) await page.calm(); // a busy computer
   assert.ok(ticks > 0);
   await save({ "games.badges": false }); await page.calm();
   const before = ticks;
@@ -60,6 +61,23 @@ test("switching live starts and stops it, with everything undone, and a quick do
   assert.equal(page.stats.observers, 0, "nobody waits: the page is not watched");
   await save({ "games.badges": true }); await save({ "games.badges": false }); await save({ "games.badges": true }); await page.calm();
   assert.equal(started.length, 2);
+  await save({ "games.badges": false }); // its timer would keep this file running for ever
+});
+
+test("waiting for an element: what comes is found at once, a class set later soon after, and a growing page is not searched in every frame", async () => {
+  await boot({});
+  const { signal } = new AbortController(), ask = document.querySelector.bind(document), hits = [], old = page.el("div");
+  for (const sel of [".later", ".new"]) void core.dom.find(sel, 1e6, signal).then(() => hits.push(sel));
+  let whole = 0; const from = Date.now();
+  document.querySelector = (sel) => { if (sel === ".later") whole++; return ask(sel); };
+  page.body.append(old);
+  for (let i = 0; i < 8; i++) { page.body.append(page.el("p")); await page.calm(5); }
+  assert.ok(whole <= 2 + (Date.now() - from) / 250, `${whole} whole searches`);
+  old.attrs.set("class", "later"); page.body.append(page.el("p")); // nothing else changes after this
+  for (const end = Date.now() + 5000; !hits.length && Date.now() < end;) await page.calm();
+  assert.deepEqual(hits, [".later"]);
+  page.body.append(page.el("div", { class: "new" })); await page.calm();
+  assert.deepEqual(hits, [".later", ".new"]);
 });
 
 test("a start that got no answer runs again later, one that got a clear no does not", async (t) => {
@@ -83,17 +101,36 @@ test("a part that got no answer is asked again while its feature runs, a clear n
 // Fails if a part that Roblox did not answer for stays away until a reload.
 test("what was given up comes back when the user returns to the tab", async (t) => {
   const real = globalThis.setTimeout, now = Date.now; t.after(() => { globalThis.setTimeout = real; Date.now = now; });
-  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 15_000 || ms === 60_000 ? 5 : ms, ...a);
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms > 10_000 ? 5 : ms, ...a);
   let up = false, parts = 0;
   const lost = () => { if (!up) throw Object.assign(new Error("no answer"), { status: 0 }); };
   await boot({ a: ["peek.enabled", "*", "now", lost], b: ["peek.enabled", "*", "now", (ctx) => void ctx.again(async () => { parts++; lost(); })] });
   await page.calm(80);
   assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [3, 3]);
-  const come = async () => { document.dispatchEvent(new Event("visibilitychange")); await page.calm(80); };
-  await come(); assert.equal(parts, 3, "not at once");
-  up = true; Date.now = () => now() + 61_000;
-  await come(); assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [4, 4]);
-  Date.now = () => now() + 200_000; await come(); assert.equal(parts, 4, "it worked: over");
+  const back = async () => { page.leave(); page.come(); await page.calm(80); };
+  await back(); assert.equal(parts, 3, "not at once");
+  up = true; Date.now = () => now() + 61_000; await page.calm(80); // back early, and here since then
+  assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [4, 4]);
+  Date.now = () => now() + 200_000; await back(); assert.equal(parts, 4, "it worked: over");
+});
+
+// Fails if what changed elsewhere during the pause stays unseen until the next return.
+test("a return before the pause is over counts when it is over, once", async () => {
+  let n = 0;
+  await boot({ a: ["peek.enabled", "*", "now", (ctx) => ctx.back(400, () => { n++; })] });
+  page.leave(); page.come(); assert.equal(n, 0, "not at once"); await page.calm(600); assert.equal(n, 1);
+  // one return is two events, the second one can come seconds later. Breaks if it plans another look: every return would ask Roblox twice
+  const now = Date.now; Date.now = () => now() + 5000;
+  page.leave(); page.show(true); assert.equal(n, 2); await page.calm(50); window.dispatchEvent(new Event("focus")); await page.calm(600); assert.equal(n, 2);
+  page.leave(); page.come(); assert.equal(n, 3, "really away again"); Date.now = now;
+});
+
+test("a list of features that did not come is asked again, and its features then start", async () => { // breaks if: one lost file costs a page all its features until a reload
+  page = fakePage("https://www.roblox.com/games/1818/Crossroads"); chrome = fakeChrome({ local: {} }); core = await load(null, { code: CODE }); started = [];
+  let list = [];
+  const rt = core.createRuntime({ rowsFor: async () => list, page: () => core.readPage(location), bring: async (file) => () => ({ start: () => { started.push(file); } }) });
+  await core.settingsReady(); await rt.start(list); await page.calm(); assert.deepEqual(started, []);
+  list = [["a", "games.badges", ["game"], "now", []]]; await rt.more(); await page.calm(); assert.deepEqual(started, ["a"]);
 });
 
 test("another setting of a running feature reaches it without a restart", async () => {
@@ -119,14 +156,17 @@ test("in-page navigation: page features restart after Roblox drew, features for 
   assert.deepEqual(urls.filter((u) => u === null), [null, null], "a wait ends with null when its feature stops");
 });
 
-test("moments: near, hover and appears load nothing before; a hidden tab loads nothing at all", async () => {
-  await boot({ n: ["games.badges", ["game"], { near: "#n" }, (ctx) => assert.equal(ctx.hit.id, "n")], h: ["games.badges", ["game"], { hover: ".link" }, (ctx) => assert.equal(ctx.hit.localName, "a")], p: ["games.badges", ["game"], { appears: "#p" }] });
+test("moments: near, hover and appears load nothing before; appears waits until the tab is shown", async () => {
+  let hovered = null;
+  await boot({ n: ["games.badges", ["game"], { near: "#n" }, (ctx) => assert.equal(ctx.hit.id, "n")], h: ["games.badges", ["game"], { hover: ".link" }, (ctx) => { hovered = ctx.hit; }], p: ["games.badges", ["game"], { appears: "#p" }] });
   assert.deepEqual(loads, []);
   const n = page.el("div", { id: "n" }), link = page.el("a", { class: "link" }, page.el("span"));
   page.body.append(n, link); await page.calm();
   assert.deepEqual(loads, []);
   page.scrollTo(n); await page.calm(); assert.deepEqual(loads, ["n"]);
-  link.children[0].dispatchEvent(new Event("pointerover")); link.dispatchEvent(new Event("pointerover")); await page.calm(); assert.deepEqual(started.at(-1), "h game:1818");
+  const next = page.el("a", { class: "link" }); page.body.append(next);
+  link.children[0].dispatchEvent(new Event("pointerover")); next.dispatchEvent(new Event("pointerover")); await page.calm(); assert.deepEqual(started.at(-1), "h game:1818");
+  assert.equal(hovered, next, "the pointer went on while the file loaded: the last one counts");
   page.show(false); page.body.append(page.el("i", { id: "p" })); await page.calm(); assert.equal(loads.length, 2);
   page.show(true); await page.calm(); assert.deepEqual(loads, ["n", "h", "p"]);
 });
@@ -166,6 +206,22 @@ test("a page that arrives in pieces: what we put last ends up last, in our order
   box.append(add("creator")); Object.defineProperty(document, "readyState", { value: "complete", configurable: true }); await page.calm();
   assert.equal(ids(), "title,creator,one,two");
   box.append(add("late")); await page.calm(); assert.equal(ids(), "title,creator,one,two,late");
+});
+
+// Breaks if the pause counts from the feature's start: on a slow computer ours then stands alone at the top and jumps away; or if a part that Roblox never draws keeps ours hidden for good.
+test("unseen while Roblox draws: the rule stays until some time after the page has loaded", async () => {
+  await boot({}); const { unseen } = await load("core/loaded.ts"), timers = []; let loaded, text;
+  const ctx = { style: (t) => { text = t; return (t2) => { text = t2; }; }, after: (ms, run) => { timers.push([ms, run]); }, on: (at, type, run) => { assert.equal(at === window && type, "load"); loaded = run; } };
+  Object.defineProperty(document, "readyState", { value: "interactive", configurable: true }); unseen(ctx, "#a>#b", 3000);
+  let took = 900, late = 0; const { getEntriesByType: entries, now } = performance; performance.getEntriesByType = () => [{ loadEventStart: took }]; performance.now = () => took + late;
+  assert.deepEqual([text, timers.map(([ms]) => ms)], ["#a>#b{visibility:hidden}", [30_000]]); loaded(); await null; assert.deepEqual([text, timers[1][0]], ["#a>#b{visibility:hidden}", 3000]);
+  timers[0][1](); await null; assert.equal(timers.length, 2, "one clock"); timers[1][1](); assert.equal(text, "");
+  timers.length = 0; took = 0; late = 30_000; unseen(ctx, "#a>#b", 3000); timers.pop()[1](); await null; assert.equal(timers.pop()[0], 3000, "a load that never ends");
+  Object.defineProperty(document, "readyState", { value: "complete", configurable: true });
+  for (const [ms, since, wait] of [[900, 0, 3000], [3000, 0, 3000], [6000, 0, 9000], [40_000, 0, 23_000], [6000, 4000, 5000], [40_000, 60_000, 3000]]) {
+    took = ms; late = since; const show = unseen(ctx, "#a>#b", 3000); await null; assert.equal(timers.pop()[0], wait, `loaded in ${ms} ms, started ${since} ms later`); show(); assert.equal(text, "", "ended sooner");
+  }
+  Object.assign(performance, { getEntriesByType: entries, now });
 });
 
 test("an element taken away with the exit animation shows again when it is placed again", async () => {

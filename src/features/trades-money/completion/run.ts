@@ -1,5 +1,6 @@
 // Reads one player's badges, then each game's own badge list. Only on a press, at most three at a time, and it stops at once. A run that
 // missed anything says so, and is never saved: for a week it would look like the truth.
+import { many, number } from "../../../core/format";
 import { readKeys, update } from "../../../core/store";
 import { isAbort, read, sleep, statusOf, type Life } from "../net";
 import { CACHE_USERS, evict, groupGames, MAX_OWNED, MAX_UNIVERSE_PAGES, parseOwnedPage, parsePlaceDetails, parseUniversePage, progress, readCache, RETRY_DELAY, RETRY_ROUNDS, withTotals, type Badge, type Cached, type Game, type OwnedBadge, type Place } from "./scan";
@@ -76,11 +77,11 @@ export async function scan(life: Life, uid: number, report: (part: number, text:
       if (cursor && seen.has(cursor)) { missed = true; break; }
       if (cursor) seen.add(cursor);
     } catch (e) { if (isAbort(e) || !owned.length) throw e; missed = true; break; }
-    say(progress("badges", owned.length), `Reading badges: ${owned.length.toLocaleString("en-US")} so far`);
+    say(progress("badges", owned.length), `Reading badges: ${number(owned.length)} so far`);
   } while (cursor && owned.length < MAX_OWNED);
   if (!owned.length) return null;
   const ids = [...new Set(owned.map((b) => b.placeId))];
-  say(progress("places"), `Finding ${ids.length.toLocaleString("en-US")} games`);
+  say(progress("places"), `Finding ${many(ids.length, "game")}`);
   const found = await gamesOf(life, ids), games = new Map(groupGames(owned, found.places).map((g) => [g.placeId, g] as const));
   missed ||= found.missed;
   let todo: Game[] = [...games.values()].filter((g) => g.universeId !== null), done = 0;
@@ -89,7 +90,7 @@ export async function scan(life: Life, uid: number, report: (part: number, text:
     if (round) await sleep(life, RETRY_DELAY * round);
     const failed: Game[] = [];
     await pool(todo, async (g) => {
-      try { games.set(g.placeId, withTotals(g, await gameBadges(life, g.universeId!))); say(progress("totals", ++done, of), `Counting badges per game: ${done.toLocaleString("en-US")} of ${of.toLocaleString("en-US")}`); }
+      try { games.set(g.placeId, withTotals(g, await gameBadges(life, g.universeId!))); say(progress("totals", ++done, of), `Counting badges per game: ${number(done)} of ${number(of)}`); }
       catch (e) { if (isAbort(e)) throw e; failed.push(g); }
     });
     todo = failed;

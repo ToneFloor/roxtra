@@ -1,17 +1,20 @@
 // What a look costs. Catalog rows can't just be added up: an off-sale item often says price 0, and a Limited says the old shop price (7)
 // while it really costs the resale price (1584). So every row gets a kind first, and only kinds that cost Robux are counted.
+import { robux } from "../../../core/format";
+
 export type PriceInfo = {
   id?: number; name?: string; price?: number; lowestPrice?: number; lowestResalePrice?: number;
   priceStatus?: string; itemRestrictions?: string[]; isOffSale?: boolean;
 };
+/** The least an item needs to be priced. */
 export type CostAsset = { id: number; name?: string; assetType?: { id: number; name?: string } };
 /** free: really free. onsale: can be bought now. limited: the cheapest way to own it. offsale: can't be bought. unknown: no catalog row. */
 export type ItemKind = "free" | "onsale" | "limited" | "offsale" | "unknown";
 export type Priced = { kind: ItemKind; price: number | null };
 
-const LIMITED = new Set(["Limited", "LimitedUnique", "Collectible"]);
 const pos = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
-export const isLimitedInfo = (d?: PriceInfo | null): boolean => !!d?.itemRestrictions?.some((r) => LIMITED.has(r));
+const LIMITED = ["Limited", "LimitedUnique", "Collectible"];
+export const isLimitedInfo = (d?: PriceInfo | null): boolean => d?.itemRestrictions?.some((r) => LIMITED.includes(r)) ?? false;
 
 export function classify(d?: PriceInfo | null): Priced {
   if (!d) return { kind: "unknown", price: null };
@@ -55,30 +58,25 @@ export function summarizeCost(assets: readonly CostAsset[], details: ReadonlyMap
   return { total: onSaleTotal + limitedTotal, onSaleTotal, limitedTotal, counts, n: seen.size, exact: counts.offSale + counts.unknown + counts.limitedNoPrice === 0 };
 }
 
-export const formatRobux = (n: number): string => `R$ ${n.toLocaleString("en-US")}`;
 /** "R$ 1,234", "R$ 1,234+" when something has no known price, "" when nothing has one (then show no price at all). */
-export const costLabel = (s: CostSummary): string => s.total === 0 && !s.exact ? "" : formatRobux(s.total) + (s.exact ? "" : "+");
+export const costLabel = (s: CostSummary): string => s.total === 0 && !s.exact ? "" : robux(s.total) + (s.exact ? "" : "+");
 export function costBreakdown(s: CostSummary): string {
   const c = s.counts, parts: string[] = [];
-  if (c.onSale) parts.push(`${c.onSale} on sale (${formatRobux(s.onSaleTotal)})`);
-  if (c.limited) parts.push(`${c.limited - c.limitedNoPrice} Limited at lowest resale (${formatRobux(s.limitedTotal)})` + (c.limitedNoPrice ? ` + ${c.limitedNoPrice} Limited with no listing` : ""));
+  if (c.onSale) parts.push(`${c.onSale} on sale (${robux(s.onSaleTotal)})`);
+  if (c.limited) parts.push(`${c.limited - c.limitedNoPrice} Limited at lowest resale (${robux(s.limitedTotal)})` + (c.limitedNoPrice ? ` + ${c.limitedNoPrice} Limited with no listing` : ""));
   if (c.free) parts.push(`${c.free} free`);
   if (c.offSale) parts.push(`${c.offSale} off sale (not counted)`);
-  if (c.unknown) parts.push(`${c.unknown} not found in the catalog (not counted)`);
+  if (c.unknown) parts.push(`${c.unknown} not found on the Marketplace (not counted)`);
   return parts.join(" · ") || "No priced items";
 }
 
-export type Cost = { total: number; paid: number; limited: number; free: number; offSale: number; unknown: number; limitedNoListing: number; exact: boolean; text: string };
-export function costOf(assets: readonly CostAsset[], details: ReadonlyMap<number, PriceInfo>): Cost {
-  const s = summarizeCost(assets, details);
-  return { total: s.total, paid: s.onSaleTotal, limited: s.limitedTotal, free: s.counts.free, offSale: s.counts.offSale, unknown: s.counts.unknown, limitedNoListing: s.counts.limitedNoPrice, exact: s.exact, text: costBreakdown(s) };
-}
+/** rap: Roblox's average price. resale: the cheapest way to own it. none: no price is known, so `value` 0 does not mean free. */
 export type ValueLine = { id: number; name: string; value: number; source: "rap" | "resale" | "none" };
-/** Value of the Limiteds in a look: RAP where Roblox has one, else the cheapest listing. */
+/** What the Limiteds of a look are worth, one line for each. */
 export function limitedValue(assets: readonly { id: number; name: string }[], details: ReadonlyMap<number, PriceInfo>, rap: ReadonlyMap<number, number>): { total: number; lines: ValueLine[] } {
   const lines = assets.filter((a) => isLimitedInfo(details.get(a.id))).map(({ id, name }): ValueLine => {
-    const r = rap.get(id), p = classify(details.get(id)).price;
-    return pos(r) ? { id, name, value: r, source: "rap" } : p ? { id, name, value: p, source: "resale" } : { id, name, value: 0, source: "none" };
+    const average = rap.get(id), { price } = classify(details.get(id));
+    return pos(average) ? { id, name, value: average, source: "rap" } : pos(price) ? { id, name, value: price, source: "resale" } : { id, name, value: 0, source: "none" };
   });
-  return { total: lines.reduce((s, l) => s + l.value, 0), lines };
+  return { total: lines.reduce((sum, l) => sum + l.value, 0), lines };
 }

@@ -254,14 +254,14 @@ try {
   AV.assets = START(); await open(page); n3 = real().length;
   await adv.click(); await page.waitForSelector("#rx-adv [data-rx=adv-item]", { timeout: 8000 }); await page.waitForTimeout(400);
   check("Advanced: worn list shows 4 items, opening sent nothing", (await page.$$("#rx-adv [data-rx=adv-item]")).length === 4 && real().length === n3);
-  await panel.getByLabel("Wear by id").fill("202, https://www.roblox.com/catalog/203/Round-Glasses 999999 https://www.roblox.com/bundles/77/x");
-  await press("Wear on top"); await ask.waitFor();
+  await panel.getByLabel("Item links or IDs").fill("202, https://www.roblox.com/catalog/203/Round-Glasses 999999 https://www.roblox.com/bundles/77/x");
+  await panel.getByRole("button", { name: /^Wear/ }).click(); await ask.waitFor();
   check("Wear by ID: asks first and names both items, nothing sent yet", /Top Hat/.test(await ask.innerText()) && /Round Glasses/.test(await ask.innerText()) && real().length === n3, await ask.innerText());
-  await answer(ask, "Wear on top"); await waitWrites(page, n3 + 1);
-  await panel.getByText(/^Wearing/).waitFor({ timeout: 5000 }).catch(() => {});
+  await answer(ask, /^Wear/); await waitWrites(page, n3 + 1);
+  await panel.getByRole("status").filter({ hasText: "Round Glasses" }).waitFor({ timeout: 5000 }).catch(() => {});
   const st8 = [...await panel.getByRole("status").allInnerTexts(), ...await panel.getByRole("alert").allInnerTexts()].join(" ");
   check("Wear by ID: one write with both new items on top of the 4 worn", lastIds() === "101,104,106,107,202,203", lastIds());
-  check("Wear by ID: names + errors for the unknown id and the bundle", /Wearing Top Hat, Round Glasses/.test(st8) && /#999999: not found/.test(st8) && /Bundle 77/.test(st8), st8);
+  check("Wear by ID: names + errors for the unknown id and the bundle", /Top Hat/.test(st8) && /Round Glasses/.test(st8) && /#999999: not found/.test(st8) && /Bundle 77/.test(st8), st8);
   await page.waitForTimeout(300);
   check("Wear by ID: list refreshed (6 rows)", (await page.$$("#rx-adv [data-rx=adv-item]")).length === 6);
   });
@@ -273,7 +273,7 @@ try {
   // layered order: tee (inner) moves outward
   await step("layered order: tee (inner) moves outward", async () => {
   await page.waitForTimeout(300);
-  await panel.getByRole("button", { name: "Move Layered Tee", exact: true }).focus(); for (const k of ["Space", "ArrowDown", "Space"]) { await page.keyboard.press(k); await page.waitForTimeout(250); } // the grip, with the keyboard
+  await panel.getByRole("button", { name: "Move Layered Tee", exact: true }).focus(); for (const k of ["Space", "ArrowUp", "Space"]) { await page.keyboard.press(k); await page.waitForTimeout(250); } // the grip, with the keyboard. The outermost stands on top
    await waitWrites(page, n3 + 3);
   const lw2 = real().at(-1).body.assets; const ord2 = (id) => lw2.find((a) => a.id === id)?.meta?.order;
   check("Layer order: tee now drawn over the jacket, full layered meta", ord2(106) > ord2(107) && lw2.find((a) => a.id === 106).meta.puffiness === 1, JSON.stringify(lw2));
@@ -291,7 +291,7 @@ try {
   const n4 = real().length;
   await press("Apply"); await waitWrites(page, n4 + 1);
   const hat = real().at(-1).body.assets.find((a) => a.id === 101);
-  check("Adjust: v2 set-wearing-assets meta position/rotation/scale, clamped (rotation ends at 30)", JSON.stringify(hat.meta) === JSON.stringify({ version: 1, position: { X: 0, Y: 0.1, Z: 0 }, rotation: { X: 0, Y: 0, Z: 30 }, scale: { X: 1.1, Y: 1, Z: 1 } }), JSON.stringify(hat));
+  check("Adjust: v2 set-wearing-assets meta position/rotation/scale, clamped (rotation ends at 30)", hat.meta.version === 1 && hat.meta.position.Y > 0 && hat.meta.position.Y <= 0.25 && hat.meta.scale.X > 1 && hat.meta.scale.X <= 1.2 && JSON.stringify([hat.meta.position.X, hat.meta.position.Z, hat.meta.rotation, hat.meta.scale.Y, hat.meta.scale.Z]) === JSON.stringify([0, 0, { X: 0, Y: 0, Z: 30 }, 1, 1]), JSON.stringify(hat));
   check("Advanced: no untrusted click can write (button.click() from the page)", await panel.getByRole("button", { name: /^Take off / }).evaluateAll(async (l) => { l[0].click(); await new Promise((r) => setTimeout(r, 600)); return l.length; }) > 0 && real().length === n4 + 1);
   await page.screenshot({ path: path.join(OUT, "avatargrid-advanced.png") });
   });

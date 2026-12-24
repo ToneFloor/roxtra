@@ -1,103 +1,182 @@
-// Server region without page or requests: reading a join answer, what is remembered of it, and how often ROXTRA may ask.
-// The question is "can this account join server X", the one the Play button asks first. The answer names the data centre. It also holds a join
-// ticket: that is never kept, shown or used. Nothing is ever launched from here.
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (body ~8190, status and queue ~9819-9860), src/main-1.js 56983-57052 (the answer), 174601 (22 = queue).
+// Where a server stands: reads Roblox's join answer, puts it in words, remembers it, and limits how often ROXTRA asks. No page, no requests.
+import { many } from "../../../core/format";
 import { isFull, isServerId, type Srv } from "./model.shared";
 import { findPlace, viewPlace, type Place, type RegionView } from "./regionTable";
 
-export const joinProbeBody = (placeId: number, serverId: string) => ({ placeId, gameId: serverId });
-export const STATUS_QUEUE = 22, STATUS_PRIVATE = 12;
-export const REGION_BATCH_CAP = 10, REGION_BATCH_PAUSE_MS = 1500, REGION_AUTO_CAP = 12, REGION_AUTO_MISS_LIMIT = 3, REGION_KEY = "rx.servers.region", REGION_STORE_CAP = 300;
+/** Roblox's "private, reserved or refused". Ordinary public servers got it too, so it proves nothing. */
+export const STATUS_PRIVATE = 12;
+/** In sessionStorage: server id to RegionAnswer. */
+export const REGION_KEY = "rx.servers.region";
+// The settings' texts promise these four.
+export const REGION_AUTO_CAP = 12, REGION_AUTO_MISS_LIMIT = 3, REGION_BATCH_PAUSE_MS = 1500, REGION_MOMENT = 60_000;
+/** Servers per press of "Show regions": about 20 seconds with the pauses. */
+export const REGION_BATCH_CAP = 10;
+/** Answers kept, about 100 KB of the tab's 5 MB. */
+export const REGION_STORE_CAP = 500;
+/** Seconds to wait when Roblox limits us and does not say how long. */
+const OWN_WAIT = 30;
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => v && typeof v === "object" ? v as Obj : {}, positive = (v: unknown): number | null => Number.isInteger(v) && (v as number) > 0 ? v as number : null;
-const text = (v: unknown): string => typeof v === "string" ? v.trim().slice(0, 200) : "", ip = (v: unknown): string | null => typeof v === "string" && /^[0-9a-f:.]{3,45}$/i.test(v) ? v : null;
-
-export type JoinInfo = { status: number | null; message: string; dataCenterId: number | null; address: string | null; udmuxAddress: string | null; queuePosition: number };
-/** Any field may be missing, and the script inside may be an object or JSON text. */
-export function parseJoinInfo(raw: unknown): JoinInfo {
-  const o = obj(raw);
-  let script: unknown = o["joinScript"];
-  if (typeof script === "string") try { script = JSON.parse(script); } catch { script = null; }
-  const j = obj(script), udmux = Array.isArray(j["UdmuxEndpoints"]) ? obj(j["UdmuxEndpoints"][0]) : {};
-  return { status: Number.isInteger(o["status"]) ? o["status"] as number : null, message: text(o["message"]), dataCenterId: positive(j["DataCenterId"]), address: ip(j["MachineAddress"]), udmuxAddress: ip(udmux["Address"]), queuePosition: positive(o["queuePosition"]) ?? 0 };
-}
-
-/** What is remembered: never the ticket, never the server's address. */
-export type RegionAnswer = { status: number | null; message: string; dc: number | null; queue: number; place: Place | null; hasScript: boolean };
-export function answerFromJoin(i: JoinInfo): RegionAnswer {
-  const hasScript = i.dataCenterId !== null || i.address !== null;
-  return { status: i.status, message: i.message, dc: i.dataCenterId, queue: i.queuePosition, place: hasScript ? findPlace(i.dataCenterId, i.address, i.udmuxAddress) : null, hasScript };
-}
-/** An answer read back from the tab's storage, which page scripts can change. */
-export function readAnswer(v: unknown): RegionAnswer | null {
-  const o = obj(v), p = obj(o["place"]), city = text(p["city"]), country = text(p["country"]), cc = text(p["cc"]);
-  if (typeof o["hasScript"] !== "boolean") return null;
-  return { status: Number.isInteger(o["status"]) ? o["status"] as number : null, message: text(o["message"]), dc: positive(o["dc"]), queue: positive(o["queue"]) ?? 0, place: city && country && /^[A-Z]{2}$/.test(cc) ? { city, country, cc } : null, hasScript: o["hasScript"] };
-}
-
+export type JoinInfo = { status: number | null; message: string; dataCenterId: number | null; address: string | null; udmuxAddress: string | null; /** 0: none. */ queuePosition: number };
+export type RegionAnswer = { status: number | null; message: string; dc: number | null; queue: number; place: Place | null; /** Roblox told something about where the server is. */ hasScript: boolean };
 export type RegionLine = { kind: "region" | "queue" | "private" | "message"; text: string; flag: string; queue: number; view: RegionView | null };
-export function describeAnswer(a: RegionAnswer): RegionLine {
-  const line = (kind: RegionLine["kind"], words: string): RegionLine => ({ kind, text: words, flag: "", queue: 0, view: null });
-  if (a.hasScript) { const view = viewPlace(a.place, a.dc); return { kind: "region", text: view.label, flag: view.flag, queue: a.queue, view }; }
-  if (a.queue > 0) return { ...line("queue", `In Roblox's join queue: position ${a.queue}`), queue: a.queue };
-  if (a.status === STATUS_PRIVATE) return line("private", `Roblox would not share this server's location${a.message ? ` ("${a.message}")` : ""}.`);
-  return line("message", a.message ? `Roblox says: ${a.message}` : a.status === null ? "Roblox sent no location for this server." : `Roblox answered with status ${a.status} and no location.`);
-}
-export function joinErrorText(status: number, body: unknown): string {
-  const errors = obj(body)["errors"], said = text(obj(Array.isArray(errors) ? errors[0] : null)["message"]) || text(obj(body)["message"]);
-  return said ? `Roblox says: ${said}` : status === 401 || status === 403 ? "Roblox did not accept the lookup (are you logged in? it may also ask for a check)." : `Roblox answered with an error (${status}).`;
-}
-
-/** The servers one "Show regions" press asks about, in list order. Not full ones: Roblox may put the account in their queue. */
-export const pickRegionBatch = (list: readonly Pick<Srv, "id" | "playing" | "max">[], answered: (id: string) => boolean, cap = REGION_BATCH_CAP): string[] =>
-  [...new Set(list.filter((r) => !isFull(r) && !answered(r.id)).map((r) => r.id))].slice(0, cap);
-
-/** How many automatic lookups one page may still make. Presses do not count. */
-export class AutoRegion {
-  #sent = 0; #misses = 0;
-  constructor(private readonly cap = REGION_AUTO_CAP, private readonly missLimit = REGION_AUTO_MISS_LIMIT) {}
-  /** Roblox keeps refusing: asking more is pointless. */
-  get stopped(): boolean { return this.#misses >= this.missLimit; }
-  get left(): number { return this.stopped ? 0 : Math.max(0, this.cap - this.#sent); }
-  take(): boolean { if (!this.left) return false; this.#sent++; return true; }
-  record(a: Pick<RegionAnswer, "hasScript">): void { this.#misses = a.hasScript ? 0 : this.#misses + 1; }
-}
-
 export type RegionStore = { load(): Record<string, unknown>; save(all: Record<string, RegionAnswer>): void };
-export type AskResult = { ok: true; answer: RegionAnswer; cached: boolean } | { ok: false; reason: "rate-limit" | "failed"; retryAfter: number; text: string };
-/** One request per server and tab. Roblox's own "no" is kept too; a rate limit, a lost connection and a broken Roblox (5xx) are not. */
+export type AskResult = { ok: true; answer: RegionAnswer; cached: boolean } | { ok: false; reason: "rate-limit" | "failed"; /** Seconds. */ retryAfter: number; text: string };
+type Failure = Extract<AskResult, { ok: false }>;
+
+// ── reading: anything may come in ──
+/** Room for two sentences of Roblox's in a tooltip. */
+const MESSAGE_MAX = 240;
+const V4 = /^\d{1,3}(\.\d{1,3}){3}$/, V6 = /^(?=.*:.*:)[\da-f:.]{2,45}$/i;
+const record = (v: unknown): Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {};
+const words = (v: unknown): string => (typeof v === "string" ? v : "").trim().substring(0, MESSAGE_MAX);
+const whole = (v: unknown): number | null => Number.isSafeInteger(v) ? v as number : null;
+/** 0 for whatever is no whole number above 0. */
+const count = (v: unknown): number => Math.max(0, whole(v) ?? 0);
+const address = (v: unknown): string | null => typeof v === "string" && [V4, V6].some((form) => form.test(v)) ? v : null;
+const first = (v: unknown): Record<string, unknown> => record(Array.isArray(v) ? v[0] : null);
+const parsed = (v: unknown): unknown => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch { return null; } };
+
+export const joinProbeBody = (placeId: number, serverId: string): { placeId: number; gameId: string } => ({ placeId, gameId: serverId });
+
+/** Only these fields leave: the answer also holds a join ticket, which is as good as a login. */
+export function parseJoinInfo(raw: unknown): JoinInfo {
+  const r = record(raw), script = record(parsed(r["joinScript"]));
+  return {
+    status: whole(r["status"]), message: words(r["message"]), queuePosition: count(r["queuePosition"]),
+    dataCenterId: count(script["DataCenterId"]) || null, address: address(script["MachineAddress"]), udmuxAddress: address(first(script["UdmuxEndpoints"])["Address"]),
+  };
+}
+export function answerFromJoin({ status, message, dataCenterId: dc, queuePosition: queue, ...at }: JoinInfo): RegionAnswer {
+  const addresses = [at.address, at.udmuxAddress];
+  return { status, message, dc, queue, place: findPlace(dc, ...addresses), hasScript: [dc, ...addresses].some(Boolean) };
+}
+
+function storedPlace(v: unknown): Place | null {
+  const raw = record(v), place: Place = { city: words(raw["city"]), country: words(raw["country"]), cc: words(raw["cc"]) };
+  return Object.values(place).every(Boolean) && /^[A-Z]{2}$/.test(place.cc) ? place : null;
+}
+/** From storage, where any script of the page can write. */
+export function readAnswer(v: unknown): RegionAnswer | null {
+  const { status, message, dc, queue, place, hasScript } = record(v);
+  if (typeof hasScript !== "boolean") return null;
+  return { hasScript, place: storedPlace(place), status: whole(status), message: words(message), dc: count(dc) || null, queue: count(queue) };
+}
+
+// ── in words ──
+const quote = (message: string): string => `Roblox: “${message}”`;
+
+function whyNoRegion({ status, message, queue }: RegionAnswer): [Exclude<RegionLine["kind"], "region">, string] {
+  if (queue) return ["queue", `Queue position ${queue}`];
+  if (status === STATUS_PRIVATE) return ["private", message ? `Region not shared. ${quote(message)}` : "Region not shared by Roblox"];
+  if (message) return ["message", quote(message)];
+  return ["message", status === null ? "No region from Roblox" : `No region (status ${status})`];
+}
+export function describeAnswer(a: RegionAnswer): RegionLine {
+  const view = a.hasScript ? viewPlace(a.place, a.dc) : null, [kind, text] = view ? ["region", view.label] as const : whyNoRegion(a);
+  return { kind, text, view, flag: view?.flag ?? "", queue: a.queue };
+}
+
+const said = (body: unknown): string => words(first(record(body)["errors"])["message"]) || words(record(body)["message"]);
+export function joinErrorText(status: number, body: unknown): string {
+  const message = said(body);
+  if (message) return quote(message);
+  if (status === 401 || status === 403) return "Roblox did not accept the lookup. Check that you are logged in. Roblox may also want a security check.";
+  return `The region lookup failed: Roblox gave error ${status}. Try again later.`;
+}
+
+// ── what is asked, and what is kept ──
+/** Never asked before first, or the same few short-lived answers would be asked for at every press. */
+export function pickRegionBatch(list: readonly Pick<Srv, "id" | "playing" | "max">[], book: { has(id: string): boolean; asked(id: string): boolean }, cap = REGION_BATCH_CAP): string[] {
+  const ids = [...new Set(list.filter((s) => !isFull(s) && !book.has(s.id)).map((s) => s.id))];
+  return [...ids.filter((id) => !book.asked(id)), ...ids.filter((id) => book.asked(id))].slice(0, cap);
+}
+
+/** A server never moves. A full one, a queue or an empty answer says nothing about where it is. */
+export const lasts = ({ status, hasScript }: RegionAnswer): boolean => status === STATUS_PRIVATE || hasScript;
+
+/** The count of automatic lookups. */
+export class AutoRegion {
+  /** Who brought no region since the last one that was found. */
+  #row: string[] = [];
+  #spare: number;
+  readonly #enough: number;
+  constructor(cap = REGION_AUTO_CAP, limit = REGION_AUTO_MISS_LIMIT) { this.#spare = cap; this.#enough = limit; }
+  get stopped(): boolean { return this.#row.length >= this.#enough; }
+  get left(): number { return this.stopped ? 0 : this.#spare; }
+  take(): boolean {
+    const may = this.left > 0;
+    if (may) this.#spare -= 1;
+    return may;
+  }
+  /** With `server`, its second no in one row adds nothing: one busy server must not stop the lookups for all others. Once stopped it stays so. */
+  record({ hasScript }: { hasScript: boolean }, server = ""): void {
+    if (this.stopped || (!hasScript && server && this.#row.includes(server))) return;
+    this.#row = hasScript ? [] : [...this.#row, server];
+  }
+}
+
+const failure = (text: string, retryAfter = 0): Failure => ({ ok: false, reason: retryAfter ? "rate-limit" : "failed", retryAfter, text });
+/** What a failed request means: Roblox's own no about this server, which is an answer, or nothing about the server at all. */
+function sortError(e: unknown): JoinInfo | Failure {
+  const { status, retryAfter, body } = record(e), code = whole(status) ?? 0;
+  if (!code) return failure("Roblox could not be reached. Try again in a moment.");
+  if (code === 429) {
+    const wait = Number.isFinite(retryAfter) && (retryAfter as number) >= 0 ? Math.ceil(retryAfter as number) || 1 : OWN_WAIT;
+    return failure(`Roblox is limiting requests. Try again in ${many(wait, "second")}.`, wait);
+  }
+  const aboutServer = code >= 400 && code < 500 && code !== 401 && code !== 403;
+  return aboutServer ? { ...parseJoinInfo(null), message: said(body) } : failure(joinErrorText(code, body));
+}
+
+/** The remembered answers. */
 export class RegionBook {
-  readonly #known = new Map<string, RegionAnswer>(); readonly #busy = new Map<string, Promise<AskResult>>();
-  constructor(private readonly store: RegionStore | null = null) {
-    try { for (const [k, v] of Object.entries(store?.load() ?? {}).slice(-REGION_STORE_CAP)) { const a = isServerId(k) ? readAnswer(v) : null; if (a) this.#known.set(k, a); } } catch { /* unreadable: start empty */ }
+  /** Oldest first. `came`: when, in ms. */
+  readonly #held = new Map<string, { answer: RegionAnswer; came: number }>();
+  readonly #out = new Map<string, Promise<AskResult>>();
+  readonly #store: RegionStore | null;
+  constructor(store: RegionStore | null = null) {
+    this.#store = store;
+    try {
+      const saved = record(store?.load());
+      for (const id of Object.keys(saved).filter(isServerId)) {
+        const answer = readAnswer(saved[id]);
+        if (answer && lasts(answer)) this.#put(id, answer);
+      }
+    } catch { /* blocked: start empty */ }
   }
-  get size(): number { return this.#known.size; }
-  get(id: string): RegionAnswer | undefined { return this.#known.get(id); }
-  has(id: string): boolean { return this.#known.has(id); }
-  ask(id: string, request: () => Promise<unknown>): Promise<AskResult> {
-    const known = this.#known.get(id), running = this.#busy.get(id);
-    if (!isServerId(id)) return Promise.resolve({ ok: false, reason: "failed", retryAfter: 0, text: "Not a server ID." });
-    if (known) return Promise.resolve({ ok: true, answer: known, cached: true });
-    if (running) return running;
-    const p = this.#send(id, request).finally(() => this.#busy.delete(id));
-    this.#busy.set(id, p);
-    return p;
+  get size(): number { return this.#held.size; }
+  asked(id: string): boolean { return this.#held.has(id); }
+  has(id: string): boolean { return this.get(id) !== undefined; }
+  get(id: string): RegionAnswer | undefined {
+    const { answer, came = 0 } = this.#held.get(id) ?? {};
+    return answer && (lasts(answer) || Date.now() - came < REGION_MOMENT) ? answer : undefined;
   }
-  async #send(id: string, request: () => Promise<unknown>): Promise<AskResult> {
-    const no = (words: string): AskResult => ({ ok: false, reason: "failed", retryAfter: 0, text: words });
-    let answer: RegionAnswer;
-    try { answer = answerFromJoin(parseJoinInfo(await request())); }
-    catch (e) {
-      const { status: s, retryAfter, body } = obj(e), status = typeof s === "number" ? s : 0;
-      if (status === 429) return { ok: false, reason: "rate-limit", retryAfter: Math.max(1, Number(retryAfter) || 30), text: "Roblox limits these lookups." };
-      if (status < 400) return no("Couldn't reach Roblox.");
-      if (status === 401 || status === 403 || status >= 500) return no(joinErrorText(status, body));
-      answer = { status: null, message: joinErrorText(status, body).replace(/^Roblox says: /, ""), dc: null, queue: 0, place: null, hasScript: false };
-    }
-    this.#known.set(id, answer);
-    for (const k of this.#known.keys()) { if (this.#known.size <= REGION_STORE_CAP) break; this.#known.delete(k); }
-    try { this.store?.save(Object.fromEntries(this.#known)); } catch { /* full or blocked: remembered until the page closes */ }
+
+  async ask(id: string, request: () => Promise<unknown>): Promise<AskResult> {
+    if (!isServerId(id)) return failure("This server has no valid ID, so ROXTRA can't look it up.");
+    const answer = this.get(id), onItsWay = this.#out.get(id);
+    if (answer) return { ok: true, answer, cached: true };
+    if (onItsWay) return onItsWay;
+    const mine = this.#lookUp(id, request);
+    this.#out.set(id, mine);
+    try { return await mine; } finally { this.#out.delete(id); }
+  }
+  async #lookUp(id: string, request: () => Promise<unknown>): Promise<AskResult> {
+    const got = await Promise.resolve().then(request).then(parseJoinInfo, sortError);
+    if ("ok" in got) return got;
+    const answer = answerFromJoin(got);
+    this.#put(id, answer);
+    if (lasts(answer)) this.#write();
     return { ok: true, answer, cached: false };
+  }
+  /** An answer asked anew goes to the end, as a new one. */
+  #put(id: string, answer: RegionAnswer): void {
+    const [oldest] = this.#held.keys();
+    if (!this.#held.delete(id) && this.#held.size >= REGION_STORE_CAP) this.#held.delete(oldest!);
+    this.#held.set(id, { answer, came: Date.now() });
+  }
+  #write(): void {
+    const good = [...this.#held].flatMap(([id, { answer }]) => lasts(answer) ? [[id, answer] as const] : []);
+    try { this.#store?.save(Object.fromEntries(good)); } catch { /* full or blocked: known until the page closes */ }
   }
 }

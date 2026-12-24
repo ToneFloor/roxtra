@@ -1,4 +1,6 @@
 // The rules of the 3D view on item pages, without the page.
+import { isDrawing } from "../../core/again";
+
 export type Mode = "me" | "item";
 /** "mannequin" is what an old version stored for "item". */
 export const modeOf = (setting: string): Mode => (setting === "item" || setting === "mannequin" ? "item" : "me");
@@ -7,7 +9,7 @@ export const needsBody = (type: number): boolean => [2, 11, 12, 18].includes(typ
 /** Roblox's answer about a 3D model: its address, "wait" while it is being built, null when there is none. */
 export function parseModelState(json: unknown): string | "wait" | null {
   const r = json as { state?: unknown; imageUrl?: unknown } | null;
-  return r?.state === "Pending" ? "wait" : r?.state === "Completed" && typeof r.imageUrl === "string" && r.imageUrl ? r.imageUrl : null;
+  return isDrawing(r?.state) ? "wait" : r?.state === "Completed" && typeof r.imageUrl === "string" && r.imageUrl ? r.imageUrl : null;
 }
 /** The outfit inside a bundle. */
 export function outfitIn(json: unknown): number | null {

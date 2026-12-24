@@ -32,7 +32,7 @@ test("a blocked setting says what to turn on, and where to find it when it is no
   assert.deepEqual(P.blockText(kid, off, map, map), { text: `Turn on ${map.get(kid.parent).title}`, to: kid.parent });
   assert.equal(P.blockText(kid, { ...off, [kid.parent]: true }, map, map), null);
   const without = new Map(map); without.delete(kid.parent);
-  assert.deepEqual(P.blockText(kid, off, map, without), { text: `Requires ${map.get(kid.parent).title} in full ROXTRA settings`, to: null });
+  assert.deepEqual(P.blockText(kid, off, map, without), { text: `Requires ${map.get(kid.parent).title} in All settings`, to: null });
   assert.match(P.blockText(map.get("streamer.p.robux"), DEFAULTS, map, map).text, /^Choose Custom in /);
   assert.match(P.blockText(map.get("look.accent"), DEFAULTS, map, map).text, /^Choose another option in /, "many choices do not fit one line");
 });
@@ -67,7 +67,7 @@ test("examples: an off setting is drawn as if it were on, and says what streamer
   assert.equal(X.exampleValues("streamer.preset", { ...DEFAULTS, "streamer.preset": "off", "streamer.last": "recording" }, map).values["streamer.preset"], "recording");
   assert.equal(X.maskText("home.status", "friends", []), null);
   assert.match(X.maskText("home.status", "friends", ["friends"]), /this on Roblox/);
-  assert.match(X.maskText("playtime.chip", "roxtra", ["roxtra"]), /playtime on game pages/);
+  assert.match(X.maskText("playtime.chip", "roxtra", ["roxtra"]), /playtime beside a game's title/);
   assert.match(X.maskText("trades.insights", "trades", ["roxtra"]), /Trade insights panel/);
 });
 test("examples: Roblox's answers are read strictly; unknown is not zero", async () => {

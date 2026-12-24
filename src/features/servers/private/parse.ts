@@ -1,41 +1,63 @@
-// Roblox's answer about one private server. Also used by the MCP worker.
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-215.js:63-115 (the tolerant parse), src/main-1.js:56200-56300 (the fields).
+// Roblox's answer about one private server, made into a clean record. Null: it can't be trusted, so nothing is shown or changed from it.
+
+/** The most letters Roblox takes for a private server's name. */
 export const NAME_MAX = 50;
-const API = "https://games.roblox.com/v1/vip-servers/";
-export const psUrl = (id: number): string => API + id;
+export const psUrl = (id: number): string => `https://games.roblox.com/v1/vip-servers/${id}`;
 
 export type PsUser = { id: number; name: string; display: string };
 export type Ps = {
-  id: number; name: string; active: boolean; link: string; joinCode: string;
+  id: number; name: string; active: boolean;
+  /** The invite link, "" when there is none. */
+  link: string; joinCode: string;
+  /** `id`: the universe. 0 and "": Roblox did not say. */
   game: { id: number; name: string; rootPlaceId: number };
+  /** `active`: it renews by itself. `price`: NaN when Roblox did not say. `insufficient`: not enough Robux. */
   sub: { active: boolean; expired: boolean; expirationDate: string; price: number; canRenew: boolean; insufficient: boolean; priceChanged: boolean };
   friendsAllowed: boolean; users: PsUser[];
 };
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isArray(v) ? v as Obj : null;
-const text = (v: unknown): string => typeof v === "string" ? v : "";
-const id = (v: unknown): number => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
+const record = (v: unknown): v is Record<string, unknown> => Object.prototype.toString.call(v) === "[object Object]";
+/** What stands at "a.b" in an answer. Undefined when a step on the way is missing. */
+const at = (answer: unknown, path: string): unknown => path.split(".").reduce<unknown>((part, key) => record(part) ? part[key] : undefined, answer);
+const words = (answer: unknown, path: string): string => { const found = at(answer, path); return typeof found === "string" ? found : ""; };
+const yes = (answer: unknown, path: string): boolean => at(answer, path) === true;
 
-/** The game as Roblox names it in this answer. Missing: "" and 0, never a guess from the page, which any script there can change. */
-export function gameOf(json: unknown): Ps["game"] {
-  const game = obj(obj(json)?.["game"]);
-  return { id: id(game?.["id"]), name: text(game?.["name"]).trim(), rootPlaceId: id(obj(game?.["rootPlace"])?.["id"]) };
+/** An id, sent as a number or as its digits. 0: none. */
+export function asId(v: unknown): number {
+  if (typeof v === "string" ? /\D/.test(v) : typeof v !== "number") return 0;
+  const id = Number(v);
+  return id > 0 && Number.isSafeInteger(id) ? id : 0;
 }
-/** Roblox's flag can be missing. One that still renews is not over: its date can be a moment behind. */
-export const isExpired = (sub: Obj | null): boolean => sub?.["expired"] === true || (sub?.["active"] === false && Date.parse(text(sub["expirationDate"])) < Date.now());
-/** null: a part is missing, so nothing may be shown or changed from it. */
+
+/** NaN: Roblox did not say. That is never "free". */
+export const asPrice = (v: unknown): number => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : NaN;
+
+/** Never filled in from the page: scripts there can change it, and this name stands in the question before a payment. */
+export const gameOf = (json: unknown): Ps["game"] =>
+  ({ id: asId(at(json, "game.id")), name: words(json, "game.name").trim(), rootPlaceId: asId(at(json, "game.rootPlace.id")) });
+
+/** Roblox's flag can be missing. The date counts only when the server really does not renew: it lags behind a renewal. */
+export function isExpired(sub: unknown): boolean {
+  return yes(sub, "expired") || (at(sub, "active") === false && Date.parse(words(sub, "expirationDate")) < Date.now());
+}
+
+/** Without one of these the answer is only a part of one. */
+const PARTS = ["game.rootPlace", "subscription", "permissions"];
 export function normalizePs(json: unknown): Ps | null {
-  const o = obj(json), game = obj(o?.["game"]), root = obj(game?.["rootPlace"]), sub = obj(o?.["subscription"]), perm = obj(o?.["permissions"]);
-  if (!o || !game || !root || !sub || !perm || !id(o["id"]) || !Number.isSafeInteger(Number(root["id"]))) return null;
-  const users = (Array.isArray(perm["users"]) ? perm["users"] : []).map(obj).filter((u): u is Obj => !!u && id(u["id"]) > 0)
-    .map((u) => ({ id: id(u["id"]), name: text(u["name"]), display: text(u["displayName"]) || text(u["name"]) }));
-  const price = Number(sub["price"]);
+  const id = asId(at(json, "id"));
+  if (!id || PARTS.some((part) => !record(at(json, part)))) return null;
+  const users: PsUser[] = [], listed = at(json, "permissions.users");
+  if (Array.isArray(listed)) for (const one of listed) {
+    const uid = asId(at(one, "id")), name = words(one, "name");
+    if (uid) users.push({ id: uid, name, display: words(one, "displayName").trim() || name });
+  }
   return {
-    id: id(o["id"]), name: text(o["name"]), active: o["active"] === true, link: text(o["link"]), joinCode: text(o["joinCode"]),
-    game: gameOf(o),
-    sub: { active: sub["active"] === true, expired: isExpired(sub), expirationDate: text(sub["expirationDate"]), price: Number.isFinite(price) && price > 0 ? price : 0,
-      canRenew: sub["canRenew"] === true, insufficient: sub["hasInsufficientFunds"] === true, priceChanged: sub["hasPriceChanged"] === true },
-    friendsAllowed: perm["friendsAllowed"] === true, users,
+    id, users, game: gameOf(json), name: words(json, "name"), active: yes(json, "active"), link: words(json, "link"), joinCode: words(json, "joinCode"),
+    friendsAllowed: yes(json, "permissions.friendsAllowed"),
+    sub: {
+      active: yes(json, "subscription.active"), expired: isExpired(at(json, "subscription")), expirationDate: words(json, "subscription.expirationDate"),
+      price: asPrice(at(json, "subscription.price")), canRenew: yes(json, "subscription.canRenew"),
+      insufficient: yes(json, "subscription.hasInsufficientFunds"), priceChanged: yes(json, "subscription.hasPriceChanged"),
+    },
   };
 }

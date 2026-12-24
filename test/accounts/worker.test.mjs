@@ -56,7 +56,19 @@ assert.equal(r.code, "needpass");
 
 // 2. an entry saved in plain text by an older version survives, then is encrypted when the passphrase is set
 local.d["rx.accounts"] = { v: 1, accounts: [{ id: "abcdef12", userId: 7, name: "old", displayName: "Old", avatar: "", label: "", color: "#888888", added: 1, cookie: COOKIE }] };
-r = await send("state", { check: false });
+// Its picture was not ready when it was saved: the first look at the list asks for it, once. Fails if such an account keeps its letter until the next switch to it.
+{
+  const usual = fetch, picture = "https://tr.rbxcdn.com/b/150/150/AvatarHeadshot/Png";
+  let asked = 0;
+  globalThis.fetch = async () => { asked++; return Response.json({ data: [{ targetId: 7, imageUrl: picture }] }); };
+  r = await send("state", { check: false });
+  await new Promise((ok) => setTimeout(ok, 20));
+  assert.equal(local.d["rx.accounts"].accounts[0].avatar, picture);
+  local.d["rx.accounts"].accounts[0].avatar = "";
+  await send("state", { check: false });
+  assert.equal(asked, 1);
+  globalThis.fetch = usual;
+}
 assert.equal(r.accounts.length, 1, "existing plain-text entries are kept and listed");
 assert.deepEqual(await mcpAccounts.savedUserIds(), [7]);
 r = await send("setLock", { pass: "correct horse battery" });
@@ -646,6 +658,12 @@ await say({ ...CS, tab: { ...RBX, id: 4 } }, true); assert.equal((await ask(FRAM
   assert.equal(await say(CS, true, "short"), "ignored", "opening needs a well-formed token"); await opened("a bad open leaves the window as it was");
 }
 await opened("closing it in tab 4 leaves tab 3 alone"); await shut("closed in tab 4", FRAME4);
+// Closed (X, Escape) while Roblox is still asked who is signed in: that is a no. Fails if the window is looked for only when the press comes in.
+live = as("A1b2"); auth = async () => { auth = byJar; await say(CS, false); return byJar(); };
+r = await ask(FRAME, "switch", { id: bob }); assert.equal(r.code, "sender", r.error); assert.equal(live.value, val("A1b2"));
+await say(CS, true); auth = async () => { auth = byJar; await say(CS, false); return byJar(); };
+r = await ask(FRAME, "addAnother"); assert.equal(r.code, "sender", r.error); assert.equal(live?.value, val("A1b2"), "still signed in");
+await say(CS, true); r = await ask(FRAME, "switch", { id: bob }); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), "control: open, it switches"); live = as("A1b2");
 await startWorker(2); await opened("the worker slept and started again");
 docs[3] = "P3b"; await shut("the tab went to another page"); docs[3] = "P3"; await shut("and coming back does not bring the window back");
 await say(CS, true); delete docs[3]; await shut("the tab was closed"); docs[3] = "P3";

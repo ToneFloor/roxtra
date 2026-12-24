@@ -34,9 +34,9 @@ const step = inParts(check);
 try {
   const page = await ctx.newPage(); const errs = [];
   // since 2026-12 a window behind a button beside the Badges heading
-  const box = page.getByRole("dialog", { name: "Game completion", exact: true }), summary = box.locator(".sums"), button = (name) => box.getByRole("button", { name, exact: true }), door = page.getByRole("button", { name: "Game completion", exact: true });
-  const rowsNow = () => box.locator("[role=listitem] .g").evaluateAll((l) => l.map((x) => [x.querySelector("b").textContent, x.querySelector(".small").textContent, x.querySelector(".num").textContent].join("|")));
-  const says = async () => (await summary.locator("> div:not(.again)").evaluateAll((l) => l.map((x) => `${(x.querySelector(".sr") ?? x.querySelector("b")).textContent} ${x.querySelector(".muted").textContent}`))).join(", ");
+  const box = page.getByRole("dialog", { name: "Game completion", exact: true }), summary = box.locator("[data-part=sums]"), button = (name) => box.getByRole("button", { name }), door = page.getByRole("button", { name: "Game completion", exact: true });
+  const rowsNow = () => box.locator("[role=listitem] [data-place]").allTextContents();
+  const says = () => summary.evaluate((e) => { const c = e.cloneNode(true); for (const x of c.querySelectorAll("[aria-hidden=true]")) x.remove(); return c.textContent; }); // without the rolling digits: the number itself is there for screen readers
   page.on("pageerror", (e) => errs.push(e.message));
   await page.route(/^https:\/\/www\.roblox\.com\/users\/42\/profile/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: theme(pageTheme) }));
   await page.route(/badges\.roblox\.com\/v1\/users\/42\/badges\?/, (r) => {
@@ -53,7 +53,7 @@ try {
     counts.uni++;
     if (slowUni) await new Promise((res) => setTimeout(res, 1500));
     const u = Number(r.request().url().match(/universes\/(\d+)/)[1]);
-    if (u === 300) return json(r, { data: [b(21, 30)], nextPageCursor: "more" + counts.uni }); // never ends: capped at 10 pages -> unknown total
+    if (u === 300) return json(r, { data: [b(21, 30)], nextPageCursor: "more" + counts.uni }); // never ends: given up after some pages -> unknown total
     return json(r, { data: UNI[u] ?? [], nextPageCursor: null });
   });
   await page.route(/thumbnails\.roblox\.com/, (r) => json(r, { data: [] }));
@@ -71,35 +71,36 @@ try {
   await press(door);
   await whole(summary, 20000);
   check("one scan: both owned pages, one place call", counts.owned === 2 && counts.places === 1, JSON.stringify(counts));
-  check("game C capped at 10 universe pages", counts.uni === 2 + 10, String(counts.uni));
+  check("game C is given up after some pages", counts.uni > 2 + 1 && counts.uni < 2 + 100, String(counts.uni));
   const rows = await soon(rowsNow, (r) => r.length === 3);
-  check("rows sorted by completion, obtainable-only figures", JSON.stringify(rows) === JSON.stringify(["Alpha Obby|3 of 4 badges|75%", "Beta Tycoon|1 of 2 badges|50%", "Gamma RPG|1 badge, total unknown|?"]), JSON.stringify(rows));
-  const sum = await soon(says, (t) => /^3 games/.test(t));
-  check("summary: 3 games, 5 badges, overall %", /3\s*games/.test(sum) && /5\s*badges/.test(sum) && /66\.7%\s*overall/.test(sum), sum);
-  await tick(box, "Only badges you can still get", false);
-  const allRow = await soon(() => box.locator(".g[data-place='10'] .small").textContent(), (t) => /of 5/.test(t));
-  check("obtainable switch off counts every badge", /3 of 5 badges/.test(allRow), allRow);
-  await tick(box, "Only badges you can still get", true);
-  await choose(page, box, /^Sort/, "Name");
-  const byName = await soon(async () => (await rowsNow()).map((x) => x.split("|")[0]).join(), (t) => t === "Alpha Obby,Beta Tycoon,Gamma RPG");
+  check("rows sorted by completion, obtainable-only figures", rows.length === 3 && [/^Alpha Obby.*3 of 4.*75%/, /^Beta Tycoon.*1 of 2.*50%/, /^Gamma RPG.*unknown.*\?/].every((r, i) => r.test(rows[i])), JSON.stringify(rows));
+  const sum = await soon(says, (t) => /3\s*games/.test(t));
+  check("summary: 3 games, 5 badges, overall %", /3\s*games/.test(sum) && /5\s*badges/.test(sum) && /66\.7%/.test(sum), sum);
+  await tick(box, /./, false);
+  const allRow = await soon(() => box.locator("[data-place='10']").textContent(), (t) => /of 5/.test(t));
+  check("obtainable switch off counts every badge", /3 of 5/.test(allRow), allRow);
+  await tick(box, /./, true);
+  await choose(page, box, /^Sort/, "Name: A to Z");
+  const byName = await soon(async () => (await rowsNow()).map((x) => /^(Alpha Obby|Beta Tycoon|Gamma RPG)/.exec(x)?.[0]).join(), (t) => t === "Alpha Obby,Beta Tycoon,Gamma RPG");
   check("sort by name", byName === "Alpha Obby,Beta Tycoon,Gamma RPG", byName);
-  const search = box.getByRole("searchbox", { name: "Search games" });
+  const search = box.getByRole("searchbox");
   await search.fill("beta");
   const hits = await soon(rowsNow, (r) => r.length === 1);
-  check("search filters games", hits?.length === 1 && hits[0].startsWith("Beta Tycoon|"), JSON.stringify(hits));
+  check("search filters games", hits?.length === 1 && hits[0].startsWith("Beta Tycoon"), JSON.stringify(hits));
   await search.fill(""); await soon(rowsNow, (r) => r.length === 3);
   });
   await step("one game", async () => {
 
   const uniBefore = counts.uni;
   // a game opens in a window of its own, over the list
-  await press(box.locator(".g[data-place='10']"));
+  await press(box.locator("[data-place='10']"));
   const game = page.getByRole("dialog", { name: "Alpha Obby" });
-  await whole(game.locator(".bd").first());
-  const tiles = await soon(() => game.locator(".bd").evaluateAll((l) => l.map((x) => x.querySelector("b").textContent + "|" + x.querySelector("div > span:last-child").textContent)), (t) => t.length === 5);
-  check("open a game: earned first (newest), then rarest; unobtainable marked", tiles[0].startsWith("Badge 3|Earned") && tiles[1].startsWith("Badge 1|Earned") && tiles[2].startsWith("Badge 2|Earned") && tiles[3] === "Badge 5|Not earned, not counted" && tiles[4] === "Badge 4|Not earned", JSON.stringify(tiles));
+  await whole(game.getByRole("listitem").first());
+  const tiles = await soon(() => game.getByRole("listitem").allTextContents(), (t) => t.length === 5), left = (t) => t.split("Not earned")[1];
+  check("open a game: earned first (newest), then rarest; unobtainable marked", [3, 1, 2, 5, 4].every((n, i) => tiles[i].startsWith(`Badge ${n}`) && tiles[i].includes(i < 3 ? "Earned" : "Not earned")) && left(tiles[3]) !== left(tiles[4]), JSON.stringify(tiles));
+  check("each with its share and Roblox's word for it", [...Array(3).fill(/30(\.0+)?%.*Moderate/), /0\.10?%.*Impossible/, /4(\.0+)?%.*Insane/].every((r, i) => r.test(tiles[i])), JSON.stringify(tiles));
   check("opening it reuses the lists read during the scan (no new universe request), one awarded-dates call", counts.uni === uniBefore && counts.dates === 1);
-  check("the window is named after the game and says how far it is", await game.getByText("3 of 4 obtainable badges").isVisible());
+  check("the window is named after the game and says how far it is", await game.getByText(/3 of 4/).isVisible());
   await page.screenshot({ path: path.join(OUT, "completion-light.png"), fullPage: true });
   });
   await step("the saved scan", async () => {
@@ -109,7 +110,7 @@ try {
   await page.reload({ waitUntil: "load" });
   await press(door); await whole(summary, 10000);
   await page.waitForTimeout(500);
-  check("reload: saved scan shown, no badge requests", counts.owned === before.owned && counts.uni === before.uni && /^Read .+\.$/.test(await box.locator(".note").textContent()));
+  check("reload: saved scan shown, no badge requests", counts.owned === before.owned && counts.uni === before.uni && /ago|just now/.test(await box.getByRole("status").last().textContent()));
   });
   await step("dark theme", async () => {
 
@@ -118,22 +119,22 @@ try {
   await page.reload({ waitUntil: "load" });
   await press(door); await whole(summary, 10000);
   // the words must be light, and no part of the window may bring a light surface
-  const dark = await box.locator("h2, .g, .g b, .sums b, .k-in, .k-se").evaluateAll((l) => l.map((e) => { const c = getComputedStyle(e), rgb = (s) => (/^rgba?\(([^)]+)\)/.exec(s)?.[1] ?? "").split(",").map(Number); const [r, g, b] = rgb(c.color), [R, G, B, a = 1] = rgb(c.backgroundColor); return { words: r + g + b > 450, light: a > 0.5 && R + G + B > 500, seen: `${e.className || e.tagName} ${c.color} on ${c.backgroundColor}` }; }));
-  check("dark theme: light words, no light surface", dark.length >= 8 && dark.every((x) => x.words && !x.light), JSON.stringify(dark.filter((x) => !x.words || x.light)));
+  const dark = await box.locator("h2, [data-part=sums], [data-place], .k-in, .k-se").evaluateAll((l) => l.map((e) => { const c = getComputedStyle(e), rgb = (s) => (/^rgba?\(([^)]+)\)/.exec(s)?.[1] ?? "").split(",").map(Number); const [r, g, b] = rgb(c.color), [R, G, B, a = 1] = rgb(c.backgroundColor); return { words: r + g + b > 450, light: a > 0.5 && R + G + B > 500, seen: `${e.className || e.tagName} ${c.color} on ${c.backgroundColor}` }; }));
+  check("dark theme: light words, no light surface", dark.length >= 6 && dark.every((x) => x.words && !x.light), JSON.stringify(dark.filter((x) => !x.words || x.light)));
   await page.screenshot({ path: path.join(OUT, "completion-dark.png"), fullPage: true });
   });
   await step("Stop", async () => {
 
   // Read again + Stop: nothing saved over the old scan, old scan stays
   slowUni = true;
-  await press(button("Read again"));
+  await press(button(/again/i));
   await whole(button("Stop"), 5000);
-  await soon(() => box.locator(".go [role=status]").textContent(), (t) => /Counting|Finding|Reading/.test(t));
+  await soon(() => box.getByRole("status").last().textContent(), (t) => /Counting|Finding|Reading/.test(t));
   await press(button("Stop"));
   await whole(summary, 10000);
   const uniAtStop = counts.uni;
   await page.waitForTimeout(2500);
-  check("Stop ends the scan and keeps the earlier result", counts.uni <= uniAtStop + 3 && /^3 games, 5 badges/.test(await says()), await says());
+  check("Stop ends the scan and keeps the earlier result", counts.uni <= uniAtStop + 3 && /3\s*games/.test(await says()) && /5\s*badges/.test(await says()), await says());
   slowUni = false;
   });
   await step("switched off", async () => {

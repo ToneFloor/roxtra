@@ -1,5 +1,6 @@
 // What the user set for the cards on this page (order, filter, hidden) and putting it on them. Roblox's cards are never moved or removed in the
 // page: the order is CSS `order`, hiding is an attribute. Shared by the bar, its menus and the cards.
+import { many } from "../../../core/format";
 import type { HiddenState, Maker } from "../lists/hidden";
 import { blockedBy } from "../lists/hidden";
 import { nameOf, percentOf, playersOf, UNIT, universeOf } from "./gamecard.shared";
@@ -54,7 +55,7 @@ export function apply(glide = false): void {
   cancelAnimationFrame(frame); frame = stuck = 0;
   const on = active(), sorted = view.sort !== "default";
   put([...groups(cards())].map(([parent, list]) => {
-    const rows = on ? list.map((c, key) => { const id = universeOf(c), v = votes.get(id ?? 0), own = percentOf(c); return { waits: rated && !!id && !v && !unrated.has(id), key, index: key, name: nameOf(c), players: playersOf(c), ratio: (v && likePercent(v.up, v.down)) ?? own }; }) : [];
+    const rows = on ? list.map((c, key) => { const id = universeOf(c), v = rated ? votes.get(id ?? 0) : undefined, own = percentOf(c); return { waits: rated && !!id && !v && !unrated.has(id), key, index: key, name: nameOf(c), players: playersOf(c), ratio: (v && likePercent(v.up, v.down)) ?? own }; }) : [];
     const canOrder = !sorted || /^(inline-)?(flex|grid)$/.test(getComputedStyle(parent).display);
     if (!canOrder) stuck++;
     const at = sorted && canOrder ? new Map(orderCards(rows, view.sort, view.dir).map((key, i) => [key, String(i)])) : null;
@@ -83,7 +84,7 @@ export const hiddenCount = (): number => Object.keys(hidden?.items ?? {}).length
 /** "3 filtered out, 2 hidden". Empty when there is nothing to say. */
 export function status(): string {
   const all = cards(), hide = new Set(all.filter((c) => c.hasAttribute(HIDDEN)).map(universeOf)).size, off = all.filter((c) => c.hasAttribute(OFF) && !c.hasAttribute(HIDDEN)).length;
-  return [off ? `${off} filtered out` : "", hide ? `${hide} hidden` : "", stuck ? `${stuck} row${stuck === 1 ? "" : "s"} can't be sorted` : ""].filter(Boolean).join(", ");
+  return [off ? `${off} filtered out` : "", hide ? `${hide} hidden` : "", stuck ? `${many(stuck, "row")} can't be sorted` : ""].filter(Boolean).join(", ");
 }
 /** Everything as Roblox made it. */
 export function clear(): void {

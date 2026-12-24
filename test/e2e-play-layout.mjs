@@ -17,7 +17,7 @@ const PAGE = `<!doctype html><html><head><title>Charts</title><meta name="user-d
     .grid-tile,.featured-game-icon-container{width:347px}.featured-game-icon-container{height:195px;background:#bbb}
   </style></head><body class="rbx-body light-theme"><ul><li class="game-card"><a href="/games/11"><div class="thumb"></div>First game
     <div class="game-card-info">92% · 12K</div></a></li></ul>
-    <li class="grid-tile"><a href="/games/22"><div class="featured-game-icon-container"></div>Second game<br>Sponsored</a></li></body></html>`;
+    <li class="hover-game-tile grid-tile"><a href="/games/22"><div class="featured-game-icon-container"></div>Second game<br>Sponsored</a></li></body></html>`;
 
 let b;
 try {

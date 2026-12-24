@@ -13,6 +13,8 @@ const ready = (user: number, keys: readonly string[]) => Promise.all(Object.keys
 
 /** What is stored, by plain key, all read at the same moment. A missing key is not in the result. */
 export async function load(user: number, ...keys: string[]): Promise<Items> { await ready(user, keys); return readFor(user, keys); }
+/** The browser hands a stored object back with its keys sorted, so their order says nothing. */
+const text = (v: unknown): string => JSON.stringify(v, (_, x: unknown) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([k], [l]) => k < l ? -1 : 1)) : x);
 /** `edit` gets what is stored now and returns what to save (null removes a key), or null to leave everything. When it throws nothing is saved.
  *  It may run twice, so it only computes. */
 export async function change<R extends Items | null>(user: number, keys: readonly string[], edit: (now: Items) => R): Promise<R> {
@@ -20,7 +22,7 @@ export async function change<R extends Items | null>(user: number, keys: readonl
   let out!: R;
   await updateFor(user, keys, (now) => {
     out = edit(now);
-    const next = Object.entries(out ?? {}).filter(([k, v]) => v === null ? now[k] !== undefined : JSON.stringify(v) !== JSON.stringify(now[k]));
+    const next = Object.entries(out ?? {}).filter(([k, v]) => v === null ? now[k] !== undefined : text(v) !== text(now[k]));
     return next.length ? Object.fromEntries(next) : null; // nothing changed: no write, no tab is woken
   });
   return out;

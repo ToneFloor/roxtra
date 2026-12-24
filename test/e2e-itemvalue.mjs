@@ -166,7 +166,7 @@ try {
   await box3.locator(".stage canvas").first().waitFor({ state: "attached", timeout: 15000 });
   const n0 = st.renderPosts.length;
   const last = () => st.renderPosts[st.renderPosts.length - 1]?.avatarDefinition;
-  const sees = (test) => soon(async () => last(), (d) => !!d && test(d), 6000); // a change waits 0.7 s for the next one, then asks for a model
+  const sees = (test) => soon(async () => last(), (d) => !!d && test(d), 6000); // a change waits a moment for the next one, then asks for a model
   const wears = (d) => d.assets.map((a) => a.id).sort((a, b) => a - b).join();
   await sees((d) => wears(d) === "710,712,1028606"); // the canvas can be there before its model is asked for
   check("first render: my avatar + the item", last() && last().assets.map((a) => a.id).sort().join() === "1028606,710,712", JSON.stringify(last()?.assets?.map((a) => a.id)));
@@ -177,11 +177,14 @@ try {
   check("pasted ids, links and a bundle resolve; emote and animation flagged", JSON.stringify(names) === JSON.stringify(["1028606", "5555", "9101", "9102!", "6666!", "7777"]), JSON.stringify(names));
   ids = wears(await sees((d) => wears(d) === "712,5555,7777,9101,1028606"));
   check("mixed look: shirt replaced, torso + layered jacket added, emote/animation skipped", ids === "712,5555,7777,9101,1028606", ids);
+  const warned = () => box3.getByText(/layered clothing/i).filter({ visible: true }).count();
+  check("no word about layered clothing on R15", await warned() === 0);
+  const swatch = box3.getByRole("button", { name: /#[0-9a-f]{6}$/i }).first(), hex = (await swatch.getAttribute("aria-label")).slice(-7).toUpperCase();
   await press(box3.getByRole("radiogroup", { name: "Rig" }).getByRole("radio", { name: "R6", exact: true }));
-  await press(box3.getByRole("button", { name: "Body color #A05F35" }));
-  await sees((d) => d.playerAvatarType.playerAvatarType === "R6" && Object.values(d.bodyColors).every((c) => c === "#A05F35"));
-  check("R6 + one body colour in the render body", last().playerAvatarType.playerAvatarType === "R6" && Object.values(last().bodyColors).every((c) => c === "#A05F35") && Object.keys(last().bodyColors).length === 6);
-  check("R6 warns about layered clothing", await box3.getByText(/Layered clothing does not show on R6 bodies: switch Rig to R15/).isVisible());
+  await press(swatch);
+  await sees((d) => d.playerAvatarType.playerAvatarType === "R6" && Object.values(d.bodyColors).every((c) => c === hex));
+  check("R6 + one body colour in the render body", last().playerAvatarType.playerAvatarType === "R6" && Object.values(last().bodyColors).every((c) => c === hex) && Object.keys(last().bodyColors).length === 6);
+  check("R6 warns about layered clothing", await warned() > 0);
   await press(box3.getByRole("radiogroup", { name: "Body" }).getByRole("radio", { name: "Mannequin" }));
   await sees((d) => !d.assets.some((a) => a.id === 710 || a.id === 712));
   check("mannequin base drops my own items", !last().assets.some((a) => a.id === 710 || a.id === 712));

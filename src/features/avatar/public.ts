@@ -16,12 +16,12 @@ export type { Outfit } from "./look/read";
 export type { AvatarType, Colors, Look, Scales, WAsset } from "./look/types";
 
 // ── what a look costs ── public item prices, not the viewer's own numbers. "" or null: unknown, show nothing.
-export { classify, costBreakdown, costLabel, formatRobux, summarizeCost } from "./look/cost";
+export { classify, costBreakdown, costLabel, summarizeCost } from "./look/cost";
 export type { CostSummary, PriceInfo, Priced } from "./look/cost";
 
-/** Someone's worn avatar, or an outfit. Kept for a few minutes; same request at the same time is sent once. */
+/** Someone's worn avatar, or an outfit. Kept for a few minutes; same request at the same time is sent once. `fresh`: of now, for what is worn next. */
 export const wornLook = async (ctx: Life, userId: number): Promise<Look> => (await import("./pieces/reads")).worn(ctx, userId);
-export const outfitLook = async (ctx: Life, outfitId: number): Promise<Outfit> => (await import("./pieces/reads")).outfit(ctx, outfitId);
+export const outfitLook = async (ctx: Life, outfitId: number, fresh = false): Promise<Outfit> => (await import("./pieces/reads")).outfit(ctx, outfitId, fresh);
 
 // ── 3D ──
 //   const v = (await loadViewer()).mountViewer(ctx, box, renderBody(avatar));   await v.ready;
@@ -46,9 +46,14 @@ export type OutfitsOpts = {
   compact?: boolean;
   /** Adds "Copy outfit" to an opened outfit. */
   onCopy?(outfitId: number): void;
+  /** The window it stands in: closing that ends its requests and the 3D view. */
+  life?: AbortSignal;
 };
 /** The outfit gallery of a user. */
-export const outfitsPanel = async (ctx: Ctx, host: HTMLElement, o: OutfitsOpts): Promise<{ open(outfitId: number): void }> => (await import("./pieces/gallery")).panel(ctx, host, o);
+export const outfitsPanel = async (ctx: Ctx, host: HTMLElement, o: OutfitsOpts): Promise<{ open(outfitId: number): void }> => {
+  const { panel } = await import("./pieces/gallery"), signal = o.life && AbortSignal.any([ctx.signal, o.life]);
+  return panel(signal ? { ...ctx, signal, undo: (run) => signal.addEventListener("abort", run, { once: true }) } : ctx, host, o);
+};
 /** Everything in a look, in groups, with its colours and a 3D button. */
 export const lookPanel = async (ctx: Ctx, host: HTMLElement, look: Look, o: { prices(): boolean }): Promise<void> => (await import("./pieces/gallery")).look(ctx, host, look, o);
 
@@ -66,8 +71,8 @@ export type OfferLook = {
 };
 /** What happened, and one sentence for the user: show it, it also says when only a part went through. */
 export type WearEnd = { state: WearOutcome; text: string };
-/** Offers to wear a whole look: shows what would change, asks, then wears it. Call it from a real press. */
-export const offerLook = async (ctx: Ctx, look: Look, o: OfferLook): Promise<WearEnd> => (await import("./pieces/wear")).look(ctx, look, o);
+/** Offers to wear a whole look: shows what would change, asks, then wears it. Call it from a real press. `life`: of the window it is asked in; once that is closed there is no question any more. */
+export const offerLook = async (life: Life, look: Look, o: OfferLook): Promise<WearEnd> => (await import("./pieces/wear")).look(life, look, o);
 /** Someone put on an outfit by hand on this game's page: Play does not ask for the outfit saved for that game before the next visit. */
 export const keepOutfitFor = (placeId: number): void => { picked.place = placeId; };
 /** unknown: Roblox did not answer, so it may have worked. Say that; never send it again by yourself. */

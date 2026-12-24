@@ -32,6 +32,8 @@ export type RecentChange =
   | { do: "view"; item: ItemRef; name: string; at: number }
   | { do: "price"; item: ItemRef; price: number | null }
   | { do: "remove"; item: ItemRef }
+  /** Undo of "remove": at its old place, unless it was opened again meanwhile. */
+  | { do: "back"; entry: Recent }
   /** Clears what the list held when you pressed it: an item opened later in another tab stays. */
   | { do: "clear"; until: number };
 /** For "Clear": now, or later when the clock was ahead while an item was saved. */
@@ -41,6 +43,7 @@ export function applyChange(list: readonly Recent[], c: RecentChange): Recent[] 
     case "view": return pushRecent(list, { id: c.item.id, type: c.item.type, name: c.name.slice(0, 120), price: list.find((e) => same(e, c.item))?.price, at: c.at });
     case "price": return list.map((e) => (same(e, c.item) ? { ...e, price: c.price } : e));
     case "remove": return removeRecent(list, c.item.id, c.item.type);
+    case "back": return list.some((e) => same(e, c.entry)) ? [...list] : [...list.filter((e) => e.at > c.entry.at), c.entry, ...list.filter((e) => e.at <= c.entry.at)].slice(0, RECENT_MAX);
     case "clear": return list.filter((e) => e.at > c.until);
   }
 }

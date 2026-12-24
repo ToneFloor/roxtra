@@ -13,7 +13,8 @@ await run("card", {}, async (b, check, part) => {
   const page = await b.page("/catalog/5/Blue-hat", itemPage(), routes(item)), card = page.locator("#rx-item");
   await card.getByText("R$ 30 above the floor").waitFor(); await card.getByText("Hat shop").waitFor(); await card.getByText("Winter").waitFor();
   const text = async () => (await card.locator(".facts").first().innerText()).replace(/\s+/g, " ");
-  for (const words of ["R$ 70", "R$ 30 above the floor", "You receive (price)", "after the 30% fee (R$ 30) on R$ 100", "Leaves sale in", "Price (you own this)"]) check(words, (await text()).includes(words), await text());
+  for (const words of ["R$ 70", "R$ 30 above the floor", "Leaves sale in", "Price (you own this)"]) check(words, (await text()).includes(words), await text());
+  check("an ordinary item can't be sold again: no You receive", await card.getByText("You receive").count() === 0);
   check("a late fact looks like the others", await until(page, "bold", () => card.locator(".fact", { hasText: "above the floor" }).locator(".v").last().evaluate((e) => getComputedStyle(e).fontWeight === "600"), 2000));
   check("friends and inventory wait for a press", !asked.some((u) => /friends\.roblox|inventory/.test(u)), asked);
   check("an ordinary item asks for no sales history", !asked.some((u) => u.includes("resale-data")), asked);
@@ -47,15 +48,18 @@ await run("card", {}, async (b, check, part) => {
   check("the exact time is on Created", await page.locator("#item-details .item-info-row-container span").first().getAttribute("title") !== null);
 
   // settings, live
-  await b.set({ "items.fee": false }); await until(page, "the fee goes", async () => !(await text()).includes("You receive")); check("one fact off, live", true);
+  await b.set({ "items.ownedPrice": false }); await until(page, "the price goes", async () => !(await text()).includes("Price (you own this)")); check("one fact off, live", true);
   await b.set({ "items.recent": false }); await until(page, "the history goes", async () => !(await rows(page)).includes("History")); check("the history off, live", true);
-  await b.set({ "items.extras": false, "item.assetTools": false, "item.updatedSales": false });
+  await b.set({ "items.extras": false }); await until(page, "the details go", async () => (await rows(page)).join() === "File");
+  await page.evaluate(() => document.querySelector("#item-details-container").insertAdjacentHTML("afterend", '<div id="asset-resale-data-container"><div id="price-chart">chart</div><div><h2>Resellers</h2></div></div>'));
+  await until(page, "it moves", () => page.evaluate(() => document.querySelector("#rx-item").previousElementSibling?.id === "price-chart")); check("the first row's feature off: the card stays for the other one, and still moves to a chart that comes late", true);
+  await b.set({ "item.assetTools": false, "item.updatedSales": false });
   await until(page, "the card goes", async () => await page.locator("#rx-item,#rx-item-tools,[data-rx-row]").count() === 0); check("all off, live: nothing is left", true);
-  await b.set({ "items.extras": true, "items.fee": true }); await card.getByText("You receive (price)").waitFor(); check("on again, without a reload", true);
+  await b.set({ "items.extras": true, "items.ownedPrice": true }); await card.getByText("Price (you own this)").waitFor(); check("on again, without a reload", true);
   await page.close();
 
   const out = await b.page("/catalog/5/Blue-hat", itemPage({ me: null }), routes()), c2 = out.locator("#rx-item");
-  await c2.getByText("You receive (price)").waitFor();
+  await c2.getByText("Winter").waitFor();
   check("signed out: no friends, no history, no owned", await c2.getByText(/friends own|Recently viewed|You own this/).count() === 0);
   check("signed out: nothing is written", (await stored(b, KEY))[ME].length === 1);
   await out.setViewportSize({ width: 360, height: 800 });
@@ -64,11 +68,32 @@ await run("card", {}, async (b, check, part) => {
 
   const bundle = { id: 7, itemType: "Bundle", name: "Look", bundleType: 1, price: 250, lowestPrice: 250, bundledItems: [{ id: 1, type: "Asset", name: "Arm", assetType: 28 }, { id: 2, type: "UserOutfit", name: "Look" }] };
   const p3 = await b.page("/bundles/7/Look", itemPage(), routes(bundle)), c3 = p3.locator("#rx-item");
-  await c3.getByRole("button", { name: "Items in this bundle (2)" }).click();
+  const partsHead = c3.locator(".split .k-ds > button"); check("bundle: the heading counts its items", /\b2\b/.test(await partsHead.innerText())); await partsHead.click();
   check("bundle: its items with their ids", await c3.getByRole("link", { name: "Arm" }).getAttribute("href") === "/catalog/1");
   check("bundle: no file row", !(await rows(p3)).includes("File"), await rows(p3));
 
   await p3.close();
+
+  await part("a clear no, and half an answer", async () => { // breaks when a 404 turns into "Couldn't load this.", or a known date is lost or has no new try
+    const no = async () => ({ status: 404, json: { errors: [] } }), half = await b.page("/catalog/5/Blue-hat", itemPage(), routes({ ...hat, owned: true }, { "https://itemconfiguration.roblox.com/v1/items/price-floor*": no,
+      "https://avatar.roblox.com/v1/avatar-inventory*": async (q) => (q.url().includes("recentAdded") ? { json: { avatarInventoryItems: [{ itemId: 5, acquisitionTime: "2020-01-05T12:00:00Z" }] } } : no()) })), c = half.locator("#rx-item");
+    await c.getByText("Price (you own this)").waitFor(); await until(half, "the floor leaves", async () => await c.getByText("Price floor").count() === 0); check("a clear no: the fact leaves its place", await c.getByText("Couldn't load this.").count() === 0);
+    await c.getByRole("button", { name: "When did I get it?" }).click(); await c.getByText(/^Owned since .*2020/).waitFor(); check("the date stays, with a new try for the rest", await c.getByRole("button", { name: "Try again" }).isVisible()); await half.close();
+  });
+
+  await part("bought with Roblox's own button", async () => { // breaks when the card keeps saying what it read before
+    let owned = false; const shop = await b.page("/catalog/5/Blue-hat", itemPage(), routes(undefined, { "https://catalog.roblox.com/v1/catalog/items/5/details*": async () => ({ json: { ...hat, owned } }) })), c = shop.locator("#rx-item"), mine = c.getByText("You own this", { exact: true });
+    await c.getByText("R$ 30 above the floor").waitFor(); check("not yours yet", await mine.count() === 0);
+    owned = true; await shop.evaluate(() => dispatchEvent(new CustomEvent("navigation-update-user-currency"))); await mine.waitFor({ timeout: 8000 }); check("Roblox announces the new balance: it is yours, without a reload", true);
+    await shop.close();
+  });
+
+  await part("Roblox's price chart that never loads", async () => { // breaks when the card stays away with it, or comes before the chart had its time and then jumps
+    const spins = await b.page("/catalog/5/Blue-hat", itemPage({ limited: true }).replace('<div id="price-chart" style="height:200px">chart</div>', '<div class="price-chart-spinner" style="height:24px"></div>').replace('<div id="item-details">', '<div id="item-info-container-frontend"></div><div id="item-details">'), routes(item)), c = spins.locator("#rx-item");
+    const seen = () => c.evaluate((e) => getComputedStyle(e).visibility === "visible"); await c.waitFor({ state: "attached" }); await spins.waitForTimeout(1500); check("the card waits while Roblox still draws", !await seen());
+    const from = await spins.evaluate(() => { document.querySelector("#item-info-container-frontend").append(document.createElement("p")); return Date.now(); }); await until(spins, "the card without the chart", seen);
+    const took = await spins.evaluate((t) => Date.now() - t, from); check("5 s after Roblox's facts it comes without the chart", took > 4500 && took < 8000, took); await spins.close();
+  });
 
   await part("a name that Roblox draws late", async () => {
     await b.set({ "items.recent": true }); // switched off further up

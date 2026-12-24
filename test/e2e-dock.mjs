@@ -94,9 +94,11 @@ try {
   await part("transactions", async () => {
     await go("https://www.roblox.com/transactions", PAGE(`<div id="content"><h1>My Transactions</h1><p>Roblox's table</p></div>`));
     await spend.waitFor();
-    const at = await spend.evaluate((b) => { let e = b; while (e.getRootNode() !== document) e = rxDeep.up(e); while (e.parentElement && !e.nextElementSibling) e = e.parentElement;
-      const r = b.getBoundingClientRect(), t = document.querySelector("h1").getBoundingClientRect(); return { next: e.nextElementSibling?.tagName, sameLine: r.top < t.bottom && r.bottom > t.top, button: [r.top, r.bottom], title: [t.top, t.bottom] }; });
-    check("transactions: the launcher is in the page, on the title's own line", await inPage(spend) && at.next === "H1" && at.sameLine, JSON.stringify(at));
+    // inside the title, right after its words (trades-money/page/titleButton.ts), so it is measured against the words and not against the whole heading
+    const at = await spend.evaluate((b) => { let e = b; while (e.getRootNode() !== document) e = rxDeep.up(e);
+      const h1 = document.querySelector("h1"), words = document.createRange(); words.selectNodeContents(h1.firstChild); const r = b.getBoundingClientRect(), t = words.getBoundingClientRect();
+      return { inTitle: e.parentElement === h1, sameLine: r.top < t.bottom && r.bottom > t.top, gap: r.left - t.right }; });
+    check("transactions: the launcher is in the page, on the title's own line, right after its words", await inPage(spend) && at.inTitle && at.sameLine && at.gap >= 0 && at.gap <= 40, JSON.stringify(at));
     await clearOf(page, "transactions, chat collapsed");
     await openChat(page);
     await clearOf(page, "transactions, chat open");
@@ -158,13 +160,14 @@ try {
 
   await part("friend requests", async () => {
     await go("https://www.roblox.com/users/friends#!/friend-requests", PAGE(`<div id="content"><h1>My Friends</h1><ul class="hlist avatar-cards"></ul></div>`, { meta: true }));
-    await button(/^Sort and filter/i).waitFor({ timeout: 8000 });
-    check("friends: the requests launcher is in the page", await inPage(button(/^Sort and filter/i)));
+    await button("All requests").waitFor({ timeout: 8000 });
+    check("friends: the requests launcher is in the page", await inPage(button("All requests")));
     await clearOf(page, "friends requests");
   });
 
   await part("catalog", async () => {
-    // 4. Catalog: "Block list" joins Roblox's own filter row (live markup, 2026-12-17)
+    // 4. Catalog: "Block list" joins Roblox's own filter row (live markup, 2026-12-17), in a window wide enough for it
+    await page.setViewportSize({ width: 1600, height: 800 });
     const cards = Array.from({ length: 6 }, (_, i) => `<div class="catalog-item-container"><div class="item-card-container"><a class="item-card-link" href="https://www.roblox.com/catalog/${100 + i}/x"><div class="item-card-name" title="Item ${i}">Item ${i}</div></a></div></div>`).join("");
     await go("https://www.roblox.com/catalog?Category=1", PAGE(`<div id="content"><div class="catalog-header"><div class="catalog-search-options-top-bar"><div class="catalog-search-options-filters" style="display:flex;gap:12px;align-items:center"><div><button class="filter-select btn-secondary-md" style="height:32px">All</button></div><div><button class="filter-select btn-secondary-md" style="height:32px">Sort</button></div></div></div></div><div id="results"><ul class="hlist item-cards-stackable">${cards}</ul></div></div>`, { meta: true }));
     const inRow = await button(/^Block list/).waitFor({ timeout: 15000 }).then(() => button(/^Block list/).evaluate((b) => { for (let e = b; e; e = rxDeep.up(e)) if (e.matches(".catalog-search-options-filters")) return true; return false; }), () => false);

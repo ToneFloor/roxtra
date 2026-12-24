@@ -65,6 +65,7 @@ try {
   await ctx.route(/tr\.rbxcdn\.com\/rv(\d+)\//, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG(({ 6: "#2e7d32", 17: "#1565c0", 18: "#6a1b9a" })[/rv(\d+)\//.exec(r.request().url())[1]] ?? "#000", /rv(\d+)\//.exec(r.request().url())[1]) }));
   await api(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => { friendsListCalls++; json(r, { data: [{ id: 101, name: "", displayName: "Zed Z" }, { id: 6, name: "", displayName: "" }, { id: 17, name: "", displayName: "Account Deleted" }, { id: 102, name: "", displayName: "Amy" }] }); });
   await api(/presence\.roblox\.com\/v1\/presence\/users$/, (r) => json(r, { userPresences: [] }));
+  await api(/apis\.roblox\.com\/search-landing-page-api\/v1\?/, (r) => json(r, { sorts: [] })); // the games played last, asked at the start of every Home (home/ask.feature.ts): no list, so the Continue row stays as it is
   await api(/users\.roblox\.com\/v1\/users\/authenticated$/, (r) => json(r, { id: 10, name: "me" }));
   await api(/users\.roblox\.com\/v1\/users$/, (r) => {
     const b = JSON.parse(r.request().postData()); usersPosts.push(b);

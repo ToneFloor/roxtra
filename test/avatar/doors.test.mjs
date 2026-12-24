@@ -20,6 +20,24 @@ test("save as a new outfit: only while the agreed look is still worn, once, with
   const lost = await save([A(1)], [A(1)], "lost"); assert.equal(lost.r.ok, false); assert.match(lost.r.text, /may be saved/); assert.equal(lost.sent.length, 1);
 });
 
+test("replace an outfit: an adjustment that goes away while the question is open stops it", async () => { // breaks if: an item that comes without its extras counts as unchanged. The list they agreed to did not name that loss
+  const head = (meta) => ({ ...A(1), ...(meta ? { meta } : {}) }), at = { version: 1, position: { X: 0, Y: 0.1, Z: 0 } };
+  const replace = async (worn, saved) => {
+    fakeChrome(); const page = fakePage(); document.head.append(page.el("meta", { name: "user-data", "data-userid": "5" }));
+    for (const m of document.head.children) m.dataset = { userid: "5" };
+    const look = (assets) => ({ playerAvatarType: "R15", assets, bodyColor3s: colors, scales }), now = { worn: [...worn], saved: [...saved] }, turn = (l) => l.length > 1 ? l.shift() : l[0];
+    const asked = fakeRoblox((q) => /users\/authenticated/.test(q.url) ? { json: { id: 5, name: "x", displayName: "x" } } : /avatar-rules/.test(q.url) ? { json: { wearableAssetTypes: [{ id: 8, name: "Hat", maxNumber: 3 }] } }
+      : /outfits\/9/.test(q.url) ? { json: q.method === "GET" ? { id: 9, name: "Old", ...look(turn(now.saved)) } : {} } : { json: look(turn(now.worn)) });
+    await startWorker(`export { worker } from "./features/avatar/worker";`);
+    const m = await load("features/avatar/api/outfits.shared.ts", { stub: { "ui/window.shared": "export const confirm = async () => true;" } }), r = await m.replaceOutfit({ signal: new AbortController().signal }, { id: 9, name: "Old" });
+    return [r.ok, asked.filter((q) => q.method !== "GET" && /outfits/.test(q.url)).length, r.text];
+  };
+  const two = [head(at), A(2)], bare = [A(1), A(2)];
+  assert.deepEqual((await replace([two], [[A(3)]])).slice(0, 2), [true, 1]);
+  const mine = await replace([two, bare], [[A(3)]]); assert.deepEqual(mine.slice(0, 2), [false, 0]); assert.match(mine[2], /changed your avatar in the meantime/);
+  const theirs = await replace([[A(3)]], [two, bare]); assert.deepEqual(theirs.slice(0, 2), [false, 0]); assert.match(theirs[2], /changed somewhere else/);
+});
+
 test("the area's worker opens item pages and answers the full editor", async () => {
   fakeChrome(); fakeRoblox(() => ({ json: {} }));
   const w = await startWorker(`export { worker } from "./features/avatar/worker";`), open = (token) => w.send("rx-editor-open", { token }, ROBLOX_TAB);

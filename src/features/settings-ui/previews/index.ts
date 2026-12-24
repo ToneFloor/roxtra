@@ -25,7 +25,7 @@ export function exampleValues(id: string, cur: Values, map: ReadonlyMap<string, 
 /** What streamer mode hides on Roblox while this example can still show a sample of it. */
 export function maskText(id: string, part: Part | undefined, hidden: readonly Part[]): string | null {
   const what = part === "trades" ? (hidden.includes("trades") ? "values on the standard Trades page" : hidden.includes("roxtra") ? "the Trade insights panel" : null)
-    : part && hidden.includes(part) ? (id === "playtime.chip" ? "playtime on game pages" : "this on Roblox") : null;
+    : part && hidden.includes(part) ? (id === "playtime.chip" ? "the playtime beside a game's title" : "this on Roblox") : null;
   return what && `Streamer mode masks ${what}. Only sample data appears here.`;
 }
 

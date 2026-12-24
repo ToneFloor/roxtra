@@ -24,6 +24,6 @@ export async function pressSave(e: Editor, bar: HTMLElement): Promise<void> {
   store.took(r.doc, mine);
   e.host({ rxEditor: "saved" });
   void cleared(e);
-  if (r.state === "nothing") return e.say("Roblox already has this avatar.", "good");
-  e.say(r.differs.length ? `Saved, but Roblox changed ${r.differs.join(" and ")}. The editor shows what Roblox has now.` : "Your avatar is saved.", r.differs.length ? "info" : "good");
+  if (r.state === "nothing") return e.say("Roblox already has this avatar", "good");
+  e.say(r.differs.length ? `Saved, but Roblox changed ${r.differs.join(" and ")}. The editor shows what Roblox has now.` : "Your avatar is saved", r.differs.length ? "info" : "good");
 }

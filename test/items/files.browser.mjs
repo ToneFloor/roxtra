@@ -33,7 +33,7 @@ await run("files", { "item.attributes": false }, async (b, check) => {
   await page.keyboard.press("ArrowRight"); await until(page, "Handle opens", async () => (await names()).length === 3); check("right arrow opens it", true);
   await box.getByRole("tab", { name: "Content" }).click(); await box.getByText("TextureId").waitFor(); check("Content lists what it uses", await box.getByText("MeshId").isVisible());
   await page.keyboard.press("Escape"); await until(page, "the window closes", async () => await page.getByRole("dialog").count() === 0);
-  await row.getByRole("button", { name: "Versions" }).click(); await row.getByText("v2").waitFor(); check("versions of your own item", await row.getByRole("button", { name: "Save version 1" }).isVisible());
+  await row.getByRole("button", { name: "Versions" }).click(); await row.getByText("v2").waitFor(); check("versions of your own item", await row.getByRole("button", { name: "Download version 1" }).isVisible());
   await b.set({ "item.versions": false }); await until(page, "Versions goes", async () => await row.getByRole("button", { name: "Versions" }).count() === 0); check("versions off, live", true);
   await b.set({ "item.versions": true }); await page.close();
 
@@ -43,6 +43,9 @@ await run("files", { "item.attributes": false }, async (b, check) => {
   await p2.getByRole("dialog").getByText("ROXTRA couldn't read this file.").waitFor(); check("a hostile file: said so, and the page goes on", true);
   check("someone else's item: no Versions", await r2.getByRole("button", { name: "Versions" }).count() === 0);
   await p2.close();
+  const p4 = await b.page("/catalog/5/Blue-hat", itemPage(), routes(undefined, { ...theirs, "https://assetdelivery.roblox.com/v2/assetId/*": async () => ({ status: 403, json: { errors: [] } }) }));
+  await p4.locator("#rx-item-tools").getByRole("button").first().click(); await p4.getByRole("alert").filter({ hasText: "Roblox doesn't share this file with your account." }).waitFor(); check("the icon beside the cart: a failure is said there too, not only in the card", true);
+  await p4.close();
 
   const cors = (json) => async () => ({ json, headers: { "access-control-allow-origin": "https://create.roblox.com" } });
   const p3 = await b.page("https://create.roblox.com/store/asset/5/Blue-hat", `${head(null)}<body><main><h1>Blue hat</h1><div id="get"><button>Get Model</button></div></main></body></html>`, {

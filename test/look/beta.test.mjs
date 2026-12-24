@@ -27,8 +27,8 @@ const press = async (label, meanwhile = () => {}) => { globalThis.answer = () =>
 const posts = () => sent.filter((q) => q.method === "POST").map((q) => q.body.programId);
 
 test("nothing changed: Leave and Join are sent", async () => {
-  await press("Leave"); assert.deepEqual([posts(), said], [[""], ["You left A."]]);
-  await press("Join"); assert.deepEqual([posts(), said.at(-1)], [["", "C"], "You joined C."]);
+  await press("Leave"); assert.deepEqual([posts(), said], [[""], ["You left A"]]);
+  await press("Join"); assert.deepEqual([posts(), said.at(-1)], [["", "C"], "You joined C"]);
 });
 for (const label of ["Leave", "Join"]) test(`${label}: another program was joined while the question was open: nothing is sent and the list is read again`, async () => {
   await press(label, () => { mine = "C"; });

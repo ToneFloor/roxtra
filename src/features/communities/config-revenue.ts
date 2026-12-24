@@ -4,7 +4,7 @@ import { revenueView } from "../trades-money/public";
 import { funds, groupRevenue, groupTransactions } from "./api";
 import type { Tools } from "./config-tabs";
 
-const TYPES = [["Sale", "Sales"], ["EngagementPayout", "Engagement payouts"], ["AdsRevsharePayout", "Immersive ads"], ["SubscriptionsRevsharePayout", "Subscriptions"], ["PublishingAdvanceRebates", "Publishing advance rebates"], ["AffiliateSale", "Affiliate sales"]] as const;
+const TYPES = [["Sale", "Sales"], ["EngagementPayout", "Daily engagement rewards"], ["AdsRevsharePayout", "Immersive ads"], ["SubscriptionsRevsharePayout", "Subscriptions"], ["PublishingAdvanceRebates", "Publishing advance rebates"], ["AffiliateSale", "Affiliate sales"]] as const;
 export async function revenue(c: Tools): Promise<HTMLElement> {
   const view = revenueView({
     label: `community-${c.gid}`, types: TYPES, currency: c.page.get("money.currency"), availableLabel: "Funds available", availableShort: "Funds", flip: ["GroupPayout"], // a payout leaves the community

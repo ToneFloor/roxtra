@@ -37,7 +37,7 @@ await checks(() => b.close(), {
   async "Custom hides only what is ticked"() {
     const parts = Object.fromEntries(["robux", "ownName", "friends", "chat", "groups", "amounts", "trades", "servers", "personal", "roxtra"].map((x) => [`streamer.p.${x}`, x === "chat"]));
     await b.set({ "streamer.preset": "custom", ...parts });
-    const p = await page(); await until(() => style(p.locator("#chat-container"), "filter"), /blur/, "chat"); assert.equal(await style(robux(p), "visibility"), "visible");
+    const p = await page(); await until(() => style(p.locator("#chat-container"), "filter"), /blur/, "chat"); await until(() => style(robux(p), "visibility"), "visible", "the balance"); // the page starts with the masks of the page before, until the settings are read
     await b.set({ "streamer.p.chat": false }); await until(() => style(p.locator("#chat-container"), "filter"), "none", "nothing ticked"); await until(() => pill(p).count(), 0, "no pill without a mask"); await p.close();
   },
   async "turned off elsewhere: the next page starts clean"() {

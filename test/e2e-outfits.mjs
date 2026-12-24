@@ -131,7 +131,7 @@ try {
   check("detail: larger render loaded", d.render);
   const total = Number(/R\$ ([\d,]+)/.exec(d.big)[1].replace(/,/g, ""));
   check("detail: total cost counts the Limited at resale (>= 900) and is a lower bound (+)", total >= 900 && d.big.endsWith("+"), d.big);
-  check("detail: breakdown names Limited, off sale and not-found items", /Limited at lowest resale/.test(d.sub) && /off sale/.test(d.sub) && /not found in the catalog/.test(d.sub), d.sub);
+  check("detail: breakdown names Limited, off sale and not-found items", /Limited at lowest resale/.test(d.sub) && /off sale/.test(d.sub) && /not found on the Marketplace/.test(d.sub), d.sub);
   check("detail: off-sale items are never labelled Free", d.prices.length > 0 && !d.prices.includes("Free") && d.prices.includes("Off sale"), JSON.stringify(d.prices));
   await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, "outfits-detail.png") });
@@ -200,7 +200,7 @@ try {
   });
   stats.list = 0;
   await page.hover("#t-link");
-  const peek = page.locator("#rx-peek:popover-open"), show = peek.getByRole("button", { name: "Show outfits", exact: true }), tiles = peek.locator('a.tile[href*="#rx-outfit-"]');
+  const peek = page.locator("#rx-peek:popover-open"), show = peek.getByRole("button", { name: "View outfits", exact: true }), tiles = peek.locator('a.tile[href*="#rx-outfit-"]');
   await show.waitFor({ timeout: 20000 });
   await page.waitForTimeout(1500);
   check("peek: outfits row present, no outfit list requested until clicked", stats.list === 0);

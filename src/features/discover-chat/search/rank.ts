@@ -1,7 +1,9 @@
 // What the suggestions show, in which order, and how Roblox's four searches are read. No DOM, no network.
+import { players, robux, short } from "../../../core/format";
+import { currentPrice, parseDetails } from "../../items/public";
 import { rowsOf } from "../notify/model";
 import { posInt, str, type Sug } from "./people";
-import { count, matchScore, slug } from "./text";
+import { matchScore, slug } from "./text";
 
 export const SECTIONS = ["friends", "users", "games", "groups", "items"] as const;
 export type SectionId = (typeof SECTIONS)[number];
@@ -28,7 +30,6 @@ export const stepSelection = (len: number, at: number, dir: 1 | -1): number => l
 // ── the four searches ──
 type Row = Record<string, unknown>;
 const n = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
-const robux = (v: number) => `R$ ${Math.round(v).toLocaleString("en-US")}`;
 const verified = (yes: unknown) => yes === true ? { badge: "Verified" } : {};
 const omni = (v: unknown, type: string): Row[] | null => rowsOf(v, "searchResults")?.flatMap((g) => rowsOf(g, "contents") ?? []).filter((c) => !c["contentType"] || c["contentType"] === type) ?? null;
 
@@ -39,16 +40,16 @@ function user(c: Row, q: string): Sug | null {
 function game(c: Row, q: string): Sug | null {
   const id = posInt(c["rootPlaceId"]), universe = posInt(c["universeId"] ?? c["contentId"]), title = str(c["name"], 100), up = n(c["totalUpVotes"]) ?? 0, all = up + (n(c["totalDownVotes"]) ?? 0), playing = n(c["playerCount"]), path = str(c["canonicalUrlPath"], 200);
   if (!id || !title || c["isSponsored"] === true) return null; // an advert is no suggestion
-  return { key: `game:${id}`, kind: "game", id, title, sub: [playing === null ? "" : `${count(playing)} playing`, all > 0 ? `${Math.round(up / all * 100)}% liked` : "", str(c["creatorName"], 40)].filter(Boolean).join(" · "), score: matchScore(q, title),
+  return { key: `game:${id}`, kind: "game", id, title, sub: [playing === null ? "" : `${players(playing)} playing`, all > 0 ? `${Math.round(up / all * 100)}% liked` : "", str(c["creatorName"], 40)].filter(Boolean).join(" · "), score: matchScore(q, title),
     href: /^\/games\/\d+(\/[\w-]*)?$/.test(path) ? path : `/games/${id}/${slug(title)}`, ...(universe ? { thumb: { type: "game", id: universe } } : {}) };
 }
 function group(g: Row, q: string): Sug | null {
   const id = posInt(g["id"]), title = str(g["name"], 100), members = n(g["memberCount"]);
-  return id && title ? { key: `group:${id}`, kind: "group", id, title, sub: members === null ? "" : `${count(members)} members`, score: matchScore(q, title), href: `/communities/${id}/${slug(title)}`, thumb: { type: "group", id }, ...verified(g["hasVerifiedBadge"]) } : null;
+  return id && title ? { key: `group:${id}`, kind: "group", id, title, sub: members === null ? "" : `${short(members)} ${members === 1 ? "member" : "members"}`, score: matchScore(q, title), href: `/communities/${id}/${slug(title)}`, thumb: { type: "group", id }, ...verified(g["hasVerifiedBadge"]) } : null;
 }
 export function priceText(d: Row): string {
-  const limited = Array.isArray(d["itemRestrictions"]) && d["itemRestrictions"].some((x) => x === "Limited" || x === "LimitedUnique" || x === "Collectible"), resale = n(d["lowestResalePrice"]);
-  if (limited) return resale === null ? "Limited" : `Limited · from ${robux(resale)}`;
+  const limited = Array.isArray(d["itemRestrictions"]) && d["itemRestrictions"].some((x) => x === "Limited" || x === "LimitedUnique" || x === "Collectible");
+  if (limited) { const i = parseDetails(d), from = i && currentPrice(i); return from ? `Limited · from ${robux(from)}` : "Limited"; }
   if (d["isOffSale"] === true || d["priceStatus"] === "Off Sale") return "Off sale";
   const p = n(d["lowestPrice"]) ?? n(d["price"]);
   return p === 0 || (p === null && d["priceStatus"] === "Free") ? "Free" : p === null ? "" : robux(p);

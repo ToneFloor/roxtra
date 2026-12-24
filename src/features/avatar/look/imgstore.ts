@@ -8,7 +8,7 @@ export function cleanImgStore(raw: unknown, now: number): ImgStore {
   const out: ImgStore = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   for (const [id, v] of Object.entries(raw as Record<string, Partial<ImgEntry> | null>)) {
-    if (/^[1-9]\d{0,14}$/.test(id) && v && typeof v.k === "string" && v.k && imageOk(v.u) && typeof v.t === "number" && now - v.t <= IMG_KEEP_MS && v.t <= now + 60_000) out[id] = { k: v.k, u: v.u, t: v.t };
+    if (/^[1-9]\d{0,15}$/.test(id) && v && typeof v.k === "string" && v.k && imageOk(v.u) && typeof v.t === "number" && now - v.t <= IMG_KEEP_MS && v.t <= now + 60_000) out[id] = { k: v.k, u: v.u, t: v.t };
   }
   return out;
 }

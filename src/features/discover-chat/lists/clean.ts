@@ -1,11 +1,13 @@
 // Small checks for anything that comes from storage, a file or Roblox.
-export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+/** The number itself, 0 for anything else. */
 export const num = (v: unknown): number => typeof v === "number" && Number.isFinite(v) ? v : 0;
-export const text = (v: unknown, max: number): string => typeof v === "string" ? v.trim().slice(0, max) : "";
-/** A Roblox id, as a number or as digits. */
+/** Trimmed again after the cut: read twice, it must stay the same. */
+export const text = (v: unknown, max: number): string => typeof v === "string" ? v.trim().slice(0, max).trimEnd() : "";
+/** A Roblox id, from a number or plain digits. */
 export function posId(v: unknown): number | null {
-  const n = typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : v;
-  return typeof n === "number" && Number.isSafeInteger(n) && n > 0 ? n : null;
+  if (typeof v === "string") return /^\d{1,15}$/.test(v) ? posId(Number(v)) : null;
+  return Number.isSafeInteger(v) && (v as number) > 0 ? v as number : null;
 }
 /** Saved data is there but is not what it should be. It is kept as it is: never read as empty, never written over. */
 export class Unreadable extends Error {

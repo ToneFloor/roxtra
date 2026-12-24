@@ -1,51 +1,81 @@
-// One fresh login ticket per launch, asked the way Roblox's own launcher asks. It is never logged, stored or kept.
-// Not through core/net: the answer is a header, the request carries a signature, and nothing about it may be cached or repeated.
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js 58242-58260 + 58440-58530 (client assertion, CSRF handshake), 20911-20935 + 21155-21420 (the bound token: v1|sha256(body)|time|sign(hash|time|url|METHOD)|sign(|time|url|METHOD)).
+// One fresh login ticket for one launch. The ticket, the client assertion and the key are a login: they go to the caller or into the request and nowhere
+// else, no log, no storage, no error text. So not core/net, which may cache, repeat or report.
 import { TICKET_URL, ticketFrom } from "./uri";
 
-const ASSERTION_URL = "https://auth.roblox.com/v1/client-assertion/", ASSERTION_MS = 1500;
-/** A click counts for 5 seconds: the link must open inside them. */
-export const TICKET_BUDGET_MS = 3800;
+/** From the press. Chromium blocks a link to an app 5 s after it; the rest is for a busy computer. */
+export const TICKET_BUDGET_MS = 4000;
+const ASSERTION_MS = 1500, KEY_MS = 400; // both can be missing: they must leave time for the ticket
+const ASSERTION_URL = "https://auth.roblox.com/v1/client-assertion/";
 
-const base64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)));
-const asked = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-
-/** Roblox ties a login to a key pair in its own database. null: this browser has none. */
-async function readKey(): Promise<CryptoKey | null> {
-  const meta = document.querySelector('meta[name="hardware-backed-authentication-data"]'), at = (k: string) => meta?.getAttribute(`data-hba-indexed-db-${k}`);
-  const name = at("name"), store = at("obj-store-name"), key = at("key-name");
-  if (!name || !store || !key) return null;
-  const info = (await indexedDB.databases()).find((d) => d.name === name);
-  if (!info) return null; // never create Roblox's database
-  const open = indexedDB.open(name, info.version);
-  open.onupgradeneeded = () => open.transaction?.abort();
-  const db = await asked(open);
-  try { const pair = await asked<unknown>(db.transaction(store, "readonly").objectStore(store).get(key)), k = (pair as CryptoKeyPair | undefined)?.privateKey; return k instanceof CryptoKey ? k : null; }
-  finally { db.close(); }
+/** What `run` gives, or null when it fails, after `ms`, or when `outer` ends. Its signal ends with it in every case. */
+function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, outer?: AbortSignal): Promise<T | null> {
+  if (outer?.aborted) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const stop = new AbortController();
+    const end = (v: T | null) => { clearTimeout(timer); outer?.removeEventListener("abort", none); resolve(v); stop.abort(); };
+    const none = () => end(null), timer = setTimeout(none, ms);
+    outer?.addEventListener("abort", none);
+    run(stop.signal).then(end, none);
+  });
 }
 
-/** The signature Roblox wants on this one request, or nothing without a key. */
+/** What a database request ends with, null when it fails. */
+const outcome = <T>(r: IDBRequest<T>) => new Promise<T | null>((go) => { r.onsuccess = r.onerror = () => go(r.error ? null : r.result); });
+
+/** The key Roblox tied this login to, if it did. */
+async function loginKey(signal: AbortSignal): Promise<CryptoKey | null> {
+  const at = document.querySelector<HTMLElement>('meta[name="hardware-backed-authentication-data"]')?.dataset;
+  const name = at?.["hbaIndexedDbName"], store = at?.["hbaIndexedDbObjStoreName"], entry = at?.["hbaIndexedDbKeyName"];
+  if (!name || !store || !entry || !(await indexedDB.databases()).some((d) => d.name === name) || signal.aborted) return null; // opening a missing one would make it
+  const opening = indexedDB.open(name);
+  opening.onupgradeneeded = () => opening.transaction?.abort(); // deleted since we looked: don't make it
+  const db = await outcome(opening);
+  if (!db) return null;
+  // nobody may be waiting any more, here or while it reads: an open one would block Roblox's own upgrade
+  const close = () => db.close();
+  signal.addEventListener("abort", close, { once: true });
+  try {
+    if (signal.aborted) return null;
+    const pair: { privateKey?: CryptoKey } | null | undefined = await outcome(db.transaction(store).objectStore(store).get(entry));
+    return pair?.privateKey ?? null;
+  } finally { close(); }
+}
+
+const utf8 = (s: string) => new TextEncoder().encode(s);
+const base64 = (b: ArrayBuffer) => btoa(Array.from(new Uint8Array(b), (n) => String.fromCharCode(n)).join(""));
+/** The signature for exactly this request. No key, or one that can't sign: no header, and Roblox decides. */
 export async function boundAuthHeader(url: string, method: string, body: string, key: CryptoKey | null, now = Date.now()): Promise<Record<string, string>> {
   if (!key) return {};
-  const utf8 = new TextEncoder(), time = String(Math.floor(now / 1000)), rest = `|${time}|${url}|${method.toUpperCase()}`;
-  const hash = base64(await crypto.subtle.digest("SHA-256", utf8.encode(body)));
-  const sign = async (s: string) => base64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8.encode(s)));
-  return { "x-bound-auth-token": ["v1", hash, time, ...await Promise.all([sign(hash + rest), sign(rest)])].join("|") };
+  try {
+    const hash = base64(await crypto.subtle.digest("SHA-256", utf8(body))), time = Math.floor(now / 1000), rest = `|${time}|${url}|${method.toUpperCase()}`;
+    const proofs = await Promise.all([hash + rest, rest].map((s) => crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8(s))));
+    return { "x-bound-auth-token": ["v1", hash, time, ...proofs.map(base64)].join("|") };
+  } catch { return {}; }
 }
 
-/** null: signed out, refused, or not here before `until`. */
+const signed = async (url: string, method: string, key: CryptoKey | null, signal: AbortSignal, body?: string, headers?: Record<string, string>): Promise<Response> =>
+  fetch(url, { method, credentials: "include", cache: "no-store", signal, headers: { ...headers, ...await boundAuthHeader(url, method, body ?? "", key) }, ...(body !== undefined && { body }) });
+
+/** What the ticket request says: the client assertion, or nothing when Roblox gives none. */
+async function proof(key: CryptoKey | null, signal: AbortSignal): Promise<{ clientAssertion?: string }> {
+  const r = await signed(ASSERTION_URL, "GET", key, signal);
+  const { clientAssertion } = Object(r.ok && await r.json()) as Record<string, unknown>;
+  return clientAssertion && typeof clientAssertion === "string" ? { clientAssertion } : {};
+}
+
+async function ask(signal: AbortSignal): Promise<string | null> {
+  const key = await within(KEY_MS, loginKey, signal), body = JSON.stringify(await within(ASSERTION_MS, (s) => proof(key, s), signal) ?? {});
+  const send = async (csrf: string | undefined, again: boolean): Promise<string | null> => {
+    const r = await signed(TICKET_URL, "POST", key, signal, body, { "Content-Type": "application/json", ...(csrf && { "X-CSRF-TOKEN": csrf }) });
+    if (r.ok) return ticketFrom(r.headers);
+    const fresh = again && r.status === 403 && r.headers.get("x-csrf-token");
+    return fresh ? send(fresh, false) : null; // once: a second 403 is a no
+  };
+  return send(document.querySelector<HTMLElement>('meta[name="csrf-token"]')?.dataset["token"], true);
+}
+
+/** null for every failure, and at `until` (like Date.now()) at the latest. Never rejects. */
 export async function fetchTicket(until = Date.now() + TICKET_BUDGET_MS): Promise<string | null> {
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), Math.max(0, until - Date.now()));
-  try {
-    const key = await readKey().catch(() => null);
-    const ask = async (url: string, method: "GET" | "POST", body: string, extra: Record<string, string> = {}, signal: AbortSignal = stop.signal) =>
-      fetch(url, { method, credentials: "include", cache: "no-store", signal, ...(method === "POST" ? { body } : {}), headers: { ...await boundAuthHeader(url, method, body, key), ...extra } });
-    const assertion = await ask(ASSERTION_URL, "GET", "", {}, AbortSignal.any([stop.signal, AbortSignal.timeout(ASSERTION_MS)])).then(async (r) => r.ok ? (await r.json() as { clientAssertion?: unknown }).clientAssertion : null).catch(() => null);
-    const body = typeof assertion === "string" ? JSON.stringify({ clientAssertion: assertion }) : "{}";
-    const post = (token: string) => ask(TICKET_URL, "POST", body, { "Content-Type": "application/json", ...(token ? { "X-CSRF-TOKEN": token } : {}) });
-    let r = await post(document.querySelector<HTMLElement>('meta[name="csrf-token"]')?.dataset["token"] ?? "");
-    const fresh = r.status === 403 ? r.headers.get("x-csrf-token") : null;
-    if (fresh) r = await post(fresh); // the handshake, once
-    return r.ok ? ticketFrom(r.headers) : null;
-  } catch { return null; } finally { clearTimeout(timer); }
+  const left = until - Date.now();
+  return left > 0 ? within(left, ask) : null;
 }

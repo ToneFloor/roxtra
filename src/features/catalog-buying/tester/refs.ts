@@ -1,14 +1,34 @@
-// Asset and bundle ids out of pasted text. Pure, and without imports: public.ts hands it to other areas.
+// Item and bundle ids out of pasted text. It imports nothing: other areas and the worker read it through public.ts.
 export type Ref = { id: number; kind: "asset" | "bundle" };
-export const MAX_REFS = 30;
-/** Numbers, item, bundle and library links in any language, Creator Store links, `?id=` links and `rbxassetid://`. In order, each once, at most 30. */
-export function parseRefs(text: string): Ref[] {
-  const out = new Map<string, Ref>();
-  for (const t of String(text ?? "").split(/[\s,;]+/)) {
-    const bundle = /\/bundles\/(\d+)/i.exec(t);
-    const m = /^(\d{1,19})$/.exec(t) ?? bundle ?? /\/(?:catalog|library|store\/asset|marketplace\/asset|creations\/(?:store|catalog))\/(\d+)/i.exec(t) ?? /rbxassetid:\/\/(\d+)/i.exec(t) ?? /[?&](?:id|assetId)=(\d+)/i.exec(t);
-    const id = Number(m?.[1]), kind = m && m === bundle ? "bundle" : "asset";
-    if (Number.isSafeInteger(id) && id > 0 && out.size < MAX_REFS) out.set(kind + id, { id, kind });
+/** The most from one paste: a whole outfit with room to spare. Each id can cost a lookup. */
+export const MAX_REFS = 50;
+
+/** The first form that fits a word decides. Always the whole number: not the "1" of "1.5" or the "12" of "12abc". */
+const FORMS: readonly (readonly [Ref["kind"], RegExp])[] = [
+  ["asset", /^(\d{1,19})$/],
+  ["bundle", /\/bundles\/(\d+)(?!\w|\.\d)/i],
+  ["asset", /\/(?:catalog|library|store\/asset|marketplace\/asset|creations\/store)\/(\d+)(?!\w|\.\d)/i],
+  ["asset", /rbxassetid:\/\/(\d+)(?!\w|\.\d)/i],
+  ["asset", /[?&](?:asset)?id=(\d+)(?!\w|\.\d)/i],
+];
+function refOf(word: string): Ref | null {
+  for (const [kind, form] of FORMS) {
+    const found = form.exec(word);
+    if (!found) continue;
+    const id = Number(found[1]);
+    return Number.isSafeInteger(id) && id > 0 ? { id, kind } : null;
   }
-  return [...out.values()];
+  return null;
 }
+
+/** `refs`: the first MAX_REFS different ones. `rest`: those after them. */
+export function takeRefs(text: string | null | undefined): { refs: Ref[]; rest: Ref[] } {
+  const all = new Map<string, Ref>();
+  for (const [word] of `${text ?? ""}`.matchAll(/[^\s,;]+/g)) {
+    const ref = refOf(word), key = ref && ref.kind + ref.id;
+    if (key && !all.has(key)) all.set(key, ref);
+  }
+  const list = [...all.values()];
+  return { refs: list.slice(0, MAX_REFS), rest: list.slice(MAX_REFS) };
+}
+export const parseRefs = (text: string | null | undefined): Ref[] => takeRefs(text).refs;

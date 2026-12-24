@@ -24,7 +24,7 @@ export function rolMetaAfter(m: RolMeta, now: number, o: RolOutcome): RolMeta {
 }
 
 /** Lots of room for the real table (a few thousand rows), none for one that would fill the disk. */
-export const ROL_TABLE_LIMITS = { rows: 50_000, cells: 32, cellChars: 200, bytes: 8 * 1024 * 1024 } as const;
+export const ROL_TABLE_LIMITS = { rows: 50_000, cells: 32, cellChars: 200, bytes: 8_388_608 } as const;
 /** The rows when every one is `asset id -> [plain cells]` within the limits, else null: a bad table is never stored. */
 export function checkRolimonsItems(items: unknown): Record<string, unknown[]> | null {
   if (!items || typeof items !== "object" || Array.isArray(items)) return null;

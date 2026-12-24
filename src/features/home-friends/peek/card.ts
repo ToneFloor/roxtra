@@ -1,7 +1,6 @@
 // The hover card itself: who a player is and what they wear, or what a community is. Public Roblox data, read once per card and kept a few minutes.
-// Community card derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:177938-178160
 import { h, type Ctx } from "../../../core";
-import { date, short } from "../../../core/format";
+import { date, many, short } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { whoIs, type Life } from "../../../core/net";
 import { button, enter, exit, mask, mount, tip } from "../../../ui";
@@ -37,9 +36,10 @@ const CSS = `.card{box-sizing:border-box;width:${WIDTH}px;max-width:calc(100vw -
 .who{display:grid;gap:2px;min-width:0;flex:1}.name{font-size:16px;line-height:22px;font-weight:700;color:var(--rx-text-strong)}.name,.at,.st{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.at,.st{font-size:13px;line-height:18px}.st::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;vertical-align:1px;background:var(--dot)}
 .at a{color:inherit}.tags{display:flex;flex-wrap:wrap;gap:6px}
 .items{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.items>a{aspect-ratio:1;border-radius:var(--rx-r1);overflow:hidden;background:var(--rx-surface-3);transition:background-color var(--rx-dur-1) var(--rx-ease)}.items>a:hover{background:var(--rx-hover)}.items>a:focus-visible{outline:2px solid var(--rx-focus);outline-offset:1px}.items img{display:block;width:100%;height:100%}
-.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;font-size:12px}.foot>span:first-child{display:flex;align-items:center;gap:8px}.dots{display:flex;gap:3px}.dots>i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--rx-line)}
-.stats{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}.stats b{color:var(--rx-text-strong)}.say{margin:0;white-space:pre-line;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4}
-.shout{display:grid;gap:4px;padding:10px 12px;border-radius:var(--rx-r2);background:var(--rx-surface-3)}.shout>.say{-webkit-line-clamp:3}`;
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px}.foot>a{margin-inline-start:auto}.acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.dots{display:flex;gap:3px}.dots>i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--rx-line)}
+.say{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;margin:0;font-size:13px;line-height:1.45;overflow-wrap:break-word;white-space:pre-wrap}
+.in{grid-template-columns:minmax(0,1fr)}.counts{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:var(--rx-text-muted)}.counts b{color:var(--rx-text-strong)}
+.shout{border:1px solid var(--rx-line);border-radius:var(--rx-r2);padding:10px 12px}.shout>.by{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:12px;line-height:16px}.by>b{min-width:0;overflow-wrap:break-word}.by>span{flex:none}`;
 
 export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolean, close: () => void): Card {
   const host = h("div", { id: "rx-peek", popover: "manual", style: "position:fixed;inset:auto;margin:0;padding:0;border:0;background:none;overflow:visible;color-scheme:inherit" });
@@ -62,17 +62,27 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
     host.style.left = `${Math.round(spot.left)}px`; host.style.top = `${Math.round(spot.top)}px`;
     panel.style.transformOrigin = `${Math.round(Math.max(0, Math.min((a.left + a.right) / 2 - spot.left, size.w)))}px ${spot.top < a.top ? "bottom" : "top"}`;
   };
-  let due = 0;
-  const soon = () => { due ||= requestAnimationFrame(() => { due = 0; settle(); }); };
-  const size = new ResizeObserver(soon), page = new MutationObserver((seen) => { if (seen.some((r) => r.target !== host)) soon(); }); // Roblox may open or move its card after ours
+  let due = 0, later = 0, last = 0;
+  const soon = () => { due ||= requestAnimationFrame(() => { due = 0; last = performance.now(); settle(); }); };
+  /** Roblox may open or move its card after ours. Seen at once, then ten times a second while the page keeps changing. */
+  const moved = () => { const ms = last + 100 - performance.now(); if (ms <= 0) soon(); else later ||= window.setTimeout(() => { later = 0; soon(); }, ms); };
+  const size = new ResizeObserver(soon), page = new MutationObserver((seen) => { if (seen.some((r) => r.target !== host)) moved(); });
 
   const words = (t: string) => h("p", { class: "muted" }, t);
+  /** Into `el` once it has really loaded. No picture, a failure or a closed card: `el` stays empty. */
+  const fill = async (life: Life, el: HTMLElement, src: Promise<string | null>) => {
+    const url = await src.catch(() => null);
+    if (!url || life.signal.aborted) return;
+    const img = h("img", { alt: "" });
+    img.addEventListener("load", () => { el.append(img); void enter(img, { from: "fade" }); }, { once: true, signal: life.signal });
+    img.src = url;
+  };
   const picture = (life: Life, src: Promise<string | null>, part: string, square = false) => {
     const el = mask(h("span", { class: `pic${square ? " square" : ""}` }), part);
-    src.then((url) => { if (!url || life.signal.aborted) return; const img = h("img", { alt: "", src: url }); img.onload = () => { el.append(img); void enter(img, { from: "fade" }); }; }, () => {});
+    void fill(life, el, src);
     return el;
   };
-  const more = (text: string, href: string) => button({ label: text, href, kind: "quiet", size: "s" }).el;
+  const more = (text: string, href: string) => button({ label: text, href, size: "s" }).el;
 
   // ── a player ──
   async function player(life: Life, user: number): Promise<HTMLElement> {
@@ -98,17 +108,19 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
       tags.length > 0 && h("div", { class: "tags" }, tags.map((t) => { const chip = badge(t.label, t.kind === "banned" ? { tone: "bad" } : { color: t.color }); if (t.kind === "custom") return mask(tip(chip, "friends", t.tooltip), "friends"); chip.title = t.tooltip; return chip; })),
       !look ? words("Couldn't load what they wear.") : !items.length ? words("Only the default look: no accessories or clothing.") : h("div", { class: "items" }, items.slice(0, SHOWN).map((a) => {
         const tile = h("a", { href: `https://www.roblox.com/catalog/${a.id}`, title: a.name, "aria-label": a.name });
-        thumb(life, "assets", a.id).then((src) => { if (src && !life.signal.aborted) { const img = h("img", { alt: "", src }); img.onload = () => { tile.append(img); void enter(img, { from: "fade" }); }; } }, () => {});
+        void fill(life, tile, thumb(life, "assets", a.id));
         return tile;
       })),
-      h("div", { class: "foot muted" }, h("span", null, [look?.type, look && `${all} item${all === 1 ? "" : "s"}`].filter(Boolean).join(" · "), look?.colors && h("span", { class: "dots", "aria-hidden": "true" }, colorList(look.colors).map((c) => h("i", { title: c.label, style: { background: c.hex } })))), more("View profile", url)));
+      look && h("div", { class: "foot muted" }, [look.type, many(all, "item")].filter(Boolean).join(" · "), look.colors && h("span", { class: "dots", "aria-hidden": "true" }, colorList(look.colors).map((c) => h("i", { title: c.label, style: { background: c.hex } })))));
+    const acts = h("div", { class: "acts" }, more("View profile", url)), row = h("div", null, acts);
+    el.append(row);
     if (ctx.get("peek.outfits")) {
-      const row = h("div"), open = button({ label: "Show outfits", kind: "normal", size: "s", wide: true, onPress: () => {
-        const place = h("div"), title = h("div", { class: "muted" }, "Outfits");
-        void swap(row, h("div", { class: "in" }, title, place));
-        outfitsPanel({ ...ctx, signal: life.signal }, place, { userId: user, prices: () => false, compact: true, onLabel: (t) => { title.textContent = t; } }).catch(() => { title.textContent = "Couldn't load the outfits."; });
+      const open = button({ label: "View outfits", size: "s", onPress: () => {
+        const place = h("div"), title = h("span", null, "Outfits");
+        void swap(row, h("div", { class: "in" }, h("div", { class: "foot muted" }, title, more("View profile", url)), place));
+        outfitsPanel(ctx, place, { life: life.signal, userId: user, prices: () => false, compact: true, onLabel: (t) => { title.textContent = t; } }).catch(() => { title.textContent = "Couldn't load the outfits."; });
       } });
-      row.append(open.el); el.append(row);
+      acts.append(open.el);
     }
     return el;
   }
@@ -116,17 +128,34 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
   // ── a community ──
   async function community(life: Life, group: number): Promise<HTMLElement> {
     const g = await loadGroup(life, group);
-    if (!g) throw new Error("no such community");
-    const stat = (n: number | null, what: string, title: string) => n !== null && h("span", { title: `${n.toLocaleString("en-US")} ${title}` }, h("b", null, short(n)), ` ${what}`), made = date(g.created);
-    const facts = [g.verified && "Verified", g.locked ? "Locked" : g.publicEntry === false && "Join by request"].filter(Boolean).join(" · ");
-    return mask(h("div", { class: "in" },
-      h("div", { class: "top" }, picture(life, groupIcon(life, group), "groups", true), h("div", { class: "who" }, tip(h("div", { class: "name" }, g.name), "groups", g.name),
-        h("div", { class: "at muted" }, g.owner ? ["By ", h("a", { href: `https://www.roblox.com/users/${g.owner.id}/profile` }, `@${g.owner.name}`)] : "No owner"),
-        facts && h("div", { class: "at muted" }, facts))),
-      h("div", { class: "stats muted" }, stat(g.members, "members", "members"), stat(g.visits, "visits", "visits on its public games (first 100)"), made && h("span", null, `Created ${made}`)),
-      g.description && h("p", { class: "say" }, g.description),
-      g.shout && h("div", { class: "shout" }, h("div", { class: "muted" }, ["Shout", g.shout.poster && ` by ${g.shout.poster}`, g.shout.updated && ` · ${date(g.shout.updated)}`]), h("p", { class: "say" }, g.shout.body)),
-      h("div", { class: "foot muted" }, h("span"), more("View community", `https://www.roblox.com/communities/${group}`))), "groups");
+    if (!g) throw new Error("nothing known");
+    const by = h("div", { class: "at muted" }, g.owner ? "Owned by " : "Nobody owns this community");
+    if (g.owner) by.append(h("a", { href: `https://www.roblox.com/users/${g.owner.id}/profile` }, g.owner.name ? `@${g.owner.name}` : `User ${g.owner.id}`));
+    const who = h("div", { class: "who" }, tip(h("div", { class: "name" }, g.name), "groups", g.name), by), el = h("div", { class: "in" }, h("div", { class: "top" }, picture(life, groupIcon(life, group), "groups", true), who));
+
+    const marks: string[] = [];
+    if (g.verified) marks.push("Verified");
+    if (g.locked) marks.push("Locked"); // nobody can ask either
+    else if (g.publicEntry === false) marks.push("Needs a join request");
+    if (marks.length) el.append(h("div", { class: "tags" }, marks.map((m) => badge(m))));
+
+    const facts = h("ul", { class: "counts" }), made = date(g.created);
+    for (const [n, word, note] of [[g.members, "member", ""], [g.visits, "visit", ", counting only the first 100 public games"]] as const) {
+      if (n === null) continue; // Roblox did not say
+      const exact = many(n, word);
+      facts.append(tip(h("li", null, h("b", null, short(n)), ` ${exact.split(" ").pop()}`), "groups", exact + note));
+    }
+    if (made) facts.append(h("li", null, "Created ", h("b", null, made)));
+    if (facts.childElementCount) el.append(facts);
+
+    const say = (text: string) => h("p", { class: "say" }, text);
+    if (g.description) el.append(say(g.description));
+    if (g.shout) {
+      const { poster, updated, body } = g.shout, day = date(updated);
+      el.append(h("div", { class: "shout" }, h("div", { class: "by muted" }, h("b", null, poster ? `Shout from ${poster}` : "Shout"), day && h("span", null, day)), say(body)));
+    }
+    el.append(h("div", { class: "acts" }, more("View community", `https://www.roblox.com/communities/${group}`)));
+    return mask(el, "groups");
   }
 
   const card: Card = {
@@ -134,7 +163,11 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
     isOpen: () => !!link,
     focused: () => host.matches(":focus-within"),
     enter() { const first = [...panel.querySelectorAll<HTMLElement>("a[href],button:not(:disabled)")].find((el) => el.checkVisibility()); first?.focus({ preventScroll: true }); return !!first; },
-    inNative: (x, y) => !!link && natives(link).some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom),
+    inNative(x, y) {
+      if (!link) return false;
+      for (const b of natives(link)) if (!(x < b.left || x > b.right || y < b.top || y > b.bottom)) return true;
+      return false;
+    },
     open(a, who) {
       stop.abort(); stop = new AbortController(); shut++;
       const life: Life = { signal: AbortSignal.any([stop.signal, ctx.signal]) };
@@ -154,7 +187,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
     },
     close() {
       if (!link) return;
-      link = null; stop.abort(); size.disconnect(); page.disconnect(); cancelAnimationFrame(due); due = 0;
+      link = null; stop.abort(); size.disconnect(); page.disconnect(); cancelAnimationFrame(due); clearTimeout(later); due = later = 0;
       const now = ++shut;
       void exit(panel, { to: "scale", remove: false }).then(() => { if (now === shut && host.matches(":popover-open")) { host.hidePopover(); box.replaceChildren(); } });
     },

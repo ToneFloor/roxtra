@@ -74,7 +74,7 @@ assert.equal(r.planRolFetch({ ...r.emptyRolMeta(), lastAttempt: T + 5 * M }, T),
 // ── trade totals: Value vs RAP ──
 const me = { id: 10, name: "me" }, them = { id: 20, name: "them" };
 const a = (assetId, rap, extra = {}) => ({ id: assetId, assetId, name: "Item " + assetId, recentAveragePrice: rap, ...extra });
-const trade = (mine, theirs, robux = 0) => ({ id: 1, offers: [{ user: me, userAssets: mine, robux: 0 }, { user: them, userAssets: theirs, robux }] });
+const trade = (mine, theirs, robux = 0) => ({ id: 1, offers: [{ user: me, bundles: [], userAssets: mine, robux: 0 }, { user: them, bundles: [], userAssets: theirs, robux }] });
 const table = r.parseRolimonsRows({ 1: ["Mine", "", 1000, 1500, 1500, 2, 2, -1, -1, -1, 1], 2: ["Theirs", "", 900, -1, 900, 2, 2, -1, -1, -1, 1], 6: ["Proj", "", 900, 1000, 1000, 1, 0, 1, -1, -1, 1] });
 const valueOf = (x) => r.itemWorth(table.get(x.assetId), x.recentAveragePrice).amount;
 // give asset 1 (RAP 1000 / Value 1500); get asset 2 (RAP 800 / default 900) + 300 Robux (210 after tax)
@@ -94,28 +94,28 @@ assert.deepEqual([s.giveTotal, s.getTotal], [400, 900], "unlisted item counts at
 s = t.summarize(trade([a(77, null)], [a(78, null)]), 10, 5, { valueOf, basis: "value" });
 assert.equal(s.verdict, "unknown");
 // my side is found by id even when listed second (Value basis)
-s = t.summarize({ id: 2, offers: [{ user: them, userAssets: [a(2, 800)], robux: 0 }, { user: me, userAssets: [a(1, 1000)], robux: 0 }] }, 10, 5, { valueOf });
+s = t.summarize({ id: 2, offers: [{ user: them, bundles: [], userAssets: [a(2, 800)], robux: 0 }, { user: me, bundles: [], userAssets: [a(1, 1000)], robux: 0 }] }, 10, 5, { valueOf });
 assert.deepEqual([s.giveValueTotal, s.getValueTotal], [1500, 900]);
 
 // ── risk: projected received item ──
 const none = new Map();
-const flat = new Map([[6, { level: "No Risk", score: 0, reasons: [], insufficient: false, metrics: {} }]]);
+const L = k.RISK_LEVELS, flat = new Map([[6, { level: L[0], score: 0, reasons: [], insufficient: false, metrics: {} }]]);
 const tr3 = trade([a(5, 500)], [a(6, 900)]);
 let risk = k.assessTrade(tr3, 10, flat);
-assert.equal(risk.level, "No Risk");
+assert.equal(risk.level, L[0]);
 risk = k.assessTrade(tr3, 10, flat, { projected: (id) => table.get(id)?.projected === true });
-assert.equal(risk.level, "Insane Risk"); assert.equal(risk.score, 1);
+assert.equal(risk.level, L[4]); assert.equal(risk.score, 1);
 assert.match(risk.reasons[0], /Item 6 is flagged as projected on Rolimons/);
 assert.ok(!risk.reasons.some((x) => /stable prices/.test(x)), "no 'stable' line next to a projected warning");
 // a projected item I GIVE does not raise the risk of what I receive
 risk = k.assessTrade(trade([a(6, 900)], [a(5, 500)]), 10, new Map([[5, flat.get(6)]]), { projected: (id) => id === 6 });
-assert.equal(risk.level, "No Risk", "only received items count");
+assert.equal(risk.level, L[0], "only received items count");
 // a projected item with no sales history still counts
 risk = k.assessTrade(tr3, 10, none, { projected: (id) => id === 6 });
-assert.equal(risk.level, "Insane Risk");
+assert.equal(risk.level, L[4]);
 // small projected share is weighted by RAP like every other item
 risk = k.assessTrade(trade([a(5, 500)], [a(6, 100), a(9, 9900)]), 10, new Map([[6, flat.get(6)], [9, { ...flat.get(6) }]]), { projected: (id) => id === 6 });
-assert.equal(risk.level, "No Risk", "R$ 100 of R$ 10,000 barely moves the score (0.01)");
+assert.equal(risk.level, L[0], "R$ 100 of R$ 10,000 barely moves the score (0.01)");
 assert.match(risk.reasons[0], /Item 6 is flagged as projected/, "but it is still listed");
 // ── one player (recorded response in test/fixtures/rolimons-player.json) ──
 import fs from "node:fs";

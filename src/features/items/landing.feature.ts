@@ -5,7 +5,7 @@ import { viewer } from "../../core/net";
 import { recentList, RECENT_CSS } from "./recentList";
 
 const RESULTS = ".catalog-results, #catalog-container";
-export const feature: Feature = { on: { all: ["items.extras", "items.recent"] }, pages: ["catalog"], when: { near: RESULTS }, slot: { at: RESULTS, where: "before", height: 72 } };
+export const feature: Feature = { on: { all: ["items.extras", "items.recent"] }, pages: ["catalog"], when: { near: RESULTS }, slot: { at: 'html:has(meta[name="user-data"]) :is(.catalog-results,#catalog-container)', where: "before", height: 72 } }; // signed out there is no list, so no room either
 export const start: Start = (ctx) => {
   const me = viewer(), host = ctx.slot;
   if (!me || !host) return;

@@ -116,7 +116,7 @@ try {
   // ── Save as outfit ──
   await step("Save as outfit", async () => {
   await btn("Save as outfit").click();
-  const nameField = side.getByLabel("Outfit name"); await nameField.waitFor(); await shown(btn("Save"));
+  const nameField = side.getByRole("textbox"); await nameField.waitFor(); await shown(btn("Save"));
   check("Save as outfit opens an inline name field (no write yet, no alert)", await nameField.count() === 1 && writes.length === 0);
   await btn("Save").click();
   check("empty name is refused inline", await waitFor(page, async () => /name/i.test((await side.getByRole("alert").allInnerTexts()).join(" "))) && writes.length === 0);
@@ -135,7 +135,7 @@ try {
   const ask = page.getByRole("alertdialog");
   await btn("Update outfit").click();
   await side.locator("button[aria-haspopup=listbox]").click(); await page.getByRole("option", { name: "My Outfit" }).click();
-  await btn("Replace it").click(); await ask.waitFor();
+  await side.getByRole("button", { name: /^Replace/ }).click(); await ask.waitFor();
   check("Update: first click only asks to confirm", nW((w) => w.method === "PATCH") === 0 && /Replace "My Outfit"\?/.test(await ask.innerText()) && /Older Shirt/.test(await ask.innerText()), await ask.innerText());
   await answer(ask, "Replace");
   await waitFor(page, () => nW((w) => w.method === "PATCH") >= 1);
@@ -147,7 +147,7 @@ try {
   await step("Copy IDs", async () => {
   await waitFor(page, async () => /is now what you wear/.test(await status())); // one thing at a time
   await btn("Copy IDs").click();
-  await waitFor(page, async () => /Copied/.test(await status()));
+  await btn("Copied").waitFor();
   check("Copy IDs copies what you wear", (await page.evaluate(() => navigator.clipboard.readText().catch(() => ""))) === "101, 104", await page.evaluate(() => navigator.clipboard.readText().catch((e) => String(e))));
   });
 
@@ -164,8 +164,8 @@ try {
 
   // ── Wear by ID folds open the Advanced panel inside the block ──
   await step("Wear by ID folds open the Advanced panel inside the block", async () => {
-  await btn("Wear by ID, worn items, adjust").click();
-  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Wear by ID").isVisible()));
+  await side.getByRole("button", { name: /^Wear by ID/ }).click();
+  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Item links or IDs").isVisible()));
   check("worn list loads in it", await waitFor(page, () => side.locator("[data-rx=advanced] [data-rx=adv-item][data-id='101']").isVisible()));
   check("Open ROXTRA avatar tools button present", await btn("Open ROXTRA avatar tools").isVisible());
   });

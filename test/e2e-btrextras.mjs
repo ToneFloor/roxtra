@@ -11,7 +11,9 @@ const EXT = path.resolve(process.env.RX_OUT ?? "dist-test", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-btr-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 }, acceptDownloads: true, locale: "en-US",
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
-const { check, step, part, go, results, errs } = live(ctx);
+const { check, step, part, go, results } = live(ctx), errs = [];
+// not Roblox's own errors. When its answers are lost, its scripts end promises with nothing: "undefined", no stack, and only sometimes a place. The same ones come without ROXTRA
+ctx.on("weberror", (w) => { const e = w.error(), at = w.location().url; if (!/rbxcdn\.com/.test(`${at} ${e.stack}`) && (at || e.message !== "undefined")) errs.push(`${e.message} (${at || "no place"})`); });
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); self.__rxPing?.(["roxtra.settings"]); }, p); // a real save messages the worker
@@ -144,8 +146,8 @@ await part("owned, stock and Hide owned on the catalog", async (pb) => {
   await pb.waitForSelector(".rx-own", { timeout: 25000 }).catch(() => {});
   await pb.waitForTimeout(2000);
   // Roblox may list other items now, and the one that was being asked at the reload has no answer yet
-  const twice = askedIds.slice(before.length).filter((id) => before.includes(id));
-  check("reload: answers come from the tab cache (no new is-owned calls for the same cards)", before.length > 1 && twice.length <= 1 && (await pb.locator(".rx-own").count()) > 0, `${twice.length} of ${before.length} asked again`);
+  const twice = askedIds.slice(before.length).filter((id) => before.includes(id) && id % 2 === 0); // a "no" is asked again on purpose: it may have been bought with Roblox's own button
+  check("reload: what you own comes from the tab's memory, without a new question", before.length > 1 && twice.length <= 1 && (await pb.locator(".rx-own").count()) > 0, `${twice.length} of ${before.length} asked again`);
   });
   await step("stock and Hide owned", async () => {
   // "12 left" and "Hide owned": the mocked batch answers owned (even ids) and a stock for limited items (ids divisible by 4)
@@ -182,11 +184,11 @@ await part("versions of your own item", async (pb) => {
   await shows(pb, fileButton(pb, "Download")); await pb.locator(FILE).scrollIntoViewIfNeeded(); // whose item it is, is asked when the row is on screen
   await shows(pb, fileButton(pb, "Versions"));
   check("Versions button only on your own item, nothing loaded before the click", verCalls === 0);
-  const list = pb.locator(`${FILE} .vers`), saves = pb.locator(FILE).getByRole("button", { name: /^Save version \d+$/ });
+  const list = pb.locator(`${FILE} .vers`), saves = pb.locator(FILE).getByRole("button", { name: /^Download version \d+$/ });
   await press(pb, fileButton(pb, "Versions"));
   await list.locator("li b").first().waitFor({ timeout: 10000 });
   const vers = await list.locator("li b").allTextContents();
-  check("versions listed newest first with a Save button each", JSON.stringify(vers) === '["v2","v1"]' && (await saves.count()) === 2, JSON.stringify(vers));
+  check("versions listed newest first with a Download button each", JSON.stringify(vers) === '["v2","v1"]' && (await saves.count()) === 2, JSON.stringify(vers));
   check("no Load more without a next page", !(await fileButton(pb, "Load more").isVisible()));
   await pb.locator(FILE).screenshot({ path: path.join(OUT, "btr-versions.png") });
   await press(pb, fileButton(pb, "Versions"));
@@ -281,16 +283,14 @@ await part("the right-click menu", async (pb) => {
   // what Chrome tells the worker when somebody picks a line of the menu over a link to that page
   const pick = (id) => sw.evaluate(async (menuItemId) => { const [t] = await chrome.tabs.query({ url: "https://www.roblox.com/home*" }); chrome.contextMenus.onClicked.dispatch({ menuItemId, linkUrl: "https://www.roblox.com/games/920587237/Adopt-Me", pageUrl: t.url, editable: false }, t); }, id);
   await pick("rx-copy-id");
-  const note = pb.getByText(/ID copied: \d+/).last(); await note.waitFor({ timeout: 5000 });
-  const toast = await note.textContent();
+  const toast = await pb.getByText("Copied").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
   const clip = await pb.evaluate(() => navigator.clipboard.readText()).catch(() => "");
-  check("copy message: clipboard holds the id and a toast confirms", clip === "920587237" && /ID copied: 920587237/.test(toast), `${clip} | ${toast}`);
+  check("copy message: clipboard holds the id and a toast confirms", clip === "920587237" && toast, `${clip} | ${toast}`);
   // Copy universe ID: the message carries a place id; one lookup, then the universe id is copied
   await pb.route(/apis\.roblox\.com\/universes\/v1\/places\/920587237\/universe/, (r) => json(r, { universeId: 383310974 }));
   await pick("rx-copy-universe");
-  const said = await pb.getByText("Universe ID copied: 383310974").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
-  const uclip = await pb.evaluate(() => navigator.clipboard.readText()).catch(() => "");
-  check("Copy universe ID: looks the place up and copies the universe id", said && uclip === "383310974", uclip);
+  let uclip = ""; for (let i = 0; i < 50 && uclip !== "383310974"; i++) { await pb.waitForTimeout(100); uclip = await pb.evaluate(() => navigator.clipboard.readText()).catch(() => ""); }
+  check("Copy universe ID: looks the place up and copies the universe id", uclip === "383310974", uclip);
   await setSettings({ "ui.contextMenu": false });
   await pb.waitForTimeout(800);
   const gone = await sw.evaluate(async () => { try { await chrome.contextMenus.update("rx-copy-id", {}); return false; } catch { return true; } });

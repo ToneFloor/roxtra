@@ -21,13 +21,16 @@ export async function fetch(input: string | URL | Request, init: RequestInit = {
   return new Response([204, 205, 304].includes(a.status) ? null : a.text, { status: a.status >= 200 && a.status <= 599 ? a.status : 500, headers: a.headers });
 }
 
+/** ms a file server may say nothing. A file that has begun may take longer. */
+const SILENT = 8000;
 /** For the engine, which does not try again itself: an item's file is worth a second and a third try, also after "too many requests". */
-export async function patient(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+export async function patient(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+  const { signal } = init;
   for (let i = 0; ; i++) {
-    const r = await fetch(input, init).catch(() => null);
-    if (r && r.status !== 429 && r.status < 500 || i === 2) return r ?? new Response("{}", { status: 500 });
+    const late = new AbortController(), t = CDN.test(String(input)) ? setTimeout(() => late.abort(), SILENT) : 0; // the worker asks again by itself, and there a request may also wait for its turn
+    const r = await fetch(input, { ...init, signal: AbortSignal.any([late.signal, ...(signal ? [signal] : [])]) }).catch(() => null); clearTimeout(t);
     const wait = Number(r?.headers.get("retry-after")) || 1.5 * 2 ** i;
-    if (wait > 30) return r ?? new Response("{}", { status: 500 });
-    await new Promise((ok) => setTimeout(ok, wait * 1000));
+    if (r && r.status !== 429 && r.status < 500 || i === 2 || wait > 30 || signal?.aborted) return r ?? new Response("{}", { status: 500 });
+    await new Promise<void>((ok) => { setTimeout(ok, wait * 1000); signal?.addEventListener("abort", () => ok(), { once: true }); });
   }
 }

@@ -1,43 +1,50 @@
-// Two facts about the signed-in account, read from Roblox's answers. Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's
-// permission; not covered by ROXTRA's GPL grant. src/main-1.js:108765-108873 (voice), 97667-97696 (age bracket).
+// What Roblox says about the signed-in account, read from its answers, and the age looks.
 import { date, dateTime } from "../../../core/format";
 
-/** `bannedUntil` comes as seconds, milliseconds, a date text or { Seconds }. null: no known end. */
+// ── voice chat ──
+/** Between the two forms of a time: as seconds this is the year 17,800, as milliseconds 1985. */
+const SECONDS_BELOW = 5e11;
+/** The browser reads a date into nearly any text with a number in it, so only the ISO form counts. */
+const ISO = /^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-]\d\d:?\d\d)?)?$/i;
+/** The end of a suspension, in ms since 1970. null: no known end. */
 export function bannedUntilMs(v: unknown): number | null {
-  if (typeof v === "string") { const t = Date.parse(v); return Number.isNaN(t) ? null : t; }
-  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? (v < 1e12 ? v * 1000 : v) : null;
-  if (!v || typeof v !== "object") return null;
-  const o = v as { Seconds?: unknown; seconds?: unknown }, s = Number(o.Seconds ?? o.seconds);
-  return Number.isFinite(s) && s > 0 ? s * 1000 : null;
+  let ms = NaN;
+  if (typeof v === "number") ms = v < SECONDS_BELOW ? v * 1000 : v;
+  else if (typeof v === "string") ms = ISO.test(v.trim()) ? Date.parse(v.trim()) : NaN;
+  else if (v && typeof v === "object") { const o = v as { Seconds?: unknown; seconds?: unknown }, s = o.Seconds ?? o.seconds; if (typeof s === "number" || typeof s === "string") ms = Number(s) * 1000; }
+  return ms > 0 && !Number.isNaN(new Date(ms).getTime()) ? ms : null;
 }
+/** `endsAt` null: suspended, but Roblox gives no end that can be read. */
 export type VoiceBan = { endsAt: number | null };
-/** Only a real `true` counts. null: not banned, or it has ended. */
+/** null: nothing to show. */
 export function voiceBan(raw: unknown, now: number): VoiceBan | null {
-  const r = raw as { isBanned?: unknown; bannedUntil?: unknown } | null;
-  if (!r || typeof r !== "object" || r.isBanned !== true) return null;
-  const endsAt = bannedUntilMs(r.bannedUntil);
-  return endsAt !== null && endsAt <= now ? null : { endsAt };
+  const { isBanned, bannedUntil } = Object(raw) as Record<string, unknown>, endsAt = bannedUntilMs(bannedUntil);
+  const left = endsAt === null ? Infinity : endsAt - now; // no known end: not over
+  return isBanned === true && left > 0 ? { endsAt } : null;
 }
-export function voiceBanText({ endsAt }: VoiceBan, locale?: string): string {
-  if (endsAt === null) return "Voice banned";
-  return `Voice banned until ${date(endsAt, undefined, locale)}`;
-}
-export const voiceBanTitle = ({ endsAt }: VoiceBan, locale?: string): string => endsAt === null ? "Voice chat is suspended. Roblox has not said when it ends."
-  : `Voice chat is suspended. Ends ${dateTime(endsAt, undefined, locale)}.`;
+/** " until ...", or "" without a known end. */
+const until = (show: typeof date, ban: VoiceBan, locale?: string): string => ban.endsAt === null ? "" : ` until ${show(ban.endsAt, undefined, locale)}`;
+/** Short: it stands under your name in the menu, and is cut when it is too long. */
+export const voiceBanText = (ban: VoiceBan, locale?: string): string => "Voice ban" + (until(date, ban, locale) || ", no end given");
+export const voiceBanTitle = (ban: VoiceBan, locale?: string): string => "Your voice chat is suspended" + (until(dateTime, ban, locale) || ". Roblox gives no end date.");
 
-/** 0 is "13+", 1 is "<13". Anything else: say nothing. */
+/** "13+" or "<13". null: Roblox did not say, so neither do we. */
 export function ageLabel(raw: unknown): string | null {
-  const b = (raw as { ageBracket?: unknown } | null)?.ageBracket;
-  return b === 0 ? "13+" : b === 1 ? "<13" : null;
+  const age = (raw as { ageBracket?: unknown } | null | undefined)?.ageBracket;
+  return age === 0 ? "13+" : age === 1 ? "<13" : null;
 }
 
 /** How many friend requests or messages wait. Throws when Roblox did not say: that is not "none". */
 export function waiting(raw: unknown): number { const n = (raw as { count?: unknown } | null)?.count; if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) throw new Error("No count in the answer"); return n; }
 
-// Roblox's body classes for its age looks. Kids is in its public stylesheet (2026-12-21); the other three are RoValra's, not seen there
-const LOOK: Readonly<Record<string, string>> = { normal: "age-roblox-theme", kids: "age-kids-theme", select: "age-select-theme", startmode: "age-startmode-theme" };
-export const AGE_CLASSES: readonly string[] = Object.values(LOOK);
-export const ageClass = (theme: string): string => Object.hasOwn(LOOK, theme) ? LOOK[theme]! : "";
-/** The label beside the logo: your words, else the name of the look you chose, else "" for Roblox's own. */
-export const ageBadge = (mode: string, words: string, theme: string): string =>
-  (mode === "text" ? words.replace(/\s+/g, " ").trim().slice(0, 30) : "") || (theme === "kids" ? "Kids" : theme === "select" || theme === "startmode" ? "Select" : "");
+// ── the age looks: a class on Roblox's body (2026-12-21: only the kids one is in its public style sheet) ──
+const LOOKS: ReadonlyMap<string, readonly [cls: string, words: string]> = new Map([
+  ["normal", ["age-roblox-theme", ""]], ["kids", ["age-kids-theme", "Kids"]], ["select", ["age-select-theme", "Select"]], ["startmode", ["age-startmode-theme", "Select"]],
+]);
+export const AGE_CLASSES: readonly string[] = [...LOOKS.values()].map(([cls]) => cls);
+export const ageClass = (theme: string): string => LOOKS.get(theme)?.[0] ?? "";
+/** The words beside the logo. "": Roblox's own label. */
+export function ageBadge(mode: string, words: string, theme: string): string {
+  const own = mode === "text" ? [...words.replace(/\s+/g, " ").trim()].slice(0, 40).join("").trim() : "";
+  return own || (LOOKS.get(theme)?.[1] ?? "");
+}

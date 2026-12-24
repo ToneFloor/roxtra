@@ -1,50 +1,51 @@
-// The one-time move of the old Bookmark button's games (roxtra.gameBookmarks@<id>) into the Bookmarks playlist.
-// Bookmark format adapted from RoValra (GPL-3.0) shared/gameBookmarks.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// The old Bookmark button's games (until 0.8.0) move once into the playlists. The old copy is deleted afterwards: nothing may be lost here.
 import { isObj, num, posId, text, Unreadable } from "./clean";
-import { BOOKMARKS_ID, MAX_NAME, type Item, type PlaylistState, readPlaylists, withBookmarks } from "./playlists";
+import { BOOKMARKS_ID, MAX_NAME, readPlaylists, withBookmarks, type Item, type Playlist, type PlaylistState } from "./playlists";
 
 export const BOOKMARKS_KEY = "roxtra.gameBookmarks";
-const NO_CATEGORY = "uncategorized";
-type Old = Omit<Item, "note"> & { categories: string[] };
 
-function readOld(v: unknown): { categories: { id: string; name: string }[]; games: Old[] } {
-  if (!isObj(v) || (v["bookmarks"] !== undefined && !isObj(v["bookmarks"]))) throw new Unreadable("old bookmarks");
-  const categories: { id: string; name: string }[] = [], games = new Map<number, Old>();
+type Old = { item: Item; categories: unknown[] };
+/** The old games, oldest first, and the categories by id. One damaged entry is skipped; a damaged whole throws. */
+function readOld(v: unknown): { games: Old[]; names: Map<unknown, string> } {
+  if (!isObj(v) || (v["bookmarks"] !== undefined && !isObj(v["bookmarks"]))) throw new Unreadable("bookmarks");
+  const games = Object.values(v["bookmarks"] ?? {}).flatMap((b): Old[] => {
+    const universeId = isObj(b) && posId(b["universeId"]), rootPlaceId = isObj(b) && posId(b["rootPlaceId"]);
+    return isObj(b) && universeId && rootPlaceId ? [{ item: { universeId, rootPlaceId, name: text(b["name"], 120), note: "", addedAt: Math.max(0, num(posId(b["addedAt"]) ?? b["addedAt"])) /* digits as text are a date too */ }, categories: Array.isArray(b["categoryIds"]) ? b["categoryIds"] : [] }] : [];
+  }).sort((a, b) => a.item.addedAt - b.item.addedAt || a.item.universeId - b.item.universeId);
+  const names = new Map<unknown, string>();
   for (const c of Array.isArray(v["categories"]) ? v["categories"] : []) {
-    const name = isObj(c) ? text(c["name"], MAX_NAME) : "", id = isObj(c) ? c["id"] : null;
-    if (typeof id === "string" && id !== NO_CATEGORY && name && !categories.some((x) => x.id === id)) categories.push({ id, name });
+    const name = isObj(c) ? text(c["name"], MAX_NAME) : "";
+    if (isObj(c) && name && c["id"] && typeof c["id"] === "string" && c["id"] !== "uncategorized") names.set(c["id"], name);
   }
-  for (const e of Object.values(v["bookmarks"] ?? {})) {
-    const universeId = isObj(e) ? posId(e["universeId"]) : null, rootPlaceId = isObj(e) ? posId(e["rootPlaceId"]) : null;
-    if (!isObj(e) || !universeId || !rootPlaceId) continue;
-    games.set(universeId, { universeId, rootPlaceId, name: text(e["name"], 120), addedAt: Math.max(0, num(Number(e["addedAt"]))), categories: Array.isArray(e["categoryIds"]) ? e["categoryIds"].filter((x) => typeof x === "string") : [] });
-  }
-  return { categories, games: [...games.values()].sort((a, b) => a.addedAt - b.addedAt || a.universeId - b.universeId) };
+  return { games, names };
 }
 
-/** What to store for playlists, or null when there is nothing to move. Every bookmark lands in Bookmarks, oldest first; each old category
- *  that holds games is also a playlist of its name. Nothing is cut, whatever the limits say: they stop new games, not old ones. */
+/** What to store as playlists; null: nothing to move. No limit applies, they only stop new additions. */
 export function mergeBookmarks(playlists: unknown, legacy: unknown, now = Date.now()): PlaylistState | null {
+  if (legacy === undefined) return null;
   const s = readPlaylists(playlists);
-  if (legacy === undefined || s.bookmarksMigrated) return null; // a list moved before is never merged again: removed games stay removed
-  const old = readOld(legacy);
+  if (s.bookmarksMigrated) return null;
+  const { games, names } = readOld(legacy);
   withBookmarks(s, now);
-  const put = (to: { items: Item[] }, games: Old[]) => {
-    const have = new Set(to.items.map((i) => i.universeId));
-    for (const { categories: _, ...g } of games) if (!have.has(g.universeId)) to.items.push({ ...g, note: "" });
+  const lists = new Map(s.lists.map((l) => [l, new Set(l.items.map((i) => i.universeId))]));
+  const add = (l: Playlist, item: Item) => {
+    const has = lists.get(l)!;
+    if (!has.has(item.universeId)) { has.add(item.universeId); l.items.push({ ...item }); }
   };
-  put(s.lists[0]!, old.games);
-  for (const c of old.categories) {
-    const games = old.games.filter((g) => g.categories.includes(c.id));
-    if (!games.length) continue;
-    let list = s.lists.find((l) => l.name.toLowerCase() === c.name.toLowerCase());
-    if (!list) s.lists.push(list = { id: "p" + crypto.randomUUID(), name: c.name, createdAt: now, items: [] }); // also past the limit: the old key goes afterwards
-    put(list, games);
-  }
+  const named = (name: string): Playlist => {
+    let l = s.lists.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (!l) { l = { id: "p" + crypto.randomUUID(), name, createdAt: now, items: [] }; s.lists.push(l); lists.set(l, new Set()); }
+    return l;
+  };
+  for (const { item } of games) add(s.lists[0]!, item);
+  for (const [id, name] of names) for (const { item, categories } of games) if (categories.includes(id)) add(named(name), item); // new lists in the order the categories were saved
   return { ...s, bookmarksMigrated: true };
 }
-/** Every old bookmark is in what was stored: only then may the old key go. */
+
+/** Asked about what was read back. Only a yes lets the old key go. */
 export function allMoved(playlists: unknown, legacy: unknown): boolean {
-  const s = readPlaylists(playlists), have = new Set(s.lists.find((l) => l.id === BOOKMARKS_ID)?.items.map((i) => i.universeId));
-  return !!s.bookmarksMigrated && readOld(legacy).games.every((g) => have.has(g.universeId));
+  try {
+    const s = readPlaylists(playlists), there = new Set(s.lists.find((l) => l.id === BOOKMARKS_ID)?.items.map((i) => i.universeId));
+    return s.bookmarksMigrated === true && readOld(legacy).games.every((g) => there.has(g.item.universeId));
+  } catch { return false; } // unreadable: keep the old copy
 }

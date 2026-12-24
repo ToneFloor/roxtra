@@ -1,105 +1,94 @@
-// Passes and developer products: reading, filtering, sorting. Pure.
-// Adapted from RoValra (GPL-3.0) content/features/games/gamePassViewer.js, privateGames.js, storeSaleFilter.js, DeveloperProductsSection.js @284a706,
-// https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { num, positiveId, rec, str, time } from "./read";
+// Passes and developer products: Roblox's answers in one shape, filters, order, counts, and which of Roblox's cards is which pass. Pure.
+import { byName } from "../../../core/format";
+import { clip, count, num, positiveId, rec, str, time, type Rec } from "./read";
 
 export type StoreItem = {
   kind: "pass" | "product"; id: number; name: string; description: string;
-  /** Robux for this viewer; null when off sale. */
-  price: number | null;
-  /** Before any discount; null when unknown. */
-  base: number | null;
-  forSale: boolean;
-  /** Always false for developer products: Roblox does not say. */
-  owned: boolean;
-  iconId: number | null; discountPct: number | null;
-  /** Roblox's order. */
+  /** What you pay, and what it costs without a discount. null: not for sale. 0: free. */
+  price: number | null; base: number | null;
+  forSale: boolean; owned: boolean; iconId: number | null; discountPct: number | null;
+  /** Its place in Roblox's order. */
   index: number;
 };
+export type SaleMode = "all" | "onSale" | "offSale" | "discounted" | "owned";
+export type StoreSort = "default" | "priceAsc" | "priceDesc" | "nameAsc" | "nameDesc";
+export type Counts = { total: number; onSale: number; offSale: number; discounted: number; owned: number };
+export type PassRecord = { name: string; description: string; price: number | null; iconId: number | null; placeId: number | null; maker: { id: number | null; name: string; type: "User" | "Group" } | null };
 
-/** Roblox's own percentage when it sends one, else from price and base price. The shape of a filled `details` was never seen live. */
+/** Roblox's own percentage when it sends a sensible one, else from the two prices. */
 export function discountPercent(details: unknown, price: number | null, base: number | null): number | null {
-  const d = Array.isArray(details) ? rec(details[0]) : null, p = num(d?.percent ?? d?.Percent);
-  if (p !== null && p > 0 && p <= 100) return p;
-  return price !== null && base !== null && base > 0 && price >= 0 && price < base ? Math.round(((base - price) / base) * 1000) / 10 : null;
+  const first = rec(Array.isArray(details) ? details[0] : null), said = num(first?.percent ?? first?.Percent);
+  if (said !== null && said > 0 && said <= 100) return said;
+  return price !== null && base !== null && price < base ? Math.round((1 - price / base) * 1000) / 10 : null;
 }
 
-type Fields = { id: string; names: readonly string[]; texts: readonly string[]; sale: string; price: string; base: string; cut: string; owned?: string; icons: readonly string[] };
-const PASS: Fields = { id: "id", names: ["displayName", "name"], texts: ["displayDescription", "description"], sale: "isForSale", price: "price", base: "userBasePriceInRobux", cut: "priceDiscountDetails", owned: "isOwned", icons: ["displayIconImageAssetId"] };
-const PRODUCT: Fields = { id: "ProductId", names: ["DisplayName", "Name"], texts: ["DisplayDescription", "Description"], sale: "IsForSale", price: "PriceInRobux", base: "UserBasePriceInRobux", cut: "PriceDiscountDetails", icons: ["DisplayIconImageAssetId", "IconImageAssetId"] };
-
-function normalize(raw: unknown, kind: StoreItem["kind"], f: Fields): StoreItem[] {
+type Read = Omit<StoreItem, "index" | "base" | "discountPct" | "id"> & { id: unknown; base: number | null; details: unknown };
+function normalize(raw: unknown, read: (r: Rec) => Read): StoreItem[] {
   const out = new Map<number, StoreItem>();
-  for (const x of Array.isArray(raw) ? raw : []) {
-    const r = rec(x), id = typeof r?.[f.id] === "number" ? positiveId(r[f.id]) : null;
-    if (!r || !id || out.has(id)) continue;
-    const first = (keys: readonly string[]) => keys.map((k) => str(r[k])).find(Boolean) ?? "";
-    const forSale = r[f.sale] === true, price = forSale ? num(r[f.price]) : null, base = num(r[f.base]);
-    out.set(id, {
-      kind, id, name: first(f.names) || `${kind === "pass" ? "Pass" : "Product"} ${id}`, description: first(f.texts), price,
-      base: forSale && base !== null && base > 0 ? base : price, forSale, owned: f.owned !== undefined && r[f.owned] === true,
-      iconId: f.icons.map((k) => positiveId(r[k])).find((n) => n !== null) ?? null, discountPct: forSale ? discountPercent(r[f.cut], price, base) : null, index: out.size,
-    });
+  for (const row of Array.isArray(raw) ? raw : []) {
+    const r = rec(row), i = r && read(r), id = typeof i?.id === "number" ? positiveId(i.id) : null; // an id in text means another kind of answer
+    if (!i || !id || out.has(id)) continue;
+    const { details, ...item } = i, price = i.forSale ? i.price : null, base = !i.forSale ? null : i.base ? i.base : price;
+    out.set(id, { ...item, id, name: i.name || `${i.kind === "pass" ? "Pass" : "Product"} ${id}`, price, base, discountPct: i.forSale ? discountPercent(details, price, base) : null, index: out.size });
   }
   return [...out.values()];
 }
-/** `apis/game-passes/v1/universes/{id}/game-passes?passView=Full`. */
-export const normalizePasses = (raw: unknown): StoreItem[] => normalize(raw, "pass", PASS);
-/** `apis/developer-products/v2/universes/{id}/developerproducts`. The id is ProductId, not DeveloperProductId. */
-export const normalizeProducts = (raw: unknown): StoreItem[] => normalize(raw, "product", PRODUCT);
-
-/** Created and updated of one product; null when the answer has neither. */
+export const normalizePasses = (raw: unknown): StoreItem[] => normalize(raw, (r) => ({
+  kind: "pass", id: r.id, name: str(r.displayName) || str(r.name), description: str(r.displayDescription) || str(r.description),
+  price: count(r.price), base: count(r.userBasePriceInRobux), details: r.priceDiscountDetails, forSale: r.isForSale === true, owned: r.isOwned === true, iconId: positiveId(r.displayIconImageAssetId),
+}));
+/** Never by DeveloperProductId: that is another number. */
+export const normalizeProducts = (raw: unknown): StoreItem[] => normalize(raw, (r) => ({
+  kind: "product", id: r.ProductId, name: str(r.DisplayName) || str(r.Name), description: str(r.DisplayDescription) || str(r.Description),
+  price: count(r.PriceInRobux), base: count(r.UserBasePriceInRobux), details: r.PriceDiscountDetails, forSale: r.IsForSale === true, owned: false, iconId: positiveId(r.DisplayIconImageAssetId) ?? positiveId(r.IconImageAssetId),
+}));
 export function normalizeProductDates(raw: unknown): { created: number | null; updated: number | null } | null {
   const r = rec(raw), created = time(r?.created), updated = time(r?.updated);
   return created === null && updated === null ? null : { created, updated };
 }
-/** A later page behind the list; ids already there are dropped. */
+/** A later page behind the ones before it. */
 export function mergeItems(base: readonly StoreItem[], more: readonly StoreItem[]): StoreItem[] {
-  const seen = new Set(base.map((i) => i.id)), out = [...base];
-  for (const m of more) if (!seen.has(m.id)) { seen.add(m.id); out.push({ ...m, index: out.length }); }
-  return out;
+  const have = new Set(base.map((i) => i.id));
+  return [...base, ...more.filter((i) => !have.has(i.id))].map((i, index) => ({ ...i, index }));
 }
 
-export type SaleMode = "all" | "onSale" | "offSale" | "discounted" | "owned";
-export const matchesSale = (i: StoreItem, mode: SaleMode): boolean =>
-  mode === "onSale" ? i.forSale : mode === "offSale" ? !i.forSale : mode === "discounted" ? i.forSale && i.discountPct !== null : mode === "owned" ? i.owned : true;
-/** Every word must be in the name. */
-export function matchesTerm(i: StoreItem, term: string): boolean {
-  const name = i.name.toLowerCase();
-  return term.toLowerCase().split(/\s+/).every((t) => name.includes(t));
-}
+const SALE: Record<SaleMode, (i: StoreItem) => boolean> = { all: () => true, onSale: (i) => i.forSale, offSale: (i) => !i.forSale, discounted: (i) => i.forSale && i.discountPct !== null, owned: (i) => i.owned };
+export const matchesSale = (i: StoreItem, mode: SaleMode): boolean => SALE[mode](i);
+/** Every word of it, in any order. */
+export const matchesTerm = (i: StoreItem, term: string): boolean => { const name = i.name.toLowerCase(); return term.toLowerCase().split(/\s+/).every((w) => name.includes(w)); };
 export const filterItems = (list: readonly StoreItem[], mode: SaleMode, term: string): StoreItem[] => list.filter((i) => matchesSale(i, mode) && matchesTerm(i, term));
 
-export type StoreSort = "default" | "priceAsc" | "priceDesc" | "nameAsc" | "nameDesc";
-/** Sorted copy. No price: always last. The same price or name: Roblox's order. */
 export function sortItems(list: readonly StoreItem[], key: StoreSort): StoreItem[] {
-  const dir = key.endsWith("Desc") ? -1 : 1, place = (a: StoreItem, b: StoreItem) => a.index - b.index;
-  if (key === "default") return [...list].sort(place);
-  if (key.startsWith("name")) return [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }) * dir || place(a, b));
-  return [...list].sort((a, b) => a.price === null || b.price === null ? Number(a.price === null) - Number(b.price === null) || place(a, b) : (a.price - b.price) * dir || place(a, b));
+  const dir = key.endsWith("Desc") ? -1 : 1;
+  return [...list].sort((a, b) => {
+    if (key === "nameAsc" || key === "nameDesc") return dir * byName(a.name, b.name) || a.index - b.index;
+    if (key === "default" || a.price === b.price) return a.index - b.index;
+    return a.price === null ? 1 : b.price === null ? -1 : dir * (a.price - b.price); // no price: last, both ways
+  });
 }
-
-export type Counts = { total: number; onSale: number; offSale: number; discounted: number; owned: number };
 export const countItems = (list: readonly StoreItem[]): Counts => {
-  const n = (mode: SaleMode) => list.filter((i) => matchesSale(i, mode)).length;
+  const n = (mode: SaleMode) => list.filter(SALE[mode]).length;
   return { total: list.length, onSale: n("onSale"), offSale: n("offSale"), discounted: n("discounted"), owned: n("owned") };
 };
 
-/** Which of these elements stands for which item: by the pass id in its link, else by its whole text being the item's name.
- *  The first one wins; a name two items share is skipped, because a wrong price line is worse than none. Item id -> element index. */
+/** Item id to the place in `found` of the element that shows it. By its link, else by a name only one item on sale has: a wrong price line is worse than none.
+ *  Not by the name of one that is off sale: Roblox doesn't list those, and big games sell products under the names of their old passes. */
 export function matchCards(found: readonly { id: number | null; text: string }[], items: readonly StoreItem[]): Map<number, number> {
-  const key = (s: string) => s.trim().toLowerCase(), out = new Map<number, number>(), ids = new Set(items.map((i) => i.id)), names = new Map<string, number | null>();
-  for (const i of items) names.set(key(i.name), names.has(key(i.name)) ? null : i.id);
-  found.forEach((c, at) => { if (c.id !== null && ids.has(c.id) && !out.has(c.id)) out.set(c.id, at); });
-  found.forEach((c, at) => { const id = c.id === null ? names.get(key(c.text)) : null; if (id && !out.has(id)) out.set(id, at); });
+  const out = new Map<number, number>(), ids = new Set(items.map((i) => i.id)), flat = (s: string) => s.trim().toLowerCase(), named = new Map<string, number | null>();
+  for (const i of items) if (i.forSale) named.set(flat(i.name), named.has(flat(i.name)) ? null : i.id);
+  const take = (id: number | null | undefined, at: number) => { if (id && ids.has(id) && !out.has(id)) out.set(id, at); };
+  found.forEach((f, at) => take(f.id, at));
+  found.forEach((f, at) => { if (f.id === null) take(named.get(flat(f.text)), at); });
   return out;
 }
 
-export type PassRecord = { name: string; description: string; /** null: off sale. */ price: number | null; iconId: number | null; placeId: number | null; maker: { id: number | null; name: string; type: "User" | "Group" } | null };
-/** `apis/game-passes/v1/game-passes/{id}/product-info`. Throws when there is no such record. */
+/** `game-passes/v1/game-passes/{id}/product-info`: what anybody may know about a pass. */
 export function parsePassRecord(raw: unknown): PassRecord {
-  const r = rec(raw), by = rec(r?.Creator), name = str(r?.Name).trim();
+  const r = rec(raw), name = str(r?.Name).trim(), c = rec(r?.Creator), by = str(c?.Name).trim();
   if (!r || !name) throw new Error("Unreadable answer: no pass");
-  return { name, description: str(r.Description).trim().slice(0, 1000), price: r.IsForSale === true ? num(r.PriceInRobux) : null, iconId: positiveId(r.IconImageAssetId), placeId: positiveId(r.PlaceId),
-    maker: by && str(by.Name) ? { id: positiveId(by.CreatorTargetId), name: str(by.Name), type: by.CreatorType === "Group" ? "Group" : "User" } : null };
+  return {
+    name, description: clip(str(r.Description).trim(), 600), // about ten lines on the card
+    price: r.IsForSale === true ? count(r.PriceInRobux) : null, iconId: positiveId(r.IconImageAssetId), placeId: positiveId(r.PlaceId),
+    maker: by ? { id: positiveId(c?.CreatorTargetId), name: by, type: c?.CreatorType === "Group" ? "Group" : "User" } : null,
+  };
 }

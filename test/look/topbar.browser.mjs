@@ -76,17 +76,14 @@ try {
   await step("beta programs: Cancel sends nothing, Join sends one, Leave leaves", async () => {
     await press(one("beta").locator("button"));
     const row = (id) => bar().locator(`[data-program="${id}"]`);
-    // a press outside, in the confirm window too, closes the panel
-    const again = async () => { await until(() => row("p1").count(), 0, "the panel closed"); await press(one("beta").locator("button")); };
     await row("p1").waitFor(); await shot(p, "beta-dark");
     await press(row("p1").getByRole("button", { name: "Join" })); await press(p.getByRole("button", { name: "Cancel" }));
-    assert.deepEqual(sent, []); await again();
-    await press(row("p1").getByRole("button", { name: "Join" }));
+    assert.deepEqual(sent, []);
+    await press(row("p1").getByRole("button", { name: "Join" })); // the panel stays under its own question
     const yes = p.getByRole("button", { name: "Join program" });
     await until(() => yes.isEnabled(), true, "awake"); await yes.click();
     await until(() => sent.length, 1, "sent"); assert.deepEqual(sent.splice(0), [["beta", { programId: "p1" }]]);
-    await p.getByText("You joined New player.").waitFor();
-    await again();
+    await p.getByText("You joined New player").waitFor();
     await press(row("p1").getByRole("button", { name: "Leave" }));
     set.join = 500;
     const leave = p.getByRole("button", { name: "Leave program" });
@@ -111,6 +108,9 @@ try {
     const link = p.locator("#rx-webclient>a");
     assert.deepEqual(await p.locator(".left-nav li").evaluateAll((l) => l.map((x) => x.textContent.replace(/[^A-Za-z ]/g, "").trim()).slice(1)), ["Home", "Friends", "Communities", "Web Client", "Roblox Plus"]);
     assert.deepEqual([await link.getAttribute("href"), await link.getAttribute("target"), await link.getAttribute("rel")], ["https://play.roblox.com/games/start?placeId=1818", "_blank", "noopener noreferrer"]);
+    // breaks when every link that matches pulls at the row: the two never stop, and the tab hangs
+    const moves = await p.evaluate(async () => { const ul = document.querySelector(".left-nav ul"), li = document.createElement("li"); li.innerHTML = '<a href="https://www.roblox.com/communities">Mine</a>'; let n = 0; const o = new MutationObserver((r) => { n += r.length; }); o.observe(ul, { childList: true }); ul.append(li); await new Promise((r) => setTimeout(r, 400)); li.remove(); await new Promise((r) => setTimeout(r, 100)); o.disconnect(); return n; });
+    assert.ok(moves <= 4, `the row stands still beside a second link: ${moves}`);
     await b.set({ "bar.sidebarTiny": true });
     await until(() => link.locator("span").nth(1).isVisible(), false, "no label"); assert.equal(await link.locator("svg").isVisible(), true);
     assert.equal(await mark().isVisible(), false, "the name is gone, and its mark");
@@ -127,6 +127,22 @@ try {
     await b.set({ "bar.ageBadge": "hide" }); await until(label, "", "hidden");
     await b.set({ "bar.ageBadge": "", "bar.ageTheme": "" });
     await until(label, "SELECT", "Roblox's again"); assert.doesNotMatch(await cls(), /age-/);
+  });
+  await step("a long label lies on no link and not on the search field, and pushes nothing out of the window", async () => {
+    // the site's own columns, measured signed in on 2026-12-23: they float, and in a narrow window the right part stands at a fixed place
+    await p.addStyleTag({ content: `.container-fluid{display:block;height:auto;gap:0;padding:0}.rbx-navbar-header{float:left;display:flex;box-sizing:border-box;width:175px;padding:0 12px}.rbx-navbar{float:left;width:33.3%;gap:0;margin:4px auto}.rbx-navbar li{flex:1}
+#right-navigation-header{display:flex;gap:8px}.navbar-search{flex:0 1 auto;min-width:0}.rbx-navbar-right{flex:none;margin-left:auto}
+@media (max-width:991px){.rbx-navbar-header{width:auto;max-width:76px;margin:0 5px;padding:0}.rbx-navbar{width:100%}#right-navigation-header{position:absolute;left:100px;right:0}}` });
+    const words = "Forty characters is what this label gets";
+    await b.set({ "bar.ageBadge": "text", "bar.ageBadgeText": words }); await p.getByText(words).waitFor();
+    for (const width of [1280, 882]) {
+      await p.setViewportSize({ width, height: 900 });
+      const [mine, link, search, gear] = await Promise.all([".rx-agebadge", ".rbx-navbar>li", ".navbar-search", "#navbar-settings"].map((s) => box(p.locator(s).first()))), said = `${width} px: ${JSON.stringify({ mine, link, search, gear })}`;
+      for (const r of [link, search]) assert.ok(mine.x + mine.width <= r.x || mine.y + mine.height <= r.y, said);
+      assert.ok(search.width > 60 && gear.x + gear.width <= width, said);
+      await shot(p, `agebadge-long-${width}`);
+    }
+    await p.setViewportSize({ width: 1280, height: 900 }); await b.set({ "bar.ageBadge": "" });
   });
   await step("light, and everything off leaves nothing", async () => {
     await p.close(); p = await b.page("/charts", barPage({ mode: "light" }), routes);

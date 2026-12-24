@@ -1,8 +1,9 @@
 // Plays an emote on a grey body: the frames of Roblox's own animated thumbnail, drawn on a small canvas. For cards and item pages.
+import { isDrawing } from "../../../core/again";
 import { FPS, prepare, renderer, stride, type Clip } from "../look/emoteclip";
 import { hashUrl } from "../viewer/model.shared";
 
-const cache = new Map<number, Clip>();
+const cache = new Map<number, Clip>(), /** as long as the 3D view turns by itself */ REST_MS = 20_000;
 type Json = Record<string, unknown> | null;
 async function read(url: string, signal: AbortSignal, limit: number): Promise<Json> {
   signal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
@@ -24,7 +25,7 @@ async function load(id: number, signal: AbortSignal): Promise<Clip | null> {
   const cached = cache.get(id);
   if (cached) return cached;
   const meta = await read(`https://thumbnails.roblox.com/v1/asset-thumbnail-animated?assetId=${id}`, signal, 8192);
-  if (!signal.aborted && meta?.["state"] === "Pending") throw new Error("Not drawn yet");
+  if (!signal.aborted && isDrawing(meta?.["state"])) throw new Error("Not drawn yet");
   if (signal.aborted || meta?.["targetId"] !== id || meta["state"] !== "Completed" || typeof meta["imageUrl"] !== "string") return null;
   const data = await read(hashUrl(meta["imageUrl"]), signal, 4 * 1024 * 1024);
   if (signal.aborted) return null;
@@ -54,21 +55,28 @@ export async function play(host: HTMLElement, assetId: number, signal: AbortSign
   const draw = renderer(ctx, clip);
   draw(0);
   host.append(canvas);
-  const start = performance.now(), count = clip.poses.length / stride;
-  let handle = 0, last = 0;
+  const count = clip.poses.length / stride;
+  let handle = 0, last = 0, at = 0, was = performance.now(), until = REST_MS, seen = true, pointed = false;
+  const io = new IntersectionObserver((l) => { seen = !!l.at(-1)?.isIntersecting; go(); });
   const stop = () => {
     signal.removeEventListener("abort", stop);
-    cancelAnimationFrame(handle);
+    cancelAnimationFrame(handle); io.disconnect();
     canvas.remove();
   };
   const tick = (now: number) => {
+    handle = 0;
     if (signal.aborted || !canvas.isConnected) return stop();
-    const index = Math.floor(Math.max(0, now - start) * FPS / 1000) % count;
+    at += Math.min(100, Math.max(0, now - was)); was = now; // after a rest it goes on where it was
+    const index = Math.floor(at * FPS / 1000) % count;
     if (index !== last) { draw(index); last = index; }
-    handle = requestAnimationFrame(tick);
+    go();
   };
+  const go = () => { if (!handle && seen && (pointed || at < until)) handle = requestAnimationFrame(tick); };
   signal.addEventListener("abort", stop, { once: true });
   if (still) return true; // less motion: the first pose
-  handle = requestAnimationFrame(tick);
+  io.observe(canvas);
+  host.addEventListener("pointerenter", () => { pointed = true; go(); }, { signal });
+  host.addEventListener("pointerleave", () => { pointed = false; until = at + REST_MS; }, { signal });
+  go();
   return true;
 }

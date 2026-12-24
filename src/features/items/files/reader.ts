@@ -5,6 +5,7 @@ import { button, enter } from "../../../ui";
 import { emptyState, failed, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
+import { many, number } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { asker } from "../ask";
 import { fromOf, iSave } from "./buttons";
@@ -24,7 +25,7 @@ const CSS = `
 .row>svg{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.5;transition:rotate var(--rx-dur-1) var(--rx-ease)}.row[aria-expanded=true]>svg{rotate:90deg}.row:not([aria-expanded])>svg{visibility:hidden}
 .row>b{font-weight:400;color:inherit;overflow:hidden;text-overflow:ellipsis}.row[aria-selected=true]>b{font-weight:600}
 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;margin:0}dt{color:var(--rx-text-muted)}dd{margin:0;overflow-wrap:anywhere;color:var(--rx-text-strong)}
-.asset{display:flex;align-items:center;gap:12px;height:100%}.asset>.pic{flex:none;width:56px;height:56px;border-radius:var(--rx-r2);background:var(--rx-surface-3);object-fit:contain}.asset>div{min-width:0}.asset>div>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asset{display:flex;align-items:center;gap:12px;height:100%}.asset>.pic{flex:none;width:56px;height:56px;border-radius:var(--rx-rp);background:var(--rx-surface-3);object-fit:contain}.asset>div{min-width:0}.asset>div>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .foot{flex:1;align-self:center}
 @media (max-width:640px){.tree{grid-template-columns:100%;grid-template-rows:minmax(0,3fr) minmax(0,2fr)}}`;
 
@@ -35,15 +36,14 @@ const link = (id: number) => h("a", { href: `https://create.roblox.com/store/ass
 
 export function open(ctx: Ctx, o: { id: number; name: string; tab: "explorer" | "content" }): void {
   const stop = new AbortController(), signal = AbortSignal.any([ctx.signal, stop.signal]), foot = h("span", { class: "small muted foot", role: "status" }), box = h("div", { class: "view" }, skeleton("text", { count: 8 }));
-  const save = button({ label: "Download", icon: iSave, disabled: true, onPress: () => void saveModel(fromOf(ctx), o.id, o.name).catch((e: unknown) => { foot.textContent = fileMessage(e); }) });
-  const w = openDialog({ title: o.name, body: box, actions: [foot, save.el], size: "l", css: CSS, onClose: () => stop.abort() });
-  ctx.signal.addEventListener("abort", () => w.close(), { once: true, signal: stop.signal });
+  const save = button({ label: "Download", icon: iSave, disabled: true, onPress: () => saveModel(fromOf(ctx), o.id, o.name).catch((e: unknown) => { foot.textContent = fileMessage(e); }) });
+  openDialog({ title: o.name, body: box, actions: [foot, save.el], size: "l", css: CSS, signal: ctx.signal, onClose: () => stop.abort() });
   const load = async (): Promise<void> => {
     try {
       const bytes = await fileBytes({ ask: asker, signal }, o.id);
       save.set({ disabled: false });
       const m = await readModel(bytes, signal);
-      foot.textContent = `${m.count.toLocaleString("en-US")} instance${m.count === 1 ? "" : "s"} · ${m.format === "xml" ? "XML" : "binary"} file · ${(bytes.length / 1024).toFixed(1)} KB`;
+      foot.textContent = `${many(m.count, "instance")} · ${m.format === "xml" ? "XML" : "binary"} file · ${(bytes.length / 1024).toFixed(1)} KB`;
       const views = tabs({ label: "What to show", value: o.tab, tabs: [{ value: "explorer", label: "Explorer" }, { value: "content", label: "Content" }], panel: (t) => (t === "explorer" ? tree(m, signal) : content(ctx, m, signal)) });
       box.className = "";
       void swap(box, views.el);
@@ -79,7 +79,7 @@ function tree(m: RModel, signal: AbortSignal): HTMLElement {
     const dl = h("dl", null, h("dt", null, "Class"), h("dd", null, r.node.className), h("dt", null, "Name"), h("dd", null, r.node.name));
     for (const [k, v] of r.node.props) { const [asset] = assetIdsIn(v); dl.append(h("dt", null, k), h("dd", null, asset ? link(asset) : v)); }
     if (r.node.props.length === LIMITS.props) dl.append(h("dt", null, "More"), h("dd", null, `Only the first ${LIMITS.props} are shown.`));
-    if (r.node.children.length) dl.append(h("dt", null, "Children"), h("dd", null, r.node.children.length.toLocaleString("en-US")));
+    if (r.node.children.length) dl.append(h("dt", null, "Children"), h("dd", null, number(r.node.children.length)));
     props.replaceChildren(dl); void enter(dl, { from: "fade" });
   };
   side.addEventListener("keydown", (e) => {

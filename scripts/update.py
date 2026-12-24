@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -51,7 +52,7 @@ def check_files(folder, data):
 
 def unpack(data, dest):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        if len(archive.infolist()) > 1000 or sum(f.file_size for f in archive.infolist()) > 64 * 1024**2:
+        if len(archive.infolist()) > 5000 or sum(f.file_size for f in archive.infolist()) > 64 * 1024**2:
             raise ValueError("Oversized extension")
         for entry in archive.infolist():
             name = entry.orig_filename.removesuffix("/")
@@ -67,18 +68,29 @@ def unpack(data, dest):
                     out.write(archive.read(entry))
 
 
+def move(here, there):
+    """Rename with patience: a virus scanner may hold a new file for a moment."""
+    for seconds in (1, 2, 4, 0):
+        try:
+            return here.rename(there)
+        except OSError:
+            if not seconds:
+                raise
+            time.sleep(seconds)
+
+
 def activate(folder, staged, old, state):
     if manifest(folder) != old:
         raise ValueError("Installed version changed")
     pending = state / "pending"
     backup = state / f"backup-{old['version']}-{time.time_ns()}"
-    folder.rename(pending)
+    move(folder, pending)
     try:
-        staged.rename(folder)
+        move(staged, folder)
     except OSError:
-        pending.rename(folder)
+        move(pending, folder)
         raise
-    pending.rename(backup)
+    move(pending, backup)
     return backup
 
 
@@ -91,13 +103,16 @@ def update(folder):
     if pending.exists():
         manifest(pending)
         if not folder.exists():
-            pending.rename(folder)
+            move(pending, folder)
             print("Restored Roxtra after an interrupted update.")
             return
         pending.rename(state / f"backup-{time.time_ns()}")
     old = manifest(folder)
     installed = version(old["version"])
     state.mkdir(exist_ok=True)
+    for left in state.glob("tmp*"):  # from a run that was stopped halfway
+        if time.time() - left.stat().st_mtime > 86400:
+            shutil.rmtree(left, ignore_errors=True)
     release = json.loads(github("latest"))
     if release["draft"] or release["prerelease"]:
         return
@@ -135,6 +150,11 @@ def update(folder):
             # Only cache a rejection after verifying the download. A replacement ZIP retries.
             rejected.write_text(digest)
             raise
+        # Pages of the running version fetch parts of it until ROXTRA restarts, which can take days: they find them beside the new ones.
+        # shortcut: three versions back, more when somebody gets four releases without a restart.
+        parts = [p for p in folder.iterdir() if p.is_dir() and re.fullmatch(r"f[0-9.]*", p.name) and not (staged / p.name).exists()]
+        for p in sorted(parts, key=lambda p: [int(n) for n in p.name[1:].split(".") if n])[-3:]:
+            shutil.copytree(p, staged / p.name)
         backup = activate(folder, staged, old, state)
     print(f"Installed Roxtra {tag}. Previous version saved in {backup}.")
 

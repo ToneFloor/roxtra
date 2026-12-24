@@ -1,7 +1,7 @@
 // A made-up signed-in Roblox page for the look area's browser checks. Markup as read on the live site 2026-12-19, names invented.
 import assert from "node:assert/strict";
 
-const item = (href, name) => `<li><a href="${href}"><span class="icon"></span><span>${name}</span></a></li>`;
+const item = (href, name) => `<li><a href="${href}"><div role="presentation"></div><span class="icon"></span><span>${name}</span></a></li>`;
 const MENU = `<div role="menu"><a role="menuitem" href="/my/account"><span>Settings</span></a><a role="menuitem" href="/logout"><span>Log out</span></a></div>`;
 /** Like Roblox: the menu is drawn when it opens and thrown away when it closes. */
 export const GEAR = `<li id="navbar-settings"><button aria-controls="gear" data-state="closed" style="width:40px;height:40px">Gear</button><div id="gear"></div></li>

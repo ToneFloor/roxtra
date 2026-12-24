@@ -4,7 +4,7 @@ import { button, iconButton } from "../../../ui";
 import { openMenu, openPopover } from "../../../ui/float.shared";
 import { textField } from "../../../ui/forms.shared";
 import { iDown, iEye, iFull, iRedo, iUndo } from "../../../ui/icons";
-import { checkOutfitName, createOutfitStep, preview, send, viewer } from "../api/avatar.shared";
+import { checkOutfitName, createOutfitStep, MAX_OUTFIT_NAME, preview, send, viewer } from "../api/avatar.shared";
 import type { Report } from "../classic/advancedPanel.shared";
 import type { Model } from "./model";
 import type { Stage } from "./state";
@@ -16,16 +16,20 @@ export function makeBar(ctx: Ctx, s: Stage, m: Model, say: Report): HTMLElement 
     { label: "Saved 2D picture", checked: m.isFlat(), onPress: () => m.flatten(!m.isFlat()) },
     { label: "Framed like the thumbnail", checked: m.isFramed(), onPress: () => m.frame(!m.isFramed()) },
     { label: "Backdrop and floor", checked: m.el.classList.contains("scene"), onPress: () => { m.el.classList.toggle("scene"); } }, "line",
-    { label: "Reset the camera", onPress: () => m.reset() }] }); } });
+    { label: "Reset view", onPress: () => m.reset() }] }); } });
   const full = iconButton({ icon: iFull, label: "Full screen", kind: "quiet", onPress: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void m.el.requestFullscreen().catch(() => {}); } });
   const more = iconButton({ icon: iDown, label: "More ways to save", onPress: () => {
-    const name = textField({ label: "Save this look as a new outfit", placeholder: "Outfit name", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => { void make(); } });
-    const go = button({ label: "Save outfit", onPress: () => { void make(); } }), pop = openPopover(more.el, { label: "Save as an outfit", body: h("div", { class: "stack" }, name.el, h("div", null, go.el)) });
+    const name = textField({ label: "Name of the new outfit", placeholder: "Outfit name", maxLength: MAX_OUTFIT_NAME, onInput: () => name.set({ error: null }), onSubmit: () => { void make(); } });
+    const go = button({ label: "Save as outfit", onPress: () => { void make(); } }), pop = openPopover(more.el, { label: "Save as outfit", body: h("div", { class: "stack" }, name.el, h("div", null, go.el)) });
+    let busy = false;
     async function make(): Promise<void> {
       const wrong = checkOutfitName(name.input.value), me = viewer(), text = name.input.value.trim();
       if (wrong || !me) { name.set({ error: wrong ?? "Log in to Roblox first." }); return; }
-      go.set({ busy: true });
-      const r = await send(ctx, me, async () => { const p = await preview(ctx, s.edit); return "error" in p ? p : createOutfitStep(text, p.out); }).finally(() => go.set({ busy: false }));
+      if (busy) return; // Enter in the field does not ask the button
+      const edit = s.edit(); // as it is at the press: trying on goes on while this waits
+      busy = true; go.set({ busy });
+      const r = await send(ctx, me, async () => { const p = await preview(ctx, edit); return "error" in p ? p : createOutfitStep(text, p.out); });
+      if (r.state === "refused" && name.el.isConnected) { busy = false; go.set({ busy }); name.set({ error: r.why }); return; } // the name stays, to try again
       pop.close();
       if (r.state === "done") say(`Saved the outfit "${text}".${s.dirty() ? " Your avatar itself is not saved yet." : ""}`, "good");
       else say(r.state === "unknown" ? "Roblox did not answer, so the outfit may be saved. Look in Avatars before you try again." : r.why, "bad");

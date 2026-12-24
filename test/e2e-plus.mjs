@@ -1,5 +1,6 @@
 // Roblox Plus prices. Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-plus.mjs
-// Words: "R$ 15,300 with Plus (10% off)". What it saves and where the percentage comes from is in the line's title (hover); "~" in the line itself: assumed.
+// Words beside a price: a member reads "10% off with Plus" (Roblox's price has it already), someone without Plus "R$ 15,300 with Plus" when plus.showFor is "always".
+// What it saves and where the percentage comes from is in the title (hover); "~" in the line itself: assumed.
 // Phase A: live roblox.com, logged out, plus.showFor="always" (the Plus-subscriber path cannot be exercised live).
 //          Only 4 live page loads: Roblox throttles its own item-details calls if the same page is reloaded many times.
 // Settings/gating variations use a SYNTHETIC item page (DOM copied from the verified live structure) fulfilled through page.route.
@@ -43,12 +44,12 @@ try {
   await live("https://www.roblox.com/bundles/192/Korblox-Deathspeaker", "#rx-plus");
   const bundle = await page.$eval("#rx-plus", said);
   const bp = n(await page.textContent(".price-row-container .text-robux-lg"));
-  const bm = /^~R\$ ([\d,]+) with Plus \((\d+)% off\) \[Saves R\$ ([\d,]+)\. (.*)\]$/.exec(bundle);
-  check("bundle 192, always+auto: with-Plus = floor(90%), save = rest, 10%, assumed label", !!bm && n(bm[1]) === floor(bp, 10) && n(bm[1]) + n(bm[3]) === bp && bm[2] === "10" && /Plus \(10% assumed, set your tier in settings\)/.test(bm[4]), `${bp} -> ${bundle}`);
+  const bm = /^~R\$ ([\d,]+) with Plus \[Saves R\$ ([\d,]+): (.*)\]$/.exec(bundle);
+  check("bundle 192, always+auto: with-Plus = floor(90%), save = rest, assumed label", !!bm && n(bm[1]) === floor(bp, 10) && n(bm[1]) + n(bm[2]) === bp && bm[3] === "10% off, as in the first two months of Plus", `${bp} -> ${bundle}`);
   await page.locator("#rx-plus").screenshot({ path: path.join(OUT, "plus-item.png") });
   await page.screenshot({ path: path.join(OUT, "plus-item-page.png"), clip: { x: 0, y: 150, width: 1280, height: 650 } });
-  const place = await page.evaluate(() => { const p = document.getElementById("rx-plus"); const pr = document.querySelector(".price-row-container .text-robux-lg").getBoundingClientRect(); const r = p.getBoundingClientRect(); return { dy: Math.round(r.top - pr.bottom), dx: Math.round(r.left - pr.left) }; });
-  console.log("    placement relative to price:", JSON.stringify(place));
+  const place = await page.evaluate(() => { const p = document.getElementById("rx-plus"); const pr = document.querySelector(".price-row-container .text-robux-lg").getBoundingClientRect(); const r = p.getBoundingClientRect(); return { dy: Math.round((r.top + r.bottom - pr.top - pr.bottom) / 2), dx: Math.round(r.left - pr.right) }; });
+  check("on the price's own line, right of it", Math.abs(place.dy) < 8 && place.dx >= 0, JSON.stringify(place));
 
   // Limited resale (Best Price / See More Resellers): excluded
   await live("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", ".price-row-container .text-robux-lg"); await page.waitForTimeout(2500);
@@ -63,8 +64,8 @@ try {
     return { total: cards.length, withLine: rows.filter((r) => r.plus).length, rows };
   });
   check("catalog grid is lazy: only cards near the viewport are priced", g1.withLine > 0 && g1.withLine < g1.total, `${g1.withLine} of ${g1.total}`);
-  const wrong = g1.rows.filter((r) => r.plus && (r.limited || r.price === null || !/^About R\$ [\d,]+ with Plus$/.test(r.plus) || n(r.plus.replace(/[^\d,]/g, "")) !== floor(n(r.price), 10)));
-  check("every card line = floor(90%) of its price, marked 'About' (assumed tier)", wrong.length === 0, JSON.stringify(wrong.slice(0, 3)));
+  const wrong = g1.rows.filter((r) => r.plus && (r.limited || r.price === null || !/^~R\$ [\d,]+ with Plus$/.test(r.plus) || n(r.plus.replace(/[^\d,]/g, "")) !== floor(n(r.price), 10)));
+  check("every card line = floor(90%) of its price, marked '~' (assumed tier)", wrong.length === 0, JSON.stringify(wrong.slice(0, 3)));
   await page.screenshot({ path: path.join(OUT, "plus-grid.png"), clip: { x: 0, y: 0, width: 1280, height: 1000 } });
   await page.evaluate(() => window.scrollBy(0, 4000)); await page.waitForTimeout(1200);
   const g2 = await page.evaluate(() => document.querySelectorAll(".rx-plus-card").length);
@@ -76,7 +77,7 @@ try {
   check("search page: Limited cards (reseller price) never get a Plus line, others do", lim.limited > 0 && lim.limitedWithLine === 0 && lim.others > 0, JSON.stringify(lim));
 
   // ── Settings gating on a SYNTHETIC item page (DOM copied from the live structure; no live load) ──
-  const synthHtml = (price, label) => `<!doctype html><html><head><title>Synthetic</title></head><body class="light-theme"><div class="item-details-section"><div class="price-row-container"><div class="price-container-text"><div class="item-info-row-container"><div class="text-label">${label}</div><div class="price-info row-content"><div class="item-price-value icon-text-wrapper clearfix icon-robux-price-container"><span class="text-robux-lg">${price}</span></div><button>Buy</button></div></div></div></div></div></body></html>`;
+  const synthHtml = (price, label) => `<!doctype html><html><head><title>Synthetic</title></head><body class="light-theme logged-out"><div class="item-details-section"><div class="price-row-container"><div class="price-container-text"><div class="item-info-row-container"><div class="text-label">${label}</div><div class="price-info row-content"><div class="item-price-value icon-text-wrapper clearfix icon-robux-price-container"><span class="text-robux-lg">${price}</span></div><button>Buy</button></div></div></div></div></div></body></html>`;
   let synth = { price: "17,000", label: "Price" };
   await ctx.route("https://www.roblox.com/bundles/192/Synthetic", (r) => r.fulfill({ status: 200, contentType: "text/html", body: synthHtml(synth.price, synth.label) }));
   const SYN = "https://www.roblox.com/bundles/192/Synthetic";
@@ -87,17 +88,17 @@ try {
   check("default (only when I have Plus), logged out: no Plus line", (await lines(page)).length === 0);
   await setSettings({ "plus.showFor": "always", "plus.tier": "20" });
   let L = await lines(page);
-  check("always + tier 20: floor(80%), 20%, 'your setting' label", L.length === 1 && L[0].startsWith("R$ 13,600 with Plus (20% off) [Saves R$ 3,400. ") && /Plus 20% \(your setting\)/.test(L[0]), L[0]);
+  check("always + tier 20: floor(80%), 20%, 'your setting' label", L.length === 1 && L[0].startsWith("R$ 13,600 with Plus [Saves R$ 3,400: 20% off, your setting"), L[0]);
   await setSettings({ "plus.showFor": "always", "plus.tier": "off" });
   check("tier off: no line even with 'always'", (await lines(page)).length === 0);
   await setSettings({ "plus.showFor": "always", "plus.tier": "10" });
   synth = { price: "15", label: "Price" };
   L = await lines(page);
-  check("odd price: 15 at 10% -> R$ 13 (floor of 13.5, not 14)", L[0]?.startsWith("R$ 13 with Plus (10% off) [Saves R$ 2. "), L[0]);
+  check("odd price: 15 at 10% -> R$ 13 (floor of 13.5, not 14)", L[0]?.startsWith("R$ 13 with Plus [Saves R$ 2: "), L[0]);
   synth = { price: "1,000,001", label: "Price" }; check("price over 1,000,000: no line", (await lines(page)).length === 0);
   synth = { price: "Free", label: "Price" }; check("free: no line", (await lines(page)).length === 0);
   synth = { price: "1,000,000", label: "Price" }; L = await lines(page);
-  check("exactly 1,000,000 is still discounted (R$ 900,000)", L[0]?.startsWith("R$ 900,000 with Plus (10% off) [Saves R$ 100,000. "), L[0]);
+  check("exactly 1,000,000 is still discounted (R$ 900,000)", L[0]?.startsWith("R$ 900,000 with Plus [Saves R$ 100,000: "), L[0]);
   synth = { price: "1,584", label: "Best Price" }; check("'Best Price' (reseller) row: no line", (await lines(page)).length === 0);
   synth = { price: "17,000", label: "Price" };
 
@@ -120,37 +121,34 @@ try {
   await mp.route("https://catalog.roblox.com/v1/catalog/items/192/details**", (r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
     calls.details++;
-    return json(r, { id: 192, itemType: "Bundle", price: detailsPrice, ...(discount ? { discountInformation: discount } : {}) });
+    return json(r, { id: 192, itemType: "Bundle", price: detailsPrice, itemRestrictions: [], ...(discount ? { discountInformation: discount } : {}) });
   });
   const di = (campaign, pct, original) => ({ originalPrice: original, totalDiscountPercentage: pct, totalDiscountAmount: original - Math.floor(original * (100 - pct) / 100), discounts: [{ robuxDiscountAmount: 0, robuxDiscountPercentage: pct, discountCampaign: campaign, localizedDiscountAttribution: /plus/i.test(campaign) ? "Roblox Plus" : "Summer Sale" }] });
   const lineAt = async () => { await mp.waitForSelector("#rx-plus", { timeout: 30000 }); return mp.$eval("#rx-plus", said); };
   const gotoItem = () => mp.goto(SYN, { waitUntil: "domcontentloaded" });
 
-  await gotoItem();
-  let t = await lineAt();
-  check("MOCK member, auto, Roblox sends no discount: 10% assumed with the required label", t.startsWith("~R$ 15,300 with Plus (10% off) [Saves R$ 1,700. ") && t.includes("Plus (10% assumed, set your tier in settings)"), t);
-  await mp.locator("#rx-plus").screenshot({ path: path.join(OUT, "plus-item-member-assumed.png") });
+  const noLine = async () => { const n = calls.details; await gotoItem(); await mp.waitForSelector(".price-row-container .text-robux-lg", { timeout: 30000 }); for (let i = 0; i < 50 && calls.details === n; i++) await mp.waitForTimeout(100); await mp.waitForTimeout(800); return calls.details > n && await mp.locator("#rx-plus").count() === 0; };
+  check("MOCK member, Roblox sends no discount: no made-up price", await noLine());
 
   discount = di("RobloxPlus", 20, 17000);
-  await gotoItem(); t = await lineAt();
-  check("MOCK auto + discountInformation 20% (price not yet discounted): 20% from Roblox", t.startsWith("R$ 13,600 with Plus (20% off) [Saves R$ 3,400. ") && t.includes("Plus 20% (from Roblox)"), t);
+  check("MOCK member, the page still says the price before the discount: no made-up price", await noLine());
 
   discount = di("RobloxPlus", 20, 21250); // page shows 17,000 but Roblox says original was 21,250 => already discounted
-  await gotoItem(); t = await lineAt();
-  check("MOCK discount already applied by Roblox: price not discounted twice", t.startsWith("R$ 17,000 with Plus (20% off), the price shown [Saves R$ 4,250. "), t);
+  await gotoItem(); let t = await lineAt();
+  check("MOCK discount already applied by Roblox: price not discounted twice", t === "20% off with Plus [Saves you R$ 4,250]", t);
+  await mp.locator("#rx-plus").screenshot({ path: path.join(OUT, "plus-item-member.png") });
 
   discount = di("SummerSale", 30, 17000);
-  await gotoItem(); t = await lineAt();
-  check("MOCK a non-Plus sale campaign is ignored (10% assumed)", t.startsWith("~R$ 15,300") && t.includes("assumed"), t);
+  check("MOCK a sale that is not from Plus gets no line", await noLine());
 
   await setSettings({ "plus.tier": "20" }); discount = null;
-  await gotoItem(); t = await lineAt();
-  check("MOCK manual 20%: used (manual tier wins)", t.startsWith("R$ 13,600 with Plus (20% off) [Saves R$ 3,400. ") && /Plus 20% \(your setting\)/.test(t), t);
+  check("MOCK member with 20% set by hand: still no made-up price", await noLine());
 
   check("MOCK profile flag looked up once for the whole session (5 page loads)", calls.profiles === 1, `calls=${calls.profiles}`);
 
-  // not a member: nothing, and no item-details call
-  flag = false; await mp.evaluate(() => sessionStorage.clear()); calls.profiles = 0; calls.details = 0;
+  // not a member: nothing (the details are asked for once by the item's own card, items/data.ts)
+  flag = false; await mp.evaluate(() => sessionStorage.clear());
+  await mp.goto("about:blank"); calls.profiles = 0; calls.details = 0; // left first: a page that is still open asks too when its setting changes
   await setSettings({ "plus.tier": "auto" });
   await gotoItem(); await mp.waitForSelector(".price-row-container .text-robux-lg", { timeout: 30000 }); await mp.waitForTimeout(2500);
   check("MOCK flag false: no Plus line, one profile lookup", (await mp.locator("#rx-plus").count()) === 0 && calls.profiles === 1, JSON.stringify(calls));
@@ -160,7 +158,7 @@ try {
   check("MOCK flag false + always: preview at 10% assumed", t.includes("R$ 15,300"), t);
 
   // synthetic /my/avatar (the real page needs a login; DOM below mirrors the verified catalog card)
-  flag = true; await setSettings({ "plus.showFor": "member", "plus.tier": "10" }); await mp.evaluate(() => sessionStorage.clear());
+  await setSettings({ "plus.tier": "10" });
   const card = (id, name, price, extra = "") => `<li class="list-item item-card"><div class="item-card-container"><a class="item-card-link" href="/catalog/${id}/x"><div class="item-card-thumb-container"><span class="restriction-icon ${extra}"></span></div><div class="item-card-caption"><div class="item-card-name">${name}</div>${price === null ? "" : `<div class="item-card-price"><span class="icon-robux-16x16"></span><span class="text-robux-tile">${price}</span></div>`}</div></a></div></li>`;
   await mp.route("https://www.roblox.com/my/avatar", (r) => r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><html><head><title>Avatar</title></head><body class="light-theme"><ul class="hlist item-cards-stackable">${card(1, "Hat", "1,584")}${card(2, "Owned shirt", null)}${card(3, "Ltd", "9,000", "icon-limited-label")}${card(4, "Free", "Free")}${card(5, "Cheap", "15")}</ul><div style="height:3000px"></div></body></html>` }));
   await mp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" });

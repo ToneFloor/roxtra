@@ -1,4 +1,5 @@
 // Which communities, and how many Robux each has. The requests are the community pages' own.
+import { outdated } from "../../../core/net";
 import { communityApi } from "../../communities/public";
 import type { Life } from "../net";
 
@@ -12,7 +13,7 @@ export const sumOf = (list: readonly Fund[]): { total: number; unread: number } 
 export function kept(me: number, ids: string): Fund[] | null {
   try {
     const v = JSON.parse(sessionStorage.getItem(key(me)) ?? "null") as { at: number; ids: string; list: Fund[] } | null;
-    return v && v.ids === ids && Math.abs(Date.now() - v.at) < FRESH && v.list.every((g) => Number.isSafeInteger(g.id) && typeof g.name === "string" && (g.robux === null || Number.isSafeInteger(g.robux))) ? v.list : null;
+    return v && !outdated(v.at) && v.ids === ids && Math.abs(Date.now() - v.at) < FRESH && v.list.every((g) => Number.isSafeInteger(g.id) && typeof g.name === "string" && (g.robux === null || Number.isSafeInteger(g.robux))) ? v.list : null;
   } catch { return null; }
 }
 /** The communities named in the setting, else the ones I own, ten at most. One after another: Roblox limits these requests tightly. `lost` gets the error of each one that couldn't be read. */

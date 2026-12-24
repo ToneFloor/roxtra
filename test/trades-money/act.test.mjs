@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
+import { v2 } from "./v2.mjs";
 
 const { declineAll, blockTrader, sameTrade, roblox } = await load("features/trades-money/trades/act.ts");
+const { backoffMs, DECLINE_MAX_RETRIES: RETRIES, DECLINE_PACE_MS } = await load("features/trades-money/trades/rules.ts");
 const ME = 10;
-const trade = (id, o = {}) => ({ id, status: o.status ?? "Open", offers: [{ user: { id: ME, name: "me" }, robux: 0, userAssets: [{ id: 900 + id, assetId: 1, name: "A" }] }, { user: { id: 20 + id, name: `p${id}` }, robux: o.robux ?? 0, userAssets: [{ id: 800 + id, assetId: 2, name: "B" }] }] });
+const trade = (id, o = {}) => ({ id, status: o.status ?? "Open", offers: [{ user: { id: ME, name: "me" }, bundles: [], robux: 0, userAssets: [{ id: `${900 + id}`, assetId: 1, name: "A" }] }, { user: { id: 20 + id, name: `p${id}` }, bundles: [], robux: o.robux ?? 0, userAssets: [{ id: `${800 + id}`, assetId: 2, name: "B" }] }] });
 const decision = (id) => ({ tradeId: id, userId: 20 + id, userName: `p${id}`, decline: true, reasons: ["Loss"], notes: [], direction: "inbound", giveValue: 1, receiveValue: 1, delta: 0, percent: 0 });
 const agreed = (...ids) => ids.map((id) => ({ decision: decision(id), seen: trade(id) }));
 function world(o = {}) {
@@ -26,15 +28,15 @@ test("each trade is read again, declined once and logged before the next one", a
   const w = world(), r = await w.go(1, 2);
   assert.deepEqual(w.order, ["read 1", "decline 1", "log 1", "read 2", "decline 2", "log 2"]);
   assert.deepEqual(w.sent, [[1, ME], [2, ME]]);
-  assert.deepEqual(r, { done: 2, skipped: 0, failed: 0, left: 0, why: "" });
-  assert.deepEqual(w.waits, [300]); assert.ok(w.log.every((e) => e.outcome === "declined" && e.mode === "live"));
+  assert.deepEqual(r, { done: 2, skipped: 0, unread: 0, failed: 0, left: 0, why: "" });
+  assert.deepEqual(w.waits, [DECLINE_PACE_MS]); assert.ok(w.log.every((e) => e.outcome === "declined" && e.mode === "live"));
 });
 test("an outgoing trade is logged as cancelled", async () => { const w = world({ direction: "outbound" }); await w.go(1); assert.equal(w.log[0].outcome, "cancelled"); });
-test("closed or changed since the question: left alone", async () => {
+test("closed, changed or unread since the question: left alone, each under its own name", async () => {
   const w = world({ trade: (id) => id === 1 ? trade(1, { status: "Declined" }) : id === 2 ? trade(2, { robux: 500 }) : id === 3 ? null : undefined });
   const io = w.io.trade; w.io.trade = async (id) => { const t = await io(id); if (id === 3) throw new Error("offline"); return t; };
   const r = await w.go(1, 2, 3, 4);
-  assert.deepEqual(w.sent, [[4, ME]]); assert.equal(r.skipped, 3); assert.equal(r.done, 1);
+  assert.deepEqual(w.sent, [[4, ME]]); assert.deepEqual(w.steps.map((s) => s.what), ["closed", "changed", "unread", "done"]); assert.deepEqual([r.done, r.skipped, r.unread], [1, 2, 1]);
   assert.match(w.log[1].error, /not the trade you looked at/);
 });
 test("another account signed in: nothing more is sent", async () => {
@@ -50,15 +52,16 @@ test("Stop is asked right before every request that changes something", async ()
   assert.deepEqual(w.sent, [[1, ME]]); assert.deepEqual([r.why, r.left], ["stopped", 2]);
   const during = world({ decline: () => ({ kind: "limited" }), stopped: (x) => x.waits.length > 0 }); await during.go(1); assert.equal(during.sent.length, 1, "Stop during a wait ends it");
 });
-test("a rate limit is waited out twice, then the rest stays", async () => {
+test("a rate limit is waited out a few times, then the rest stays", async () => {
   const w = world({ decline: () => ({ kind: "limited" }) }), r = await w.go(1, 2);
-  assert.deepEqual(w.waits, [600, 1200]); assert.equal(w.sent.length, 3); assert.deepEqual([r.why, r.failed, r.left], ["limited", 1, 1]);
-  const asked = world({ decline: (_, x) => (x.sent.length < 2 ? { kind: "limited", waitMs: 5000 } : { kind: "done" }) }); await asked.go(1); assert.deepEqual(asked.waits, [5000], "Roblox's own wait wins");
+  assert.deepEqual(w.waits, Array.from({ length: RETRIES }, (_, i) => backoffMs(i + 1))); assert.equal(w.sent.length, RETRIES + 1); assert.deepEqual([r.why, r.failed, r.left], ["limited", 1, 1]);
+  const asked = world({ decline: (_, x) => (x.sent.length < 2 ? { kind: "limited", waitMs: 5000 } : { kind: "done" }) }); await asked.go(1); assert.deepEqual(asked.waits, [backoffMs(1, 5)], "Roblox's own wait wins");
 });
 test("no answer: never sent again, the run ends and says it may have worked", async () => {
   for (const decline of [() => ({ kind: "unknown" }), () => { throw new Error("timeout"); }]) {
     const w = world({ decline }), r = await w.go(1, 2);
-    assert.equal(w.sent.length, 1); assert.deepEqual([r.why, r.left], ["unknown", 1]); assert.match(w.log[0].error, /may have worked/);
+    assert.equal(w.sent.length, 1); assert.deepEqual([r.why, r.left], ["unknown", 1]); assert.match(w.log[0].error, /may have worked/); assert.equal(w.log[0].outcome, "unknown", "not \"failed\": nobody knows");
+    const bare = world({ decline, log: () => { throw new Error("disk full"); } }), end = await bare.go(1, 2); assert.deepEqual([bare.sent.length, end.why], [1, "unknown, log"], "said also when the log can't be saved");
   }
 });
 test("no record, no next decline", async () => { const w = world({ log: () => { throw new Error("disk full"); } }), r = await w.go(1, 2); assert.equal(w.sent.length, 1); assert.equal(r.why, "log"); });
@@ -66,7 +69,7 @@ test("block: the person comes from the trade; the decline only after a block tha
   const o = (alsoDecline) => ({ seen: trade(1), decision: decision(1), alsoDecline });
   const w = world(); assert.deepEqual(await blockTrader(o(true), ME, w.io), { blocked: "done", declined: "done" }); assert.deepEqual(w.blocked, [[21, ME]]); assert.deepEqual(w.log.map((e) => e.outcome), ["blocked", "declined"]);
   const no = world(); await blockTrader(o(false), ME, no.io); assert.equal(no.sent.length, 0, "box not ticked");
-  const bad = world({ block: () => ({ kind: "unknown" }) }); assert.deepEqual(await blockTrader(o(true), ME, bad.io), { blocked: "unknown", declined: "" }); assert.equal(bad.sent.length, 0); assert.deepEqual(bad.log.map((e) => [e.outcome, /may have worked/.test(e.error)]), [["failed", true]], "a block that may have worked leaves a trace");
+  const bad = world({ block: () => ({ kind: "unknown" }) }); assert.deepEqual(await blockTrader(o(true), ME, bad.io), { blocked: "unknown", declined: "" }); assert.equal(bad.sent.length, 0); assert.deepEqual(bad.log.map((e) => [e.outcome, /may have worked/.test(e.error)]), [["unknown", true]], "a block that may have worked leaves a trace, and not as a failure");
   const other = world({ viewer: () => 99 }); assert.equal((await blockTrader(o(true), ME, other.io)).blocked, "account"); assert.equal(other.blocked.length, 0);
   let n = 0; const left = world({ viewer: () => (n++ ? 99 : ME) }); assert.deepEqual(await blockTrader(o(true), ME, left.io), { blocked: "done", declined: "account" }, "it says why the decline stopped"); assert.equal(left.sent.length, 0);
 });
@@ -75,7 +78,7 @@ test("the real requests: one POST per decline to that trade's own address, never
   fakeChrome(); fakePage();
   const meta = document.createElement("meta"); meta.setAttribute("name", "user-data"); meta.dataset = { userid: String(ME) }; document.head.append(meta);
   const run = async (decline, who = ME) => {
-    const asked = fakeRoblox((q) => q.url.endsWith("/authenticated") ? { json: { id: who } } : q.method === "GET" ? { json: trade(Number(/\d+$/.exec(q.url)[0])) } : decline(q)), log = [];
+    const asked = fakeRoblox((q) => q.url.endsWith("/authenticated") ? { json: { id: who } } : q.method === "GET" ? { json: v2(trade(Number(/v2\/trades\/(\d+)$/.exec(q.url)[1]))) } : decline(q)), log = [];
     const r = await declineAll(agreed(1), "inbound", ME, roblox({ signal: new AbortController().signal }, async (l) => { log.push(...l); }), () => {});
     return { r, log, posts: asked.filter((q) => q.method === "POST").map((q) => q.url) };
   };
@@ -102,7 +105,7 @@ test("rules: two tabs keep each other's work, an unreadable copy is never replac
   await b.addLog([{ at: "x", tradeId: 5, userId: 1, userName: "p", mode: "live", outcome: "declined", reasons: [] }]);
   assert.equal(data[key].rules.maxLossPct, 7, "the other tab's rules are still there"); assert.equal(data[key].audit.length, 1);
   assert.equal(a.automation.now.audit.length, 1, "and the first tab hears of the log");
-  const rules = data[key].rules, d = { ...decision(3), waiting: false };
+  const rules = a.automation.now.rules, d = { ...decision(3), waiting: false };
   await Promise.all([a.logJudged([d], rules), b.logJudged([d], rules)]); assert.equal(data[key].audit.length, 2, "judged once, not once per tab");
   await a.logJudged([decision(4)], { ...rules, maxLossPct: 1 }); assert.ok(!data[key].evaluated.includes(4), "judged by rules that are no longer the saved ones");
   await a.logJudged([{ ...decision(6), waiting: true }], rules); assert.ok(!data[key].evaluated.includes(6), "values were missing: judged again later");

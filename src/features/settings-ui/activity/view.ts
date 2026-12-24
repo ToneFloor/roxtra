@@ -1,14 +1,14 @@
 // The five lists of the Activity page. Each draws once and is told about new data: rows come and go, and a field in use is never replaced.
-import { h, hides, setting } from "../../../core";
-import { dateTime, number } from "../../../core/format";
+import { h, setting } from "../../../core";
+import { again } from "../../../core/again";
+import { byName, dateTime, many, number } from "../../../core/format";
 import { read } from "../../../core/net";
 import { person } from "../../../core/lookups";
 import { button, enter, mask } from "../../../ui";
-import { badge, emptyState, reorder } from "../../../ui/flow.shared";
-import { select } from "../../../ui/float.shared";
+import { badge, emptyState, noMatch, reorder, segments, skeleton } from "../../../ui/flow.shared";
 import { searchField, textField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
-import { toast } from "../../../ui/toast.shared";
+import { toast, undoable } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
 import * as S from "./store";
 import { type Alert, type Creator, type CreatorType, K, keyOf, MAX_CREATORS, MAX_FRIENDS, MAX_ITEMS, type Name, parseCreator, Refused, type Row, searchLog, targetOf, watched, type Watch } from "./model";
@@ -24,13 +24,9 @@ const itemUrl = (w: { type: string; id: number }) => `https://www.roblox.com/${w
 async function act(run: () => Promise<S.Back | void>, said: string): Promise<boolean> {
   try {
     const back = await run();
-    toast({ text: said, kind: "good", ...(back ? { ms: 8000, action: { label: "Undo", onPress: () => void act(back, "Put back") } } : {}) });
+    if (back) undoable(said, () => void act(back, "Put back")); else toast({ text: said, kind: "good" });
     return true;
   } catch (e) { toast({ text: e instanceof Refused ? e.message : "Couldn't save. Nothing was changed.", kind: "bad" }); return false; }
-}
-/** Taking an entry off a list always asks first. */
-async function drop({ signal }: Env, what: string, run: () => Promise<S.Back>, verb = "Remove"): Promise<void> {
-  if (await confirm({ signal, title: `${verb} ${what}?`, body: "It goes off this list. You can undo this right after.", confirm: verb, danger: true })) void act(run, "Removed");
 }
 /** Short lists: rows by key, kept in place. `make` gives a row and how to refresh it. */
 function rows<T>(box: HTMLElement, key: (x: T) => string, make: (x: T) => { el: HTMLElement; sync?(x: T): void }, none: () => HTMLElement): (next: readonly T[]) => void {
@@ -54,7 +50,7 @@ function longList<T>(e: Env, o: { id: string; label: string; all(): readonly T[]
   const all = list({ label: o.label, items: shown(), key: o.key, rowHeight: 44, row: o.row, signal: e.signal });
   const empty = h("div", { class: "ac-empty" }), count = h("p", { class: "muted", role: "status" });
   const clear = button({ label: o.wipe, kind: "danger", onPress: async () => {
-    if (await confirm({ signal: e.signal, title: `${o.wipe}?`, body: o.ask(), confirm: o.wipe, danger: true })) void act(() => S.wipe(e.uid, o.stored), "Deleted");
+    if (await confirm({ signal: e.signal, title: `${o.wipe}?`, body: o.ask(), confirm: o.wipe, danger: true })) await act(() => S.wipe(e.uid, o.stored), "Deleted");
   } });
   clear.el.id = o.id === "ac-log" ? "ac-delete" : "ac-clear-alerts";
   const find = o.search ? searchField({ label: o.search, onSearch: (v) => { q = v; sync(); } }) : null;
@@ -64,8 +60,8 @@ function longList<T>(e: Env, o: { id: string; label: string; all(): readonly T[]
     all.items(now);
     all.el.hidden = !now.length;
     empty.hidden = now.length > 0;
-    if (!now.length) empty.replaceChildren(emptyState(have ? { title: "No matches", text: "Try a shorter word." } : { title: o.none[0], text: o.none[1] }));
-    count.textContent = q ? `${number(now.length)} of ${number(have)}` : `${number(have)} ${have === 1 ? "entry" : "entries"}. ${o.note}`;
+    if (!now.length) empty.replaceChildren(have ? noMatch() : emptyState({ title: o.none[0], text: o.none[1] }));
+    count.textContent = q ? `${number(now.length)} of ${number(have)}` : `${many(have, "entry", "entries")}. ${o.note}`;
     clear.set({ disabled: !have });
   }
   sync();
@@ -75,31 +71,49 @@ const eventRow = (t: number, ...what: (Node | string)[]) => h("div", { class: "a
 
 const log = (e: Env) => longList<Row>(e, {
   id: "ac-log", label: "Friend activity", all: () => e.data().log, key: (r) => `${r.t}:${r.id}:${r.k}`, find: searchLog, search: "Search by friend or game", stored: K.log,
-  row: (r) => eventRow(r.t, h("b", null, r.n || `User ${r.id}`), r.k === "online" ? " came online" : " started ", r.k === "online" ? "" : r.rp ? link(`https://www.roblox.com/games/${r.rp}`, r.g || "a game") : r.g || "a game"),
-  note: "Kept for 30 days, at most 500.", none: ["Nothing logged yet.", "Events appear here when friend notifications are on."],
-  wipe: "Delete all", ask: () => `The whole friend activity log of ${e.who()} on this device goes. Other accounts are not touched. This cannot be undone.`,
+  row: (r) => eventRow(r.t, h("b", null, r.n || e.data().names[r.id]?.n || `User ${r.id}`), r.k === "online" ? " came online" : " started ", r.k === "online" ? "" : r.rp ? link(`https://www.roblox.com/games/${r.rp}`, r.g || "a game") : r.g || "a game"),
+  note: "Kept for 30 days, at most 500.", none: ["Nothing logged yet", "Events appear here when Friend activity alerts is on."],
+  wipe: "Delete all", ask: () => `The whole friend activity log of ${e.who()} on this device goes. Other accounts are not touched. This can't be undone.`,
 });
 const alerts = (e: Env) => longList<Alert>(e, {
   id: "ac-alerts", label: "Item alerts", all: () => e.data().alerts, key: (a) => `${a.t}:${keyOf(a)}`, stored: K.alerts,
-  row: (a) => h("div", { class: "ac-row" }, h("time", { class: "muted small num" }, dateTime(a.t)), h("p", null, link(itemUrl(a), a.name), ` · ${a.message}`)),
-  note: "Kept for 30 days, at most 100.", none: ["No alerts yet.", "Price drops and new releases show up here."],
-  wipe: "Clear alerts", ask: () => `The item alerts of ${e.who()} on this device go. This cannot be undone.`,
+  row: (a) => h("div", { class: "ac-row" }, h("time", { class: "muted small num" }, dateTime(a.t)), mask(h("p", null, link(itemUrl(a), a.name), ` · ${a.message}`), "roxtra")),
+  note: "Kept for 30 days, at most 100.", none: ["No alerts yet", "Price drops and new releases show up here."],
+  wipe: "Clear alerts", ask: () => `The item alerts of ${e.who()} on this device go. This can't be undone.`,
 });
 
 function friends(e: Env): Panel {
   type F = { id: number; n: string; u: string };
-  const nameOf = (id: number): F => ({ id, n: e.data().names[id]?.n || `User ${id}`, u: e.data().names[id]?.u ?? "" });
+  const looked = new Map<number, { n: string; u: string }>(), asked = new Set<number>(); // a pin is stored without a name
+  /** Asks for the names of these, once each, and ends with the first answer. One that got lost is asked for again later. */
+  const nameThem = (ids: readonly number[]) => new Promise<void>((first) => {
+    let left = ids.filter((id) => !asked.has(id));
+    for (const id of left) asked.add(id);
+    if (!left.length) return first();
+    void again(e, "activity", async () => {
+      const lost: number[] = [], got = await Promise.all(left.map((id) => person(e, id).catch(() => { lost.push(id); })));
+      if (e.signal.aborted) return;
+      for (const p of got) if (p) looked.set(p.id, { n: p.displayName, u: p.name });
+      first();
+      if (mine) { mine = mine.map((f) => nameOf(f.id)).sort(order); draw(); }
+      sync();
+      left = lost;
+      if (left.length) throw new Error("Some names didn't come");
+    });
+  });
+  const order = (a: F, b: F) => byName(a.n, b.n);
+  const nameOf = (id: number): F => { const had = looked.get(id) ?? e.data().names[id]; return { id, n: had?.n || `User ${id}`, u: had?.u ?? "" }; };
   const who = (f: F) => mask(h("p", null, h("b", null, f.n), f.u && f.u !== f.n ? h("span", { class: "muted small" }, ` @${f.u}`) : ""), "friends");
-  const head = h("h2", null), box = h("div", { class: "rows" }), msg = h("p", { id: "ac-pmsg", class: "muted", role: "status" }), found = h("div", { id: "ac-picker" });
+  const head = h("h2", null), box = h("div", { class: "rows" }), msg = h("div", { id: "ac-pmsg", class: "muted", role: "status" }), found = h("div", { id: "ac-picker" });
   const put = rows<number>(box, (id) => `${id}:${e.data().friends.includes(id)}:${nameOf(id).n}`, (id) => {
     const f = nameOf(id), chosen = e.data().friends.includes(id);
-    return { el: h("div", { class: "ac-fr", "data-id": id }, who(f), badge(chosen ? "chosen" : "pinned"), chosen ? button({ label: "Stop watching", kind: "quiet", size: "s", onPress: () => void drop(e, hides("friends") ? "this friend" : f.n, () => S.dropFriend(e.uid, id), "Stop watching") }).el : null) };
+    return { el: h("div", { class: "ac-fr", "data-id": id }, who(f), badge(chosen ? "chosen" : "pinned"), chosen ? button({ label: "Stop watching", kind: "quiet", size: "s", onPress: () => act(() => S.dropFriend(e.uid, id), "Removed") }).el : null) };
   }, () => emptyState({ title: "Nobody yet", text: "Pin friends in the Friends tools, or choose some below." }));
 
   let mine: F[] | null = null, q = "";
   const all = list<F>({ label: "My friends", items: [], key: (f) => String(f.id), rowHeight: 48, scroller: found, signal: e.signal, row: (f) => {
     const on = watched(e.data().friends, e.data().pins, usePins()).includes(f.id);
-    return h("div", { class: "ac-fr", "data-id": f.id }, who(f), on ? h("span", { class: "muted small" }, "watching") : button({ label: "Watch", size: "s", onPress: () => void act(() => S.watchFriend(e.uid, usePins, f), "Watching") }).el);
+    return h("div", { class: "ac-fr", "data-id": f.id }, who(f), on ? h("span", { class: "muted small" }, "watching") : button({ label: "Watch", size: "s", onPress: () => act(() => S.watchFriend(e.uid, usePins, f), "Watching") }).el);
   } });
   found.append(all.el); found.hidden = true;
   const find = searchField({ label: "Search my friends", onSearch: (v) => { q = v.trim().toLowerCase(); draw(); } });
@@ -107,16 +121,15 @@ function friends(e: Env): Panel {
   const draw = () => {
     const now = (mine ?? []).filter((f) => !q || f.n.toLowerCase().includes(q) || f.u.toLowerCase().includes(q));
     all.items(now);
-    if (mine) msg.textContent = !mine.length ? "Your friends list is empty." : !now.length ? "No friend matches." : "";
+    if (mine) msg.replaceChildren(!mine.length ? "Your friends list is empty." : now.length ? "" : noMatch());
   };
   const pick = button({ label: "Choose friends", disabled: !e.mine, onPress: async () => {
-    pick.set({ busy: true }); msg.textContent = "Loading your friends…";
+    pick.set({ busy: true }); if (!mine) msg.replaceChildren(skeleton("text", { count: 4 }));
     try {
       // friends lists answer with empty names since 2026-12: the names come from their own lookup
       const ids = await read(e, `https://friends.roblox.com/v1/users/${e.uid}/friends`, { private: true, fresh: !!mine, parse: (v) => (v as { data: { id: number }[] }).data.map((f) => f.id).filter((id) => Number.isSafeInteger(id) && id > 0) });
-      const who = await Promise.all(ids.map((id) => person(e, id).catch(() => null)));
-      mine = ids.map((id, i) => { const p = who[i], had = nameOf(id); return { id, n: p?.displayName || had.n, u: p?.name || had.u }; }).sort((a, b) => a.n.toLowerCase().localeCompare(b.n.toLowerCase()));
-      msg.textContent = "";
+      await nameThem(ids);
+      mine = ids.map(nameOf).sort(order);
       const first = found.hidden;
       found.hidden = find.el.hidden = !mine.length;
       draw();
@@ -130,6 +143,7 @@ function friends(e: Env): Panel {
     const now = watched(e.data().friends, e.data().pins, usePins());
     head.textContent = `Watched friends (${now.length} of ${MAX_FRIENDS})`;
     put(now); all.refresh();
+    void nameThem(now.filter((id) => !e.data().names[id]));
   }
   sync();
   return { el: h("section", { id: "ac-friends" }, head, box, h("div", { class: "ac-top" }, pick.el, h("div", { class: "grow" }, find.el)), e.mine ? null : h("p", { class: "muted small" }, "Log in to Roblox as this account to choose from its friends list."), msg, found), sync };
@@ -138,20 +152,25 @@ function friends(e: Env): Panel {
 function items(e: Env): Panel {
   const head = h("h2", null), box = h("div", { class: "rows" });
   const put = rows<Watch>(box, keyOf, (w) => {
-    let saved = w.target;
+    let saved = w.target, sent: string | null = null;
     const text = () => (saved === null ? "" : String(saved));
-    const field = textField({ label: `Target price for ${w.name}`, hideLabel: true, placeholder: "any drop", value: text(), maxLength: 12, onInput: () => { field.set({ error: null }); draw(); }, onSubmit: () => void save() });
+    const field = textField({ label: `Target price for ${w.name}`, hideLabel: true, size: "s", placeholder: "any drop", value: text(), maxLength: 12, onInput: () => { field.set({ error: null }); draw(); }, onSubmit: () => void save() });
     field.input.setAttribute("inputmode", "numeric");
-    const go = button({ label: "Save", size: "s", disabled: true, onPress: () => void save() });
+    const go = button({ label: "Save", size: "s", disabled: true, onPress: () => save() });
     go.el.classList.add("ac-save");
     const draw = () => go.set({ disabled: field.input.value.trim() === text() });
     async function save(): Promise<void> {
+      const typed = field.input.value;
+      if (typed === sent) return; // Enter twice
       let v: number | null;
-      try { v = targetOf(field.input.value); } catch (x) { field.set({ error: (x as Error).message }); return; }
-      if (await act(() => S.setTarget(e.uid, w, v), v === null ? "Saved: any drop" : `Saved: R$ ${number(v)} or less`)) { saved = v; field.set({ value: text() }); draw(); }
+      try { v = targetOf(typed); } catch (x) { field.set({ error: (x as Error).message }); return; }
+      sent = typed;
+      const ok = await act(() => S.setTarget(e.uid, w, v), v === null ? "Alerts at any drop" : `Alerts at R$ ${number(v)} or less`);
+      sent = null;
+      if (ok) { saved = v; if (field.input.value === typed) field.set({ value: text() }); draw(); } // what was typed meanwhile stays
     }
     return {
-      el: h("div", { class: "ac-it", "data-id": w.id }, h("p", null, link(itemUrl(w), w.name)), h("div", { class: "price" }, h("span", { class: "muted small" }, "at or below R$"), field.el, go.el), button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(e, w.name, () => S.dropItem(e.uid, w)) }).el),
+      el: h("div", { class: "ac-it", "data-id": w.id }, mask(h("p", null, link(itemUrl(w), w.name)), "roxtra"), h("div", { class: "price" }, h("span", { class: "muted small" }, "at or below R$"), field.el, go.el), button({ label: "Remove", kind: "quiet", size: "s", onPress: () => act(() => S.dropItem(e.uid, w), "Removed") }).el),
       // saved from another tab: a price being typed here stays
       sync(now) { const typing = field.input.value.trim() !== text(); saved = now.target; if (!typing) field.set({ value: text() }); draw(); },
     };
@@ -166,31 +185,37 @@ function creators(e: Env): Panel {
   const head = h("h2", null), box = h("div", { class: "rows" }), note = h("p", { class: "muted small" });
   const put = rows<Creator>(box, (c) => `${keyOf(c)}:${c.name}`, (c) => {
     const group = c.type === "Group";
-    return { el: h("div", { class: "ac-cr", "data-id": c.id }, h("p", null, link(`https://www.roblox.com/${group ? `communities/${c.id}` : `users/${c.id}/profile`}`, c.name || `${group ? "Community" : "User"} ${c.id}`), h("span", { class: "muted small" }, ` ${group ? "Community" : "User"} ID ${c.id}`)),
-      button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(e, c.name || "this creator", () => S.dropCreator(e.uid, c)) }).el) };
+    return { el: h("div", { class: "ac-cr", "data-id": c.id }, mask(h("p", null, link(`https://www.roblox.com/${group ? `communities/${c.id}` : `users/${c.id}/profile`}`, c.name || `${group ? "Community" : "User"} ${c.id}`), h("span", { class: "muted small" }, ` ${group ? "Community" : "User"} ID ${c.id}`)), "roxtra"),
+      button({ label: "Remove", kind: "quiet", size: "s", onPress: () => act(() => S.dropCreator(e.uid, c), "Removed") }).el) };
   }, () => emptyState({ title: "No creators yet", text: "Add a player or community to be told about their new items." }));
   const input = textField({ label: "Creator to watch", hideLabel: true, placeholder: "Profile or community link, or an ID", maxLength: 200, onInput: () => input.set({ error: null }), onSubmit: () => void add() });
   input.input.id = "ac-cr-in";
-  const kind = select({ label: "What a bare ID is", hideLabel: true, value: type, choices: [{ value: "User", label: "User ID" }, { value: "Group", label: "Community ID" }], onChange: (v) => { type = v === "Group" ? "Group" : "User"; } });
+  const kind = segments<CreatorType>({ label: "What a bare ID is", value: type, choices: [{ value: "User", label: "User ID" }, { value: "Group", label: "Community ID" }], onChange: (v) => { type = v; } });
   kind.el.id = "ac-cr-type";
-  const go = button({ label: "Watch creator", onPress: () => void add() });
+  const go = button({ label: "Watch creator", onPress: () => add() });
   go.el.id = "ac-cr-add";
+  let adding = false;
   async function add(): Promise<void> {
-    const at = parseCreator(input.input.value, type);
+    const typed = input.input.value, at = parseCreator(typed, type);
+    if (adding) return; // Enter twice
     if (!at) { input.set({ error: "Paste a roblox.com profile or community link, or type an ID." }); return; }
-    go.set({ busy: true });
-    // saved first, for the account on screen now. The name may take seconds, or never come
-    const c: Creator = { ...at, name: "", added: Date.now() };
-    try { await S.watchCreator(e.uid, c); input.set({ value: "", error: null }); toast({ text: "Watching", kind: "good" }); }
-    catch (x) { input.set({ error: x instanceof Refused ? x.message : "Couldn't save. Nothing was changed." }); go.set({ busy: false }); return; }
-    go.set({ busy: false });
-    const name = await (at.type === "User" ? person(e, at.id).then((p) => p?.name) : read(e, `https://groups.roblox.com/v1/groups/${at.id}`, { parse: (v) => { const n = (v as { name?: unknown }).name; return typeof n === "string" ? n : ""; } })).catch(() => "");
-    if (name) await S.nameCreator(e.uid, c, name).catch(() => {});
+    adding = true; go.set({ busy: true });
+    // saved first, for the account on screen now: the name may take seconds, or never come (see sync)
+    asked.delete(keyOf(at));
+    try { await S.watchCreator(e.uid, { ...at, name: "", added: Date.now() }); if (input.input.value === typed) input.set({ value: "", error: null }); toast({ text: "Watching", kind: "good" }); }
+    catch (x) { input.set({ error: x instanceof Refused ? x.message : "Couldn't save. Nothing was changed." }); }
+    adding = false; go.set({ busy: false });
   }
+  const asked = new Set<string>();
+  const nameIt = async (c: Creator): Promise<void> => {
+    const name = await (c.type === "User" ? person(e, c.id).then((p) => p?.name) : read(e, `https://groups.roblox.com/v1/groups/${c.id}`, { parse: (v) => { const n = (v as { name?: unknown }).name; return typeof n === "string" ? n : ""; } }));
+    if (name) await S.nameCreator(e.uid, c, name);
+  };
   const sync = () => {
     const now = e.data().creators;
     head.textContent = `Watched creators (${now.length} of ${MAX_CREATORS})`;
-    note.textContent = setting("notify.items") && setting("notify.newReleases") ? "Checked every 10 minutes with one public catalog search per creator. The first check only notes what they already have." : "These alerts are off. Turn on \"Item price and stock alerts\" and \"New items from creators\" in the ROXTRA settings.";
+    for (const c of now) if (!c.name && !asked.has(keyOf(c))) { asked.add(keyOf(c)); void again(e, "activity", () => nameIt(c)); }
+    note.textContent = setting("notify.items") && setting("notify.newReleases") ? "Checked every 10 minutes with one public Marketplace search per creator. The first check only notes what they already have." : "These alerts are off. Turn on \"Item price and stock alerts\" and \"New items from creators\" in the ROXTRA settings.";
     put(now);
   };
   sync();

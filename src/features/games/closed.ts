@@ -1,5 +1,6 @@
 // What still can be read about the passes of a game or page Roblox does not open.
 import { h, type Ctx } from "../../core";
+import { robux } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
 import { enter, mount } from "../../ui";
@@ -10,7 +11,6 @@ import { placeIdFromPath } from "./logic/places";
 import { itemKey } from "./logic/shop";
 import { noIs } from "./game.shared";
 import { PIC, pic } from "./pic";
-import { robux } from "./storebox.shared";
 import { itemTile, ROW, storeItems, TILE } from "./storetile.shared";
 
 type At = () => Element | null;

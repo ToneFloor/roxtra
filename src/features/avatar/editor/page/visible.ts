@@ -41,4 +41,4 @@ export async function sawIt(bar: HTMLElement): Promise<boolean> {
   await new Promise((r) => setTimeout(r, AFTER));
   return ok() && bar.isConnected;
 }
-export const COVERED = "Something on the page covered or moved this button, so nothing was sent. Press again.";
+export const COVERED = "This button was partly outside the window, or something on the page covered or moved it, so nothing was sent. Scroll until you see all of it and press again.";

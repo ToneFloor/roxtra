@@ -77,7 +77,7 @@ await run("buy", {}, async (b, check, step) => {
   // the account changes between the confirm and the press
   await step("another account", async () => {
     await p.bringToFront(); w.sent.length = 0; w.owned.clear(); await p.reload(); await press(p, 0); await dialog(p).getByRole("button", { name: "Buy for" }).waitFor(); w.uid = 77;
-    await dialog(p).getByRole("button", { name: "Buy for" }).click(); await p.getByText("account changed").first().waitFor(); check("another account: nothing is sent", w.sent.length === 0);
+    await dialog(p).getByRole("button", { name: "Buy for" }).click(); await p.getByText("same Roblox account").first().waitFor(); check("another account: nothing is sent", w.sent.length === 0);
   }); w.uid = 10;
 
   // keyboard, and live settings

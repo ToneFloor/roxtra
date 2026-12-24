@@ -9,13 +9,13 @@ import { checks, closeWelcome, no, sitePage, store, stored, style, until } from 
 const T = await load("features/look/pack/pack.shared.ts");
 const b = await openBrowser(), body = (p) => p.locator("body"), token = (p, n) => body(p).evaluate((e, k) => getComputedStyle(e).getPropertyValue(k).trim(), n);
 b.ctx.setDefaultTimeout(5000);
-const HTML = sitePage({ content: `<div class="ads-container">Ad</div><button class="btn-primary-md">Buy</button><button class="btn-control-md">Follow</button><img id="ph" src="https://tr.rbxcdn.com/GameIcon3/150/150/Image/Png"><div class="game-home-page-container"><div>Row</div></div>` });
+const HTML = sitePage({ content: `<div class="ads-container">Ad</div><button class="btn-primary-md">Buy</button><button class="btn-control-md">Follow</button><img id="ph" src="https://tr.rbxcdn.com/GameIcon3/150/150/Image/Png"><div class="game-home-page-container"><div><div data-testid="home-page-game-grid">First</div><div data-testid="home-page-game-grid">Last</div></div></div>` });
 const IMG = { "https://tr.rbxcdn.com/*": {} };
 const wear = (name) => { const pack = T.validatePack(T.BUILTIN_PACKS.find((x) => x.id === name).pack, { svg: () => null }).pack; return store(b, { "roxtra.themePack": { pack, source: `builtin:${name}`, allowCss: true, revision: name }, "roxtra.themeCss": T.storedCss(pack, true) }); };
 await closeWelcome(b.ctx);
 await checks(() => b.close(), {
-  async "defaults: no ads, long lists drawn late, nothing else"() {
-    const p = await b.page("/x", HTML, IMG); await until(() => p.locator(".ads-container").isVisible(), false, "no ads"); await until(() => style(p.locator(".game-home-page-container>div"), "content-visibility"), "auto", "drawn late");
+  async "defaults: no ads, Home's last list drawn late, nothing else"() {
+    const p = await b.page("/x", HTML, IMG); await until(() => p.locator(".ads-container").isVisible(), false, "no ads"); const grids = p.getByTestId("home-page-game-grid"); await until(() => style(grids.last(), "content-visibility"), "auto", "drawn late"); assert.equal(await style(grids.first(), "content-visibility"), "visible", "the first one keeps its real height");
     await b.set({ "ui.hideAds": false }); await until(() => p.locator(".ads-container").isVisible(), true, "live"); await b.set({ "ui.hideAds": true }); await p.close();
   },
   async "accent, corners, font, width and AMOLED, live and readable"() {

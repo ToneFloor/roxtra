@@ -124,7 +124,7 @@ No limit below is a documented number except where it says so. All reads skip th
 - `POST develop/v1/assets/latest-versions`: a read sent as POST.
 - `develop/v1/universes/multiget/permissions?ids=`: `canManage`.
 - `POST apis/core-content/v1/universe-eligibility/batch`: a read sent as POST. **Never seen live.**
-- `apis/music-discovery/v1/experience-songs?universeId=&limit=6`: shape comes from RoGold; tested on a stand-in only.
+- `apis/music-discovery/v1/experience-songs?universeId=&limit=6`: shape never seen live; tested on a stand-in only.
 - `apis/game-passes/v1/universes/{id}/game-passes?pageSize=50&passView=Full`: without `passView=Full` there is no price, owned flag or base price.
 - `apis/developer-products/v2/universes/{id}/developerproducts?limit=400`: PascalCase fields. The id is `ProductId`, not `DeveloperProductId`.
 - `apis/developer-products/v1/developer-products/{id}/details`: one request per product, for the dates.
@@ -427,7 +427,7 @@ No assertion is dropped or loosened. Each change gets confirmed when it happens.
 - `test/unit/gameoverview.test.mjs`: ported. Its last test (`normalizeVipDetails`) goes to servers.
 - `test/unit/gamestore.test.mjs`, `test/unit/updatedago.test.mjs`: ported.
 
-Credits: parts of this area come from RoValra (GPL-3.0) and RoGold. Rewritten files that still follow that code keep their notice.
+Credits: nothing in this area comes from another extension's code since December 2026 (`../CLEANROOM.md`).
 
 ## 9. Status (phase 2)
 
@@ -449,7 +449,9 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 
 `storebar` (either switch) owns the box `#rx-store`; `store` (`store.passes`) and `storespent` (`store.spent`) put their part in and take it out. A switch that flips never touches the other part: a total you read stays. `storetab` watches `store.passes`, because spending alone shows nothing to a signed-out visitor.
 
-### RoValra features of PR #34 (decisions 48 and 49)
+### Features of PR #34 that RoValra has too (decisions 48 and 49)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 
 All settings but the Events tab and Notify me (taken out on 2026-12-22, Roblox has both) are built, on stand-in pages only. Roblox's answers for events, media, the shop and discounts were taken from RoValra's code, never seen live.
 

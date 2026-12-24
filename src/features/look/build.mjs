@@ -15,12 +15,12 @@ export async function checkMessages(text, file = "messages/motd.txt") {
   return { messages, dupes };
 }
 
-export async function build({ out, esbuild, base }) {
+export async function build({ out, f, esbuild, base }) {
   const { messages } = await checkMessages(fs.readFileSync(FILE, "utf8"));
   const lines = { name: "lines", setup(b) {
     b.onResolve({ filter: /^rx:look-messages$/ }, (a) => ({ path: a.path, namespace: "lines" }));
     b.onLoad({ filter: /.*/, namespace: "lines" }, () => ({ contents: `export const LINES = ${JSON.stringify(messages)};` }));
   } };
   const r = await esbuild.build({ ...base, entryPoints: [path.join(HERE, "home/messages.ts")], format: "esm", outdir: "x", plugins: [lines] });
-  fs.writeFileSync(path.join(out, "f/look-messages.js"), r.outputFiles[0].text);
+  fs.writeFileSync(path.join(out, f, "look-messages.js"), r.outputFiles[0].text);
 }

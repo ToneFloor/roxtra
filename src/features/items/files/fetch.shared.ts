@@ -121,11 +121,13 @@ export async function saveMain(from: From, id: number, name: string, typeId: num
   }
   return kind === "textured" || kind === "other" ? saveModel(from, id, name) : `Saved as .${await saveAsset(from, id, name)}`;
 }
-/** Every texture (and a gear's backpack icon), or every mesh, of a model. */
+/** Files from one press. */
+const MOST = 6;
+/** The textures (and a gear's backpack icon), or the meshes, of a model. */
 export async function saveParts(from: From, id: number, name: string, what: "textures" | "meshes"): Promise<string> {
-  const found = pickRefs(await from.refs(await fileBytes(from, id))), ids = found[what], icons = what === "textures" ? found.icons : [], word = what === "textures" ? "texture" : "mesh";
+  const found = pickRefs(await from.refs(await fileBytes(from, id))), all = found[what], ids = all.slice(0, MOST), icons = what === "textures" ? found.icons.slice(0, MOST) : [], word = what === "textures" ? "texture" : "mesh";
   if (!ids.length && !icons.length) return `No ${word} in this item's file.`;
   for (const [i, x] of ids.entries()) await saveAsset(from, x, `${name} ${word}${ids.length > 1 ? ` ${i + 1}` : ""}`);
   for (const x of icons) await saveAsset(from, x, `${name} icon`);
-  return `Saved ${[ids.length ? `${ids.length} ${word}${ids.length > 1 ? (what === "textures" ? "s" : "es") : ""}` : "", icons.length ? "the backpack icon" : ""].filter(Boolean).join(" + ")}`;
+  return `Saved ${[ids.length ? `${ids.length}${all.length > MOST ? ` of ${all.length}` : ""} ${word}${ids.length > 1 ? (what === "textures" ? "s" : "es") : ""}` : "", icons.length ? "the backpack icon" : ""].filter(Boolean).join(" + ")}`;
 }

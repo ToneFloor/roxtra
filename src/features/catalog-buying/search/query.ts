@@ -1,52 +1,66 @@
-// What the typed text asks for. Pure.
-export type Source = "exact" | "users" | "games" | "items" | "groups" | "mygames" | "docs" | "devforum";
-/** `~` my experiences, `/` Creator Docs, `?` DevForum: each searches one extra source, and only when typed. */
-export type Prefix = "@" | "#" | "$" | ">" | "&" | "~" | "/" | "?";
-export type IdKind = "user" | "game" | "item" | "bundle" | "group";
-export type Parsed = {
-  raw: string; /** Without the prefix. */ text: string; prefix: Prefix | null;
-  /** The whole text is one number (a pasted id) or a roblox.com link. */
-  id: { id: number; kinds: IdKind[] } | null;
-  /** To look up exactly. */
-  username: string | null;
-  /** What to ask, before the user's own switches. */
-  network: Source[];
-  local: { pages: boolean; bookmarks: boolean; viewed: boolean; history: boolean };
-};
-export const MIN = 2;
-const ID_ONLY = 7; // a number this long is nobody's name: nothing is searched, only opened
-const KINDS: Record<Prefix, IdKind[]> = { "@": ["user"], "#": ["game"], "$": ["item", "bundle"], "&": ["group"], ">": [], "~": [], "/": [], "?": [] };
-const ASKS: Record<Prefix, Source[]> = { "@": ["exact", "users"], "#": ["games"], "$": ["items"], "&": ["groups"], ">": [], "~": ["mygames"], "/": ["docs"], "?": ["devforum"] };
-const PATHS: Record<string, IdKind> = { users: "user", games: "game", catalog: "item", bundles: "bundle", communities: "group", groups: "group" };
+// What the typed text asks for: which sources, which lists of this device, or a pasted id or link. Pure.
+import { linkTarget } from "../../../core/links";
+import { id as posInt } from "../../../core/lookups";
+import { tidy } from "./text";
 
-export const posInt = (v: unknown): number | null => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
-export const isValidUsername = (s: string): boolean => /^(?!_)(?!.*_.*_)[A-Za-z0-9_]{3,20}(?<!_)$/.test(s);
+/** A whole safe number above 0, else null. */
+export { posInt };
+
+export type Source = "exact" | "users" | "games" | "items" | "groups" | "mygames" | "docs" | "devforum";
+export type SourceSwitch = Exclude<Source, "exact">;
+export type Prefix = "@" | "#" | "$" | "&" | ">" | "~" | "/" | "?";
+export type IdKind = "user" | "game" | "item" | "bundle" | "group";
+type Local = { pages: boolean; bookmarks: boolean; viewed: boolean; history: boolean };
+export type Parsed = { /** Tidied, with its prefix. */ raw: string; text: string; prefix: Prefix | null; id: { id: number; kinds: IdKind[] } | null; username: string | null; network: Source[]; local: Local };
+
+/** Fewest characters worth a request. */
+export const MIN = 2;
+/** From this many digits on a number is only an id: hardly anybody is called that. discover-chat/search/text.ts has the same border. */
+const LONG = 8;
+/** `ids`: what a number can be. Missing: numbers and links are plain words. */
+type Route = { ask: Source[]; look: (keyof Local)[]; ids?: IdKind[] };
+const PLAIN: Route = { ask: ["exact", "users", "games", "items", "groups"], look: ["pages", "bookmarks", "viewed", "history"], ids: ["user", "game", "item", "bundle", "group"] };
+const ROUTES: Record<Prefix, Route> = {
+  "@": { ask: ["exact", "users"], look: [], ids: ["user"] },
+  "#": { ask: ["games"], look: ["bookmarks"], ids: ["game"] },
+  "$": { ask: ["items"], look: ["viewed"], ids: ["item", "bundle"] },
+  "&": { ask: ["groups"], look: [], ids: ["group"] },
+  ">": { ask: [], look: ["pages"], ids: [] },
+  "~": { ask: ["mygames"], look: [] },
+  "/": { ask: ["docs"], look: [] },
+  "?": { ask: ["devforum"], look: [] },
+};
+const isPrefix = (c: string): c is Prefix => c !== "" && Object.hasOwn(ROUTES, c);
+const lists = (on: readonly (keyof Local)[]): Local => ({ pages: on.includes("pages"), bookmarks: on.includes("bookmarks"), viewed: on.includes("viewed"), history: on.includes("history") });
+
+/** 3 to 20 letters, digits or underscores; one underscore at most, not at an end. */
+export const isValidUsername = (s: string): boolean => /^(?=.{3,20}$)[a-z\d]+(?:_[a-z\d]+)?$/i.test(s);
+
 export function parseRobloxLink(text: string): { id: number; kind: IdKind } | null {
-  let u: URL;
-  try { u = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); } catch { return null; }
-  if (!/^(www\.)?roblox\.com$/i.test(u.hostname) || /\s/.test(text)) return null;
-  const m = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/(users|games|catalog|bundles|communities|groups)\/(\d{1,16})(?:\/|$)/i.exec(u.pathname);
-  const id = posInt(Number(m?.[2])), kind = PATHS[m?.[1]?.toLowerCase() ?? ""];
-  return id && kind ? { id, kind } : null;
+  const link = text.trim().replace(/^(?:https?:\/\/)?/i, "https://");
+  if (/\s/.test(link) || !/^https:\/\/(?:www\.)?roblox\.com\//i.test(link)) return null; // linkTarget also takes web. and create.roblox.com
+  const to = linkTarget(link), kind = PLAIN.ids?.find((k) => k === to?.kind);
+  return to && kind ? { id: to.id, kind } : null;
 }
 
 export function parseQuery(input: string): Parsed {
-  const raw = input.normalize("NFC").replace(/\s+/g, " ").trim(), first = raw[0] ?? "";
-  const prefix = first in KINDS && first ? first as Prefix : null, text = (prefix ? raw.slice(1) : raw).trim();
-  const out: Parsed = { raw, text, prefix, id: null, username: null, network: [], local: { pages: prefix === ">", bookmarks: !prefix, viewed: !prefix, history: !prefix } };
-  if (!text) return out; // suggestions
-  const plain = prefix === "~" || prefix === "/" || prefix === "?"; // there a number or a link is just words
-  const link = plain ? null : parseRobloxLink(text), number = !plain && /^\d{1,16}$/.test(text) ? posInt(Number(text)) : null;
-  if (link) out.id = { id: link.id, kinds: [link.kind] };
-  else if (number) out.id = { id: number, kinds: prefix ? KINDS[prefix] : ["user", "game", "item", "bundle", "group"] };
-  if (link || (number && !prefix && text.length >= ID_ONLY)) { out.local = { pages: false, bookmarks: false, viewed: false, history: false }; return out; }
-  const bare = text.replace(/^@/, "");
-  if (isValidUsername(bare) && (prefix === "@" || !prefix)) out.username = bare;
-  if (prefix === "#") out.local.bookmarks = true;
-  if (prefix === "$") out.local.viewed = true;
-  if (!prefix) out.local.pages = true;
-  if (text.length >= MIN) out.network = (prefix ? ASKS[prefix] : ["exact", "users", "games", "items", "groups"] as Source[]).filter((s) => s !== "exact" || out.username);
-  return out;
+  const typed = tidy(input.normalize("NFC")), first = typed.charAt(0), prefix = isPrefix(first) ? first : null;
+  const text = prefix ? typed.slice(1).trimStart() : typed, { ask, look, ids } = prefix ? ROUTES[prefix] : PLAIN;
+  const link = ids ? parseRobloxLink(text) : null, number = ids?.length && text.length <= 16 && !/\D/.test(text) ? posInt(Number(text)) : null;
+  /** Nothing but an id: no search. */
+  const only = !!link || (!!number && !prefix && text.length >= LONG);
+  const name = text.replace(/^@/, ""), username = !only && ask.includes("exact") && isValidUsername(name) ? name : null;
+  return {
+    raw: `${prefix ?? ""}${text}`, text, prefix, username,
+    id: link ? { id: link.id, kinds: [link.kind] } : number && ids ? { id: number, kinds: [...ids] } : null,
+    network: only || text.length < MIN ? [] : ask.filter((s) => s !== "exact" || username),
+    // nothing typed: all pages only after ">", the other lists only without a prefix
+    local: lists(only ? [] : text ? look : look.filter((l) => (l === "pages") === !!prefix)),
+  };
 }
-export type SourceSwitch = Exclude<Source, "exact">;
-export const enabledSources = (p: Parsed, on: Partial<Record<SourceSwitch, boolean>>): Source[] => p.network.filter((s) => on[s === "exact" ? "users" : s] !== false);
+
+/** Only a clear "off" switches a source off. The exact username belongs to the people. */
+export function enabledSources(p: Parsed, on: Partial<Record<SourceSwitch, boolean>>): Source[] {
+  const switches: Partial<Record<Source, boolean>> = { ...on, exact: on.users };
+  return p.network.filter((source) => switches[source] !== false);
+}

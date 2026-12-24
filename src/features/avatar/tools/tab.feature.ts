@@ -1,7 +1,7 @@
 // The ROXTRA tab in Roblox's own tab row on /my/avatar. The tab is a copy of Roblox's, so it looks like one; the panel behind it loads when the
 // pointer or the focus comes near, and opens in the page under the row. No tab row after 20 seconds: a plain button above the items.
 import { h, report, type Ctx, type Feature, type Start } from "../../../core";
-import { button, mount, real } from "../../../ui";
+import { button, mount, oops, real } from "../../../ui";
 import { collapse } from "../../../ui/flow.shared";
 import { studio } from "../classic/page.shared";
 
@@ -39,7 +39,7 @@ export const start: Start = async (ctx) => {
   const open = async () => {
     if (host) { close(); return; }
     const at = under();
-    if (!at) return;
+    if (!at) { oops(new Error("no tab row")); return; }
     const mine = life = new AbortController(), box = host = h("div", { id: "rx-av", role: "region", "aria-label": "ROXTRA avatar tools", hidden: true });
     mark(true);
     at.insertAdjacentElement("afterend", box);
@@ -49,7 +49,8 @@ export const start: Start = async (ctx) => {
   studio.show = () => { void (host ? Promise.resolve() : open()).then(() => host?.scrollIntoView({ block: "nearest" })); };
   ctx.undo(() => { studio.show = null; life?.abort(); host?.remove(); });
 
-  const row = await ctx.find(ROW, 20_000);
+  await ctx.find(`${ROW},ul.item-cards-stackable`, 120_000); // Roblox's editor is drawn. A busy computer needs half a minute for it
+  const row = await ctx.find(ROW, 5000);
   if (ctx.signal.aborted) return;
   if (!row) { // Roblox changed the page: a button above the items
     const bar = h("div", { "data-rx": "studio-bar" }), root = mount(bar, { signal: ctx.signal, closed: true }), b = button({ label: "ROXTRA avatar tools", onPress: () => { void open(); } });

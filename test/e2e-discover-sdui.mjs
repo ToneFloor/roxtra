@@ -115,7 +115,7 @@ try {
   await step("filter", async () => {
     // filters (work in both rows, including the non-flex one)
     await bar.getByRole("button", { name: /^Filter/ }).click();
-    const filter = a.getByRole("dialog", { name: "Filter these games" }), least = filter.getByRole("textbox", { name: "Players, at least" }), rating = filter.getByRole("textbox", { name: "Rating, at least (%)" }), find = filter.getByRole("searchbox", { name: "Name" });
+    const filter = a.getByRole("dialog", { name: "Filter these games" }), least = filter.getByRole("textbox", { name: "Min players" }), rating = filter.getByRole("textbox", { name: "Min rating (%)" }), find = filter.getByRole("searchbox", { name: "Name" });
     await least.fill("10000");
     await order("min players 10000 filters both rows (players read from the footer text)", "#c1", ["Alpha", "Gamma", "Delta"]);
     await order("min players 10000: the second row too", "#c2", ["Delta", "Alpha"]);
@@ -149,7 +149,7 @@ try {
     await bar.getByRole("button", { name: "Hidden (1)", exact: true }).waitFor();
     check("still hidden after reload", (await names("#c1")).join() === "Beta,Gamma,Delta");
 
-    check("no Surprise me button and no get-sorts call (roulette was cut)", (await bar.getByRole("button", { name: /surprise/i }).count()) === 0 && calls.sorts === 0, JSON.stringify(calls.sorts));
+    check("no Surprise me button, and no get-sorts call before Roulette is opened", (await bar.getByRole("button", { name: /surprise/i }).count()) === 0 && calls.sorts === 0, JSON.stringify(calls.sorts));
   });
   await step("playlists", async () => {
     // playlists from an SDUI tile

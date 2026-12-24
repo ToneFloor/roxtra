@@ -50,3 +50,5 @@ export function forgetFriends(state: Tracking, ids: readonly number[]): Tracking
   return { ...state, snapshot: state.snapshot.filter((f) => !drop.has(f.id)), gone: state.gone.filter((g) => !drop.has(g.id)) };
 }
 export const dismissGone = (state: Tracking, user: number): Tracking => ({ ...state, gone: state.gone.filter((g) => g.id !== user) });
+/** Undoes that. The list is newest first. */
+export const restoreGone = (state: Tracking, entry: GoneEntry): Tracking => ({ ...state, gone: [...dismissGone(state, entry.id).gone, entry].sort((a, b) => b.at - a.at) });

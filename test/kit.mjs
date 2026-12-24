@@ -13,8 +13,8 @@ let tables;
 /** Import a file of src (or `code`, resolved from there). Every call gives a fresh copy with its own state, like another tab. `stub`: files that
  *  get other code, by their path in src: { "ui/window.shared": "export const confirm = ..." }. */
 export async function load(file, { code, extra = {}, worker = false, stub } = {}) {
-  tables ??= settingsTables().then((s) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { LISTED: [] }, "rx:worker": { MODULES: [], PARTS: [] } }));
-  const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_TEST__: "true" }, plugins: [tablesPlugin({ ...await tables, ...extra }), ...(worker ? [aliasNet] : []), ...(stub ? [stubs(stub)] : [])] });
+  tables ??= settingsTables().then((s) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { BARE: [] }, "rx:worker": { MODULES: [], PARTS: [] } }));
+  const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_F__: '"f"', __RX_TEST__: "true" }, plugins: [tablesPlugin({ ...await tables, ...extra }), ...(worker ? [aliasNet] : []), ...(stub ? [stubs(stub)] : [])] });
   return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}#${n++}`);
 }
 let n = 0;
@@ -36,7 +36,9 @@ export function event() {
 }
 /** chrome.* with working storage. `local`: what is stored. Set `chrome.runtime.sendMessage` yourself to answer messages. */
 export function fakeChrome({ local = {}, session = {} } = {}) {
-  const onChanged = event(), copy = (v) => v === undefined ? undefined : structuredClone(v);
+  // like Chrome: a stored object comes back with its keys in alphabetical order, whatever order it was saved in
+  const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+  const onChanged = event(), copy = (v) => v === undefined ? undefined : sorted(structuredClone(v));
   const area = (data, name) => ({
     data,
     async get(k) { const keys = k == null ? Object.keys(data) : typeof k === "object" && !Array.isArray(k) ? Object.keys(k) : [].concat(k); return Object.fromEntries(keys.filter((x) => x in data).map((x) => [x, copy(data[x])])); },
@@ -44,6 +46,8 @@ export function fakeChrome({ local = {}, session = {} } = {}) {
     async remove(k) { const c = {}; for (const x of [].concat(k)) if (x in data) { c[x] = { oldValue: copy(data[x]) }; delete data[x]; } if (Object.keys(c).length) onChanged.fire(c, name); },
     async getKeys() { return Object.keys(data); },
   });
+  const files = new Map();
+  globalThis.caches = { files, open: async () => ({ match: async (url) => files.get(url)?.clone(), async put(url, r) { files.set(url, r); } }) };
   return globalThis.chrome = {
     storage: { local: area(local, "local"), session: area(session, "session"), onChanged },
     alarms: { list: new Map(), onAlarm: event(), async create(name, o) { this.list.set(name, { name, ...o }); }, async get(name) { return this.list.get(name); }, async clear(name) { return this.list.delete(name); } },
@@ -123,7 +127,7 @@ class El extends EventTarget {
   /** Fires on every ancestor, like the real thing. */
   dispatchEvent(e) { Object.defineProperty(e, "target", { value: this, configurable: true }); for (let x = this; x; x = x.parentElement) EventTarget.prototype.dispatchEvent.call(x, relay(e, this)); return true; }
 }
-const relay = (e, target) => { const c = new Event(e.type); Object.defineProperty(c, "target", { value: target }); return c; };
+const relay = (e, target) => { const c = new Event(e.type), path = []; for (let x = target; x; x = x.parentElement) path.push(x); return Object.defineProperties(c, { target: { value: target }, composedPath: { value: () => path } }); };
 function fits(el, parts) {
   const last = parts.at(-1);
   const ok = last.match(/^[a-z][\w-]*|#[\w-]+|\.[\w-]+|\[[^\]]+\]/gi)?.every((p) => p[0] === "#" ? el.id === p.slice(1) : p[0] === "." ? (el.getAttribute("class") ?? "").split(/\s+/).includes(p.slice(1))
@@ -141,7 +145,7 @@ export function fakePage(address = "https://www.roblox.com/home") {
   observers = new Set();
   const document = new El("#document"), html = new El("html"), head = new El("head"), body = new El("body"), stats = { observers: 0, frames: 0 };
   const location = new URL(address), navigation = new EventTarget(), win = new EventTarget();
-  Object.assign(document, { readyState: "complete", hidden: false, documentElement: html, head, body, createElement: (t) => new El(t) });
+  Object.assign(document, { readyState: "complete", hidden: false, hasFocus: () => !document.hidden, documentElement: html, head, body, createElement: (t) => new El(t) });
   const ios = new Set();
   Object.assign(globalThis, {
     document, location, window: globalThis, HTMLVideoElement: El, HTMLElement: El, Element: El, navigation,
@@ -160,11 +164,14 @@ export function fakePage(address = "https://www.roblox.com/home") {
     document, body, head, el, stats,
     /** Roblox's in-page navigation: the address changes first, without an event the page sees. */
     go(path) { location.href = new URL(path, location.href).href; navigation.dispatchEvent(new Event("currententrychange")); },
-    show(on) { document.hidden = !on; document.dispatchEvent(new Event("visibilitychange")); },
+    show(on) { document.hidden = !on; for (const at of [document, win]) at.dispatchEvent(new Event("visibilitychange")); },
+    /** To another tab, and back: the browser says each twice. */
+    leave() { win.dispatchEvent(new Event("blur")); this.show(false); },
+    come() { this.show(true); win.dispatchEvent(new Event("focus")); },
     scrollTo(e) { for (const io of ios) if (io.els.has(e)) io.cb([{ target: e, isIntersecting: true }], io); },
     /** The browser's first look at something that is not on the screen: hidden (no size), or further down. */
     notSeen(e, size = 0) { for (const io of ios) if (io.els.has(e)) io.cb([{ target: e, isIntersecting: false, boundingClientRect: { width: size, height: size } }], io); },
-    /** Let observers, frames and idle work run. */
-    calm: (ms = 25) => later(ms),
+    /** Let observers, frames and idle work run: until nobody asked for another frame (a busy computer can swallow the 25 ms whole). */
+    async calm(ms = 25) { await later(ms); for (let n, i = 0; n !== stats.frames && i < 20; i++) { n = stats.frames; await later(5); } },
   };
 }

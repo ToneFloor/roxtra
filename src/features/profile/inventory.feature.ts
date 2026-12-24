@@ -31,11 +31,11 @@ export const start: Start = async (ctx) => {
   head.addEventListener("click", (e) => {
     if (!real(e)) return;
     open = !open; mark();
-    void chrome.storage.local.set({ [KEY]: open });
-    if (box.fold) { if (open && !body.isConnected) all.append(body); return box.fold(open); } // it may have been closed while its content loaded
-    if (open) { all.append(body); void enter(body, { from: "up" }); } else body.remove();
+    if (box.fold) { if (open && !body.isConnected) all.append(body); box.fold(open); } // it may have been closed while its content loaded
+    else if (open) { all.append(body); void enter(body, { from: "up" }); } else body.remove();
+    void chrome.storage.local.set({ [KEY]: open }); // last: it throws in a tab from before an update
   });
   ctx.undo(() => { box.link = null; });
   ctx.place(all, { at: CONTENT, where: "last" });
-  if (link) all.scrollIntoView({ block: "start" });
+  if (link) all.scrollIntoView({ block: "start" }); // so that its content loads, which then keeps it here
 };

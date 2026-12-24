@@ -1,6 +1,6 @@
 // Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-home.mjs
 // Home page e2e. MOCK ONLY: the real Home page needs a login, so this serves a stand-in page at https://www.roblox.com/home
-// built from RoValra's selectors/class names (#HomeContainer .react-friends-carousel-container .friends-carousel-tile ...)
+// built from Roblox's class names (#HomeContainer .react-friends-carousel-container .friends-carousel-tile ...)
 // and mocks every Roblox API. The Continue row mirrors the logged-in SDUI tile markup of docs/port/specs/live-selectors.md ("/charts LOGGED IN":
 // div#collection-carousel-item > div.height-full > div.sdui-game-tile > a.sdui-game-tile-primary[?placeId=&universeId=] + footer); its section
 // wrapper and scroller classes are ASSUMED (only "H2 headings under .game-home-page-container" is verified). Anything not mocked is aborted and counted, so nothing real is ever reached.
@@ -182,7 +182,7 @@ try {
     check("subplace without a name from Roblox: plain status", meta["Gus"]?.[1] === "Playing Blox <b>Fruits</b>", meta["Gus"]?.[1]);
     check("game and subplace names are text, never HTML", meta["Bo"]?.[1] === "Playing Blox <b>Fruits</b> \u00b7 Sea <i>One</i>" && (await page.locator(".rx-home-meta b, .rx-home-meta i").count()) === 0, meta["Bo"]?.[1]);
     check("subplace names: ONE batched lookup of the 4 subplace ids", placeCalls === 1 && JSON.stringify(placeIds[0]) === "[11,12,21,22]", JSON.stringify(placeIds));
-    check("Continue row below the fold: nothing requested or changed yet", landingCalls === 0 && univCalls === 0 && contIconCalls === 0 && (await page.locator("[data-rx-cont],[data-rx-cont-off],#cont-row [style*=order]").count()) === 0, `landing=${landingCalls} univ=${univCalls}`);
+    check("Continue row below the fold: only the games played last were asked for, once, before Roblox draws the row (ask.feature.ts); nothing changed yet", landingCalls === 1 && univCalls === 0 && contIconCalls === 0 && (await page.locator("[data-rx-cont],[data-rx-cont-off],#cont-row [style*=order]").count()) === 0, `landing=${landingCalls} univ=${univCalls}`);
     check("studio status", meta["Cy"]?.[1] === "In Studio: My Obby", meta["Cy"]?.[1]);
     check("online status", meta["Dee"]?.[1] === "Online");
     check("offline friend shows last online (3h)", meta["Eve"]?.[1] === "Last online 3h ago", meta["Eve"]?.[1]);
@@ -280,6 +280,7 @@ try {
     check("mock mirrors the real logged-in Continue markup (no classic cards)", (await page.locator("li.game-card, a.game-card-link").count()) === 0 && (await page.locator("#cont-row #collection-carousel-item > .height-full > .sdui-game-tile > a.sdui-game-tile-primary").count()) === 5);
     check("Continue before scrolling: Roblox order", JSON.stringify(await contOrder()) === JSON.stringify(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]));
     // The first visible game can have a live Quick Play control when the extra cards are cloned.
+    await page.keyboard.press("Tab"); // a focus from the keyboard: one left by a click brings no buttons
     await page.locator("#cont-row .sdui-game-tile-primary").first().focus();
     await page.waitForSelector("#cont-row .rx-qp, #cont-row .rx-tb", { state: "attached" }); // quick play, or the tile hover buttons when they own Play
     await page.evaluate(() => document.querySelector(".continue-section h2").scrollIntoView());
@@ -290,7 +291,8 @@ try {
     await page.locator("#cont-row").screenshot({ path: path.join(OUT, "home-template.png") });
     await page.evaluate(() => document.activeElement.blur());
     check("Continue: recently-visited order + private games placed by last-played day, cut to the row length", JSON.stringify(await contOrder()) === JSON.stringify(["Gamma", "Obby Lab", "Test Place", "Alpha", "Sevens <b>x</b>"]), JSON.stringify(await contOrder()));
-    check("one request each: recently visited, private lookup (only recent non-shown games, newest first), one icon batch for the 3 built tiles", landingCalls === 1 && univCalls === 1 && JSON.stringify(univIds) === "[99,7001,8801,8800]" && contIconCalls === 1 && JSON.stringify(contIcons) === "[8801,8800,7]", `landing=${landingCalls} univ=${univCalls} ids=${JSON.stringify(univIds)} icons=${contIconCalls} ${JSON.stringify(contIcons)}`);
+    // the lookup goes out before the row is read: 2 (Beta) stands in the row and is asked about too; 1 is in Roblox's own list and 8802 was played 45 days ago
+    check("one request each: recently visited, private lookup (only games played lately that Roblox's list does not have, newest first), one icon batch for the 3 built tiles", landingCalls === 1 && univCalls === 1 && JSON.stringify(univIds) === "[99,7001,8801,2,8800]" && contIconCalls === 1 && JSON.stringify(contIcons) === "[8801,8800,7]", `landing=${landingCalls} univ=${univCalls} ids=${JSON.stringify(univIds)} icons=${contIconCalls} ${JSON.stringify(contIcons)}`);
     const cs = await page.evaluate(() => { const items = [...document.querySelectorAll("#cont-row .ci")]; const byName = (n) => items.find((c) => c.querySelector(".text-title-medium").textContent === n);
       const o = (n) => { const c = byName(n); return { orig: !!c.__orig, hidden: getComputedStyle(c).display === "none", order: c.style.order, tileOrder: c.querySelector(".sdui-game-tile").style.order, innerOrder: c.querySelector(".height-full").style.order, parentOk: c.parentElement.id === "cont-row" }; };
       const clone = (n) => { const c = byName(n); const a = c.querySelector("a.sdui-game-tile-primary"); return { rx: c.getAttribute("data-rx-cont"), href: a.getAttribute("href"), text: c.textContent, img: c.querySelector("img").getAttribute("src"), foot: c.querySelector(".sdui-game-tile-footer-row").offsetHeight >= byName("Gamma").querySelector(".sdui-game-tile-footer-row").offsetHeight, footText: c.querySelector(".sdui-game-tile-footer-row").textContent, lock: !!c.querySelector(".sdui-game-tile-footer-row svg"), bold: c.querySelectorAll("b").length }; };
@@ -309,7 +311,7 @@ try {
     await setSettings({ "home.continueAccurate": false, "home.continuePrivate": true });
     await page.waitForFunction(() => document.querySelectorAll("#cont-row [data-rx-cont]").length === 2, null, { timeout: 5000 });
     await landed();
-    check("private only: games inserted by day into Roblox's own order (Alpha played 25 days ago, Beta 15), no recent-visited request", JSON.stringify(await contOrder()) === JSON.stringify(["Obby Lab", "Test Place", "Alpha", "Beta", "Gamma"]) && landingCalls === 1, `${JSON.stringify(await contOrder())} landing=${landingCalls}`);
+    check("private only: games inserted by day into Roblox's own order (Alpha played 25 days ago, Beta 15), no recent-visited request", JSON.stringify(await contOrder()) === JSON.stringify(["Obby Lab", "Test Place", "Alpha", "Beta", "Gamma"]) && landingCalls === 1 && univCalls === 2 && JSON.stringify(univIds) === "[99,7001,8801,2,8800,1]", `${JSON.stringify(await contOrder())} landing=${landingCalls} univ=${univCalls} ids=${JSON.stringify(univIds)}`); // without Roblox's list Alpha (1) is asked about too: one other lookup
     await setSettings({ "home.continueAccurate": false, "home.continuePrivate": false });
     await page.waitForFunction(() => document.querySelectorAll("#cont-row [data-rx-cont]").length === 0, null, { timeout: 5000 });
     await landed();
@@ -317,7 +319,7 @@ try {
     await setSettings({ "home.continueAccurate": true, "home.continuePrivate": true });
     await page.waitForFunction(() => document.querySelectorAll("#cont-row [data-rx-cont]").length === 3, null, { timeout: 5000 });
     await landed();
-    check("on again: same result, no new requests (cached)", landingCalls === 1 && univCalls === 1 && JSON.stringify(await contOrder()) === JSON.stringify(["Gamma", "Obby Lab", "Test Place", "Alpha", "Sevens <b>x</b>"]), `landing=${landingCalls} univ=${univCalls}`);
+    check("on again: same result, no new requests (cached)", landingCalls === 1 && univCalls === 2 && JSON.stringify(await contOrder()) === JSON.stringify(["Gamma", "Obby Lab", "Test Place", "Alpha", "Sevens <b>x</b>"]), `landing=${landingCalls} univ=${univCalls}`);
   });
 
   await step("Quick privacy", async () => {
@@ -342,14 +344,14 @@ try {
     await openPriv(/^Who can join me/);
     await choose("No one");
     const conf = await said();
-    check("confirm box lists the exact change; still no POST", /Who can join me in games: Friends . No one/.test(conf) && posts.length === 0, conf);
+    check("confirm box lists the exact change; still no POST", /: Friends . No one/.test(conf) && posts.length === 0, conf);
     await page.screenshot({ path: path.join(OUT, "home-privacy-confirm.png") });
     await answer("Cancel");
     await page.waitForTimeout(300);
     check("Cancel sends nothing", posts.length === 0 && (await ask.count()) === 0);
     await openPriv(/^Who can join me/);
     await choose("No one"); await answer("Change");
-    await page.getByText(/^Saved\. Who can join me in games: No one/).waitFor({ timeout: 5000 });
+    await page.getByText(/^Saved\. .+: No one/).waitFor({ timeout: 5000 });
     check("confirm sends exactly one POST with only that field", posts.length === 1 && JSON.stringify(posts[0].b) === '{"whoCanJoinMeInExperiences":"NoOne"}', JSON.stringify(posts));
     check("button label shows the new value", (await priv.getByRole("button", { name: "Who can join me: No one", exact: true }).count()) === 1);
     // cascade: join is "No one"; narrow online from Everyone to Friends: join already narrower => no extra change. Reset join wider to test cascade.
@@ -357,17 +359,17 @@ try {
     await openPriv(/^Who sees me online/);
     await choose("Friends");
     const conf2 = await said();
-    check("narrowing online below join lists BOTH changes", /Who can join me in games: Everyone . Friends/.test(conf2) && /Who can see my online status: Everyone . Friends/.test(conf2) && posts.length === 0, conf2);
+    check("narrowing online below join lists BOTH changes", conf2.match(/: Everyone . Friends/g)?.length === 2 && posts.length === 0, conf2);
     failPost = true;
     await answer("Change");
-    const refused = page.getByText(/^Not changed: Who can join me in games/); await refused.waitFor({ timeout: 5000 });
+    const refused = page.getByText(/^Not changed: /); await refused.waitFor({ timeout: 5000 });
     check("a refused change shows an error, join sent first, and nothing after the refusal", posts.length === 1 && "whoCanJoinMeInExperiences" in posts[0].b && /Check your privacy settings on Roblox/.test(await refused.innerText()), JSON.stringify(posts));
     const shut = page.getByRole("alert").filter({ hasText: "Not changed" }).getByRole("button", { name: "Close message" }); await whole(shut); await shut.click(); // bad news stays until someone closes it
     await refused.waitFor({ state: "detached", timeout: 5000 });
     failPost = false; posts.length = 0;
     await openPriv(/^Who sees me online/); // a fresh GET
     await choose("Friends"); await answer("Change");
-    await page.getByText(/^Saved\. .*Who can see my online status: Friends/).waitFor({ timeout: 5000 });
+    await page.getByText(/^Saved\. .+: Friends.+: Friends/).waitFor({ timeout: 5000 });
     check("cascade applied in order: join first, then online", posts.length === 2 && "whoCanJoinMeInExperiences" in posts[0].b && "whoCanSeeMyOnlineStatus" in posts[1].b, JSON.stringify(posts));
   });
 

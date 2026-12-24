@@ -47,6 +47,14 @@ test("my experiences: lists private ones, adds live stats and votes in batched G
   assert.deepEqual(byVisits.data.experiences.map((x) => x.universeId), [13, 11, 12]);
 });
 
+test("my experiences: one that Roblox leaves out is said, not counted as 0 without a word", async () => {
+  const { handleDevRpc } = await load(built);
+  const { f } = fake([[/user\/universes/, () => json({ data: [{ id: 11, name: "Alpha" }, { id: 12, name: "Beta" }], nextPageCursor: null })], [/games\/votes\?/, () => json({ data: [] })],
+    [/games\?universeIds=11,12/, () => json({ data: [{ id: 11, name: "Alpha", playing: 5, visits: 10, favoritedCount: 1 }] })]]);
+  const { data } = await handleDevRpc("dev.experiences", {}, f);
+  assert.equal(data.totals.visits, 10); assert.equal(data.warnings?.length, 1); assert.match(data.warnings[0], /no numbers for 1 of 2/);
+});
+
 test("group transactions back off on 429 and return partial rows with a cursor", async () => {
   const { handleDevRpc } = await load(built);
   let calls = 0;

@@ -55,6 +55,7 @@ const back = m.updateTracking(t, fr.filter((f) => f.id !== 3), 500);
 assert.deepEqual(back.gone.map((g) => g.id), [3], "re-friended person leaves the gone list");
 assert.strictEqual(m.updateTracking(t, [], 600), t, "empty load while a snapshot exists is ignored");
 assert.deepEqual(m.dismissGone(t, 3).gone.map((g) => g.id), [2]);
+assert.deepEqual(m.restoreGone(m.dismissGone(t, 3), t.gone[0]).gone, t.gone, "Undo puts somebody back in their place");
 const forgot = m.forgetFriends(t, [1]);
 assert.ok(!forgot.snapshot.some((f) => f.id === 1));
 // intentional unfriend must not show up as "gone" later

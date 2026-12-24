@@ -89,7 +89,7 @@ for (let i = 0; i < 3; i++) { b.take(); b.record({ hasScript: false }); }
 assert.equal(b.stopped, true, "three answers in a row without a location stop automatic lookups");
 assert.equal(b.take(), false);
 assert.equal(new S.AutoRegion().left, S.REGION_AUTO_CAP);
-assert.ok(S.REGION_AUTO_CAP <= S.REGION_BATCH_CAP + 5, "keep the per-page cap small");
+assert.equal(S.REGION_AUTO_CAP, 12, "what the setting's text promises");
 
 // ── Join closest: lowest ping among open servers; never a full one; null without any ping ──
 const sv = (id, playing, ping, max = 35) => ({ id, playing, max, fps: 60, ping });

@@ -2,6 +2,7 @@
 import { h, type Ctx } from "../../core";
 import { passes } from "../../core/again";
 import { read, viewer } from "../../core/net";
+import { unseen } from "../../core/loaded";
 import { feed, type Feed } from "./logic/feed";
 import { canManage } from "./logic/manage";
 import { placeIdFromPath } from "./logic/places";
@@ -51,6 +52,10 @@ export async function managed(ctx: Ctx, universeId: number): Promise<boolean> {
   if (viewer() === null) return false;
   return read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${universeId}`, { private: true, maxAge: 10 * MINUTE, retry: false, parse: (r) => canManage(r, universeId) }).catch(noIs(false));
 }
+
+/** For what stands in a reserved box at the end of About. Roblox's part comes empty, sometimes spins, and is filled a second or two later: ours would stand
+ *  alone at the top and then jump away. So it waits unseen, its room kept. The same for Roblox's own rows while the description above them is still on its way. */
+export const waitForAbout = (ctx: Ctx) => unseen(ctx, "#about:is(:has(>#game-details-about-tab-container):not(:has(.game-about-tab-container>*)),:has(.game-about-tab-container>.spinner))>[data-rx-slot],.game-about-tab-container:has(>.spinner):not(:has(>.game-description-container))>:not(.spinner)", 15_000);
 
 // ── your avatar changed on this page ──
 const wearers = new Set<() => void>();

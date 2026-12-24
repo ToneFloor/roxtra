@@ -10,8 +10,11 @@ export const assetOf = (card: Element): number | null => {
 };
 const redrawButton = (): HTMLElement | null => document.querySelector<HTMLElement>(".redraw-avatar button, .redraw-avatar a")
   ?? [...document.querySelectorAll<HTMLElement>("button, a, [role=button]")].find((e) => e.textContent?.trim() === "Redraw") ?? null;
-/** The line under the preview that says "Redraw". Our blocks go after it. */
-export const redrawLine = (): HTMLElement | null => document.querySelector<HTMLElement>(".redraw-avatar") ?? redrawButton()?.parentElement ?? null;
+const STAGED = "#rx-aved-left";
+/** The line under the preview that says "Redraw", or the staged editor's block right below it. Our blocks go after it. */
+export const redrawLine = (): HTMLElement | null => document.querySelector<HTMLElement>(STAGED) ?? document.querySelector<HTMLElement>(".redraw-avatar") ?? redrawButton()?.parentElement ?? null;
+/** Puts a block there. The staged editor's comes only with Roblox's answers and would push it down, so it waits for that one a moment. */
+export const under = async (ctx: Ctx, el: HTMLElement): Promise<void> => { if (ctx.get("avatar.aved")) await ctx.find(STAGED, 5000); ctx.place(el, { at: redrawLine }); };
 /** Roblox's own "Redraw", so its picture shows the new look. */
 export const redraw = (): void => redrawButton()?.click();
 

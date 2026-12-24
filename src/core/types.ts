@@ -50,6 +50,9 @@ export type Ctx = {
   /** Runs `go`, and again after 15 s and after 60 s when it throws because Roblox gave no answer (not after a clear no, a 4xx). For a part
    *  whose first read may get lost: it comes a moment later instead of being gone until a reload. */
   again(go: () => Promise<unknown>): Promise<void>;
+  /** `run` each time the user comes back to this page, from another tab or from a window or game in front of it, `ms` after the start or the last time at the earliest.
+   *  For whatever may have changed meanwhile: something bought, played, added in another tab. */
+  back(ms: number, run: () => void): void;
   /** Sleeps while the tab is hidden and catches up once when it comes back. */
   every(ms: number, run: () => void): () => void;
   /** Read layout in `read`, write in `write`: every feature's reads run before any write of that frame. */

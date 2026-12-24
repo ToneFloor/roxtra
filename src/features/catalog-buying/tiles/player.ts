@@ -1,11 +1,10 @@
 // The card of a friend on a game tile: who it is and four numbers. Opens by itself after a moment, never takes the focus.
 import { h, type Ctx } from "../../../core";
-import { date } from "../../../core/format";
+import { date, short } from "../../../core/format";
 import { count, text, thumb } from "../../../core/lookups";
 import { read } from "../../../core/net";
 import { button, enter, exit, mask, mount } from "../../../ui";
 import { failed, skeleton, swap } from "../../../ui/flow.shared";
-import { shortCount } from "./logic";
 import { hold } from "./overlay.shared";
 
 const CSS = `.c{box-sizing:border-box;width:280px;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-2);color:var(--rx-text);box-shadow:var(--rx-shadow-2);font:400 13px/1.4 var(--rx-font)}
@@ -46,14 +45,14 @@ export function playerCard(ctx: Ctx): PlayerCard {
       const F = `https://friends.roblox.com/v1/users/${uid}`, ask = { signal: AbortSignal.any([ctx.signal, life.signal]) };
       const n = (what: string) => read(ask, `${F}/${what}/count`, { maxAge: 600_000, retry: false, parse: (v) => count((v as { count?: unknown } | null)?.count) }).catch(() => null);
       let bad: unknown;
-      const [who, ...counts] = await Promise.all([read(ask, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 600_000, retry: false, parse: (v) => v as Record<string, unknown> }).catch((e: unknown) => { bad = e; return null; }), n("friends"), n("followers"), n("followings")]);
+      const [who, ...counts] = await Promise.all([read(ask, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 600_000, retry: false, parse: (v) => { const r = v as Record<string, unknown> | null; if (!text(r?.["name"], 40)) throw new Error("No name in the answer"); return r; } }).catch((e: unknown) => { bad = e; return null; }), n("friends"), n("followers"), n("followings")]);
       if (life.signal.aborted) return;
       const name = text(who?.["name"], 40), img = h("img", { alt: "", decoding: "async" });
       void thumb(ask, "users/avatar-headshot", uid, "150x150").then((u) => { if (u) img.src = u; }, () => {});
       const joined = date(text(who?.["created"]));
       void swap(box, name ? [
         h("div", { class: "w" }, img, h("div", {}, h("div", { class: "n" }, text(who?.["displayName"], 40) ?? name), h("div", { class: "u" }, `@${name}`))),
-        h("dl", {}, ["Friends", "Followers", "Following"].map((label, i) => h("div", {}, h("dt", {}, label), h("dd", {}, shortCount(counts[i]))))),
+        h("dl", {}, ["Friends", "Followers", "Following"].map((label, i) => h("div", {}, h("dt", {}, label), h("dd", {}, short(counts[i]))))),
         h("div", { class: "f" }, h("span", {}, joined && `Joined ${joined}`), button({ label: "View profile", kind: "quiet", size: "s", href: `https://www.roblox.com/users/${uid}/profile` }).el),
       ] : failed("Couldn't load this player.", bad, () => { box.replaceChildren(skeleton("text", { count: 4 })); void load(); }), { from: "fade" });
       place();

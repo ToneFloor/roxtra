@@ -1,6 +1,6 @@
 // The examples' own data comes from the signed-in account, read-only and never stored.
 import { thumb } from "../../../core/lookups";
-import { type Life, read, viewer } from "../../../core/net";
+import { type Life, read, sleep, viewer } from "../../../core/net";
 import { readFor, readKeys } from "../../../core/store";
 import { posId, type Ask } from "./data";
 
@@ -16,7 +16,7 @@ export const askRoblox = (life: Life): Ask => ({
     } });
   },
   read: (url, { parse, body }) => read(life, url, { parse, private: true, retry: false, ...(body ? { body } : {}) }),
-  thumb: (kind, id) => thumb(life, kind, id),
+  thumb: (kind, id) => Promise.race([thumb(life, kind, id), sleep(life, 4000).then(() => null)]), // the example is drawn once, with what is there
   async lastPlayed(uid) {
     const runs = (await readFor(uid, ["rx.pt.recent"]))["rx.pt.recent"];
     const last = (Array.isArray(runs) ? runs : []).reduce((a, r) => (posId(r?.u) && Number(r.e) > Number(a?.e ?? 0) ? r : a), null as { u: number; e: number } | null);

@@ -11,7 +11,7 @@ export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.
 export const start: Start = (ctx) => {
   const el = tileBtn("playlist", "Add to playlist", iPlus, async (_, card) => {
     const g = await complete(ctx, gameOf(card));
-    if (ctx.signal.aborted) return;
+    if (ctx.signal.aborted || !card.contains(el)) return; // the buttons went on to another tile while this one was looked up
     if (!g.universeId || !g.placeId) return say("Couldn't read this game.");
     const free = hold();
     try { await openAddToPlaylist(el, g); } catch (e) { say(e instanceof Error && e.message ? e.message : "Couldn't open your playlists."); }

@@ -2,12 +2,12 @@
 // Every edit changes one thing inside core's "read, change, save" step. No caller can save a whole list it kept in memory.
 // `me` is the account the screen was drawn for. A list we can't read is left alone and the edit is refused.
 import { updateFor, userId } from "../../../core/store";
-import { addCategory, assign, BEST_ID, CATS, deleteCategory, editCategory, nameProblem, openCats, setTitle, titlesFull, cleanTitle, MAX_TITLES, type CategoryState } from "./cats";
+import { addCategory, assign, BEST_ID, CATS, deleteCategory, editCategory, nameProblem, openCats, restoreCategory, setTitle, titlesFull, cleanTitle, MAX_TITLES, type CategoryState } from "./cats";
 import { openPins, PINS, togglePinned } from "./pins";
 import { Unreadable } from "./read";
 import { own, readMine, type Key } from "./saved.shared";
 export { onSaved, readCats, readPins } from "./saved.shared";
-import { checkFriends, dismissGone, forgetFriends, openTracking, TRACK, type FriendRef, type Tracking } from "./track";
+import { checkFriends, dismissGone, forgetFriends, openTracking, restoreGone, TRACK, type FriendRef, type GoneEntry, type Tracking } from "./track";
 
 /** An edit that was refused, with a sentence for the user. */
 export class Refused extends Error { override name = "Refused"; }
@@ -49,11 +49,24 @@ export const changeCategory = (me: number, cat: string, patch: { name?: string; 
   if (no) throw new Refused(no);
   return editCategory(s, cat, patch);
 });
-export const removeCategory = (me: number, cat: string) => cats(me, (s) => deleteCategory(s, cat));
+/** Gives back the way to undo it. */
+export async function removeCategory(me: number, cat: string): Promise<() => Promise<CategoryState>> {
+  let was!: CategoryState;
+  await cats(me, (s) => deleteCategory(was = s, cat));
+  return () => cats(me, (s) => {
+    const d = was.defs.find((x) => x.id === cat), no = d && nameProblem(s, d.name); // its name was taken, or the list filled up
+    if (no) throw new Refused(no);
+    return restoreCategory(s, was, cat);
+  });
+}
 
 // ── who is no longer a friend ──
 export const readTracking = async (me: number): Promise<Tracking> => openTracking(await readMine(me, TRACK));
 export const trackVisit = (me: number, friends: readonly FriendRef[], now = Date.now()) => change(me, TRACK, openTracking, (t) => checkFriends(t, friends, now));
 /** You removed these people yourself. Always saved, also while the notice is off: turned on later, it must not list them. */
 export const forget = (me: number, users: readonly number[]) => change(me, TRACK, openTracking, (t) => forgetFriends(t, users));
-export const dismiss = (me: number, user: number) => change(me, TRACK, openTracking, (t) => dismissGone(t, user));
+/** Gives back the way to undo it. */
+export async function dismiss(me: number, entry: GoneEntry): Promise<() => Promise<Tracking>> {
+  await change(me, TRACK, openTracking, (t) => dismissGone(t, entry.id));
+  return () => change(me, TRACK, openTracking, (t) => restoreGone(t, entry));
+}

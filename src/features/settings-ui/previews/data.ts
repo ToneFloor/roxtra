@@ -123,10 +123,3 @@ export function createData(ask: Ask, changed: () => void) {
   };
 }
 export type AccountData = ReturnType<typeof createData>;
-
-/** 1.2K, 3.4M, 1.1B, cut off and never rounded up. */
-export function short(n: number): string {
-  const [d, s] = n >= 1e9 ? [1e9, "B"] : n >= 1e6 ? [1e6, "M"] : n >= 1e3 ? [1e3, "K"] : [1, ""];
-  const v = n / (d as number);
-  return (v >= 100 || d === 1 ? Math.floor(v) : Math.floor(v * 10) / 10) + (s as string);
-}

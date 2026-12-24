@@ -38,6 +38,7 @@ const json = (route, body, status = 200) => route.request().method() === "OPTION
 /** Wait for a state, then let the check itself say what is wrong: a state that never comes is a FAIL of that check, not an exception. */
 const settle = (get, want, ms = 8000) => until(get, want, "", ms).catch(() => {});
 ctx.setDefaultTimeout(12000); ctx.setDefaultNavigationTimeout(60000); // the live page can take long to answer
+const go = async (p, url) => { for (let i = 0; ; i++) try { return await p.goto(url, { waitUntil: "domcontentloaded" }); } catch (e) { if (i >= 4) throw e; await new Promise((r) => setTimeout(r, 8000)); } }; // the network here drops the odd connection
 /** One part of the page. When it can't go on, that is one FAIL and the next part starts from the page itself. */
 const step = async (name, page, run) => {
   try { await run(); } catch (e) {
@@ -61,7 +62,7 @@ try {
     if (/awarded-dates/.test(u)) calls.awarded++;
     if (/friendsWhoPlayed/.test(u)) calls.friends++; });
   const iconStatus = [], placeStatus = []; a.on("response", (r) => { if (/develop\.roblox\.com\/v2\/universes\/\d+\/places/.test(r.url())) placeStatus.push(r.status()); if (/thumbnails\.roblox\.com\/v1\/places\/gameicons/.test(r.url())) iconStatus.push(r.status()); });
-  await a.goto(GAME, { waitUntil: "domcontentloaded" });
+  await go(a, GAME);
   await a.waitForSelector("#tab-rx-subplaces", { timeout: 30000 });
   // Store tools no longer add a tab when Roblox has its own Store tab (they sit inside #store since 2026-12-19, e2e-gamestore.mjs):
   // 3 native tabs (About, Store, Servers) + Subplaces = 4, and no #tab-rx-store
@@ -97,7 +98,7 @@ try {
     check("subplaces listed, main place first", names.length >= 3 && /^Main place/.test(metas[0]), `${names.length} of ${total}: ${names.join(" | ")}`);
     check("hash set and tab active", (await a.evaluate(() => location.hash)) === "#!/subplaces" && (await a.locator("#tab-rx-subplaces.active").count()) === 1 && (await a.locator("#rx-subplaces.active").count()) === 1);
     check("native About pane no longer active", (await a.locator("#about.active").count()) === 0);
-    await choose(a, "#rx-subplaces", "Sort subplaces", "Name (A-Z)"); // one menu now: what to sort by and the direction together
+    await choose(a, "#rx-subplaces", "Sort subplaces", "Name: A to Z"); // one menu now: what to sort by and the direction together
     const byName = [...names].sort((x, y) => x.localeCompare(y)).join("|");
     await settle(() => texts("b").then((x) => x.join("|")), byName);
     const sorted = await texts("b");
@@ -139,7 +140,7 @@ try {
     check("badges sorted by most won (descending)", won.length >= 5 && won.every((v, i) => i === 0 || won[i - 1] >= v), won.slice(0, 8).join(","));
     check("native list hidden while sorted", await a.$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list)", (e) => getComputedStyle(e).display === "none"));
     await a.screenshot({ path: path.join(OUT, "gx-badges-sorted.png"), clip: await a.locator(".game-badges-list").boundingBox() }).catch(() => {});
-    await choose(a, ".game-badges-list .rx-bsort", "Sort badges", "Default order");
+    await choose(a, ".game-badges-list .rx-bsort", "Sort badges", "Roblox order");
     await settle(() => a.locator(".game-badges-list > ul.stack-list").isVisible().then(String), "true");
     check("default order shows the native list again", await a.$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list)", (e) => getComputedStyle(e).display !== "none"));
   });
@@ -150,7 +151,7 @@ try {
   // subplace page: notice from page metadata only
   await setSettings({ "games.botDetector": false });
   await step("subplace page", a, async () => {
-    await a.goto(SUB, { waitUntil: "domcontentloaded" });
+    await go(a, SUB);
     const note = await a.waitForSelector("#rx-gx-subplace", { timeout: 25000 }).catch(() => null);
     check("subplace page shows the 'open main place' line", !!note && (await note.getAttribute("href")) === "https://www.roblox.com/games/920587237", note ? await note.getAttribute("href") : "no chip (page may be unavailable logged out)");
     check("logged out: no bookmark or playlist button (they belong to an account) and nothing stored for anyone", (await a.locator("#rx-gx-pl").count()) === 0 && (await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.gameBookmarks")))).length === 0);
@@ -175,7 +176,7 @@ try {
     }
     new MutationObserver((_, seen) => { if (document.head) { seen.disconnect(); document.head.append(m); } }).observe(document, { childList: true, subtree: true });
   });
-  let batchCalls = 0, serversB = 0, awardedUrl = "";
+  let batchCalls = 0, heads = 0, serversB = 0, awardedUrl = "";
   await b.route(/badges\.roblox\.com\/v1\/users\/777\/badges\/awarded-dates/, (r) => { awardedUrl = r.request().url(); json(r, { data: [{ badgeId: 2124439922, awardedDate: "2023-05-06T10:00:00Z" }] }); });
   await b.route(/friends\.roblox\.com\/v1\/users\/777\/friendsWhoPlayed/, (r) => { uniHeader = r.request().headers()["roblox-universe-id"] ?? ""; json(r, { data: [
     { friendUserId: 11, lastPlayedTimestamp: "2026-11-01T00:00:00Z" }, { friendUserId: 12, lastPlayedTimestamp: "2026-12-01T00:00:00Z" }, { friendUserId: 13 }] }); });
@@ -184,13 +185,13 @@ try {
   await b.route(/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "image/png" }, body: PNG }));
   await b.route(/tr\.rbxcdn\.com\/mock\/bot\.png/, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "image/png" }, body: BOT_PNG }));
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/, (r) => { serversB++; json(r, { nextPageCursor: null, data: Array.from({ length: 60 }, (_, i) => ({ id: "s" + i, maxPlayers: 12, playing: 5, fps: 60, ping: 50, playerTokens: Array.from({ length: 5 }, (_, k) => `tok-${i}-${k}`) })) }); });
-  await b.route(/thumbnails\.roblox\.com\/v1\/batch/, (r) => { batchCalls++; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
+  await b.route(/thumbnails\.roblox\.com\/v1\/batch/, (r) => { batchCalls++; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre }); heads += r.request().postDataJSON().filter((x) => x.token).length;
     const reqs = JSON.parse(r.request().postData()); json(r, { data: reqs.map((q) => ({ requestId: q.requestId, targetId: 0, state: "Completed", imageUrl: "https://tr.rbxcdn.com/mock/bot.png" })) }); });
   // account 888 bookmarked this very game; account 777 (signed in below) must not see it, change it, or inherit it
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.gameBookmarks@888": { version: 1, categories: [], bookmarks: { 383310974: { universeId: 383310974, rootPlaceId: 920587237, name: "Adopt Me! (888)", categoryIds: [], addedAt: 1 } } } }); });
   // account 777 still has the OLD bookmark key (two games, one in a category): the first page load moves it into the Bookmarks playlist
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.gameBookmarks@777": { version: 1, categories: [{ id: "uncategorized", name: "Uncategorized" }, { id: "c1", name: "Obby" }], bookmarks: { 111: { universeId: 111, rootPlaceId: 1110, name: "Old One", categoryIds: ["c1"], addedAt: 1 }, 222: { universeId: 222, rootPlaceId: 2220, name: "Old Two", categoryIds: ["uncategorized"], addedAt: 2 } } } }); });
-  await b.goto(GAME, { waitUntil: "domcontentloaded" });
+  await go(b, GAME);
   await b.evaluate(addCss, "#navigation-container{display:none!important}"); // the faked user-data meta makes Roblox open its signed-in sidebar over the content
   await b.waitForSelector("#rx-gx-pl", { timeout: 30000 }).catch(() => { results.push(false); console.log("FAIL  no Playlist button for the faked account"); });
   await step("badge dates", b, async () => {
@@ -205,14 +206,14 @@ try {
   });
   await step("sorted badges", b, async () => {
     // sorted list also gets dates
-    await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Name (A-Z)");
+    await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Name: A to Z");
     await b.waitForSelector(".rx-sorted-list .badge-row", { timeout: 25000 });
     await b.waitForSelector(".rx-sorted-list .rx-badge-earned", { timeout: 15000 }).catch(() => {});
     const owned = () => b.$$eval(".rx-sorted-list .badge-row", (rows) => rows.filter((r) => !r.classList.contains("rx-badge-unowned")).length);
     await settle(() => owned().then(String), "1");
     const sortedOwned = await owned();
     check("sorted list is decorated too (1 owned)", sortedOwned === 1, `owned=${sortedOwned}`);
-    await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Default order");
+    await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Roblox order");
   });
   await step("friends", b, async () => {
     // friends who played
@@ -234,7 +235,10 @@ try {
     // bot chip (mock: identical headshots)
     await b.waitForSelector("#rx-gx-bots", { timeout: 20000 });
     const botTxt = await b.textContent("#rx-gx-bots");
-    check("bot chip: lots, from 250 identical headshots (50 servers x 5), one servers call", /Lots of possible bots \(100%\)/.test(botTxt) && serversB === 1 && /^lots:250:100$/.test(await b.getAttribute("#rx-gx", "data-rx-bot")), `${botTxt} servers=${serversB} batch=${batchCalls} attr=${await b.getAttribute("#rx-gx", "data-rx-bot")}`);
+    check("bot chip: lots, from identical headshots only, one servers call", /Lots of possible bots \(100%\)/.test(botTxt) && serversB === 1 && /^lots:\d+:100$/.test(await b.getAttribute("#rx-gx", "data-rx-bot")), `${botTxt} servers=${serversB} batch=${batchCalls} attr=${await b.getAttribute("#rx-gx", "data-rx-bot")}`);
+    // breaks if: the line tells another number of players than the ones whose headshots were compared
+    const told = await b.getAttribute("#rx-gx-bots", "title"), scored = (await b.getAttribute("#rx-gx", "data-rx-bot")).split(":")[1];
+    check("bot chip: the count shown is the count scored", heads > 0 && scored === String(heads) && told.includes(`${heads} players`) && told.includes(`${heads} of them`), `asked=${heads} scored=${scored} told=${told}`);
     await b.waitForTimeout(500);
   });
   await step("badge progress", b, async () => {
@@ -272,7 +276,7 @@ try {
     check("ticking Bookmarks saves name and root place locally", saved && saved.rootPlaceId === 920587237 && /Adopt Me/.test(saved.name), JSON.stringify(saved));
   });
   await step("after a reload", b, async () => {
-    await b.reload({ waitUntil: "domcontentloaded" });
+    await go(b, GAME); // the same address again: a whole new page
     await b.evaluate(addCss, "#navigation-container{display:none!important}");
     await b.waitForSelector("#rx-gx-pl", { timeout: 30000 });
     await openPop();

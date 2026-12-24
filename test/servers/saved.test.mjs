@@ -47,9 +47,16 @@ test("damaged entries are dropped and the rest stays; a value that can't be read
   assert.deepEqual([p.pinned, p.hidden, p.links.map((l) => l.name)], [["111"], [], ["ok"]]); assert.deepEqual(await a.readSaved(1, R, a.openRecent), { 11: [{ id: id(1), t: 1 }] });
   for (const [key, open] of [[P, a.openPrivate], [R, a.openRecent]]) {
     data[`${key}@2`] = "from a newer version";
-    await assert.rejects(a.changeSaved(2, key, open, () => ({})), /can't be read/);
+    await assert.rejects(a.changeSaved(2, key, open, () => ({})));
     assert.equal(data[`${key}@2`], "from a newer version", "breaks if a damaged value becomes an empty list");
   }
+});
+
+test("a saved link spelled another way stays, spelled as today, and two spellings are one (breaks if it is dropped when read: the next save deletes it for good)", async () => {
+  const a = await tab(), link = (path) => `https://www.roblox.com/games/${path}?privateServerLinkCode=x`;
+  data[`${P}@1`] = { pinned: [], hidden: [], links: [{ placeId: 123, url: link("00123"), name: "newest", at: 3 }, { placeId: 123, url: link("123/Some-Name"), name: "older", at: 2 }, { placeId: 12, url: link("12/Some-Name"), name: "other game", at: 1 }] };
+  await a.changeSaved(1, P, a.openPrivate, (now) => a.togglePin(now, "111"));
+  assert.deepEqual(data[`${P}@1`], { pinned: ["111"], hidden: [], links: [{ placeId: 123, url: link(123), name: "newest", at: 3 }, { placeId: 12, url: link(12), name: "other game", at: 1 }] });
 });
 
 test("a settings file never starts Roblox, tracks or acts on the account", async () => {

@@ -1,72 +1,87 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-97.js (Multiple Accessories equip toggle Ur ~4399-4460: start from the worn list, keep the other accessories, add the clicked one within the accessory / layered totals, a worn one comes off). Only the behaviour; RoGold replaces the editor, Roxtra instead corrects the list Roblox's own editor sends. No RoGold backend, licence or branding.
-// What Roblox's own editor should have sent. It sends its WHOLE worn list, and after an extra accessory was kept that list is out of date. So the
-// press is read as the difference between this request and what the editor believed before ("rv"), and applied to what is really worn ("truth"):
-//   one item added  -> truth + it. Accessories and layered clothing Roblox dropped stay; other slots (shirt, body parts, head) are replaced as
-//                      Roblox does. Already worn = a press on an extra the editor thought was off: it comes OFF.
-//   nothing added   -> truth minus what Roblox dropped
-//   several added   -> null: outfits and bundles are Roblox's own business
-// Over a total (avatar-rules, else 10 / 10) Roblox's own swap is honoured. null = send Roblox's request as it is.
-const ACC = [8, 41, 42, 43, 44, 45, 46, 47], LAY = [64, 65, 66, 67, 68, 69, 70, 71, 72];
-export type Item = { id: number; meta?: { order?: number } & Record<string, unknown> } & Record<string, unknown>;
-type RulesLike = { wearableAssetTypes?: { id: number; maxNumber: number }[] } | null | undefined;
+// One save as Roblox's editor made it, corrected to the list the user meant. Only computes: stacker.ts knows what is worn and when to ask.
+import { LAYER_ORDER } from "./diff";
+import { applyLayerMeta, gridCaps, isAccessory, isLayered, isStackType } from "./plan";
+import { isObj, type Rules } from "./types";
 
-export function caps(rules: RulesLike): [number, number] {
-  const sum = (ids: number[]) => (rules?.wearableAssetTypes ?? []).filter((t) => ids.includes(t.id)).reduce((n, t) => n + Math.max(0, +t.maxNumber || 0), 0);
-  const a = sum(ACC), l = sum(LAY);
-  return [a > 0 ? a : 10, l > 0 ? Math.min(l, 10) : 10];
+/** One entry of a list, with whatever other fields it came with. */
+export type Item = { id: number; meta?: unknown };
+
+/** The totals of accessories and of layered clothes, from the raw answer of avatar-rules. */
+export function caps(rules: unknown): [number, number] {
+  const c = gridCaps(isObj(rules) ? rules as Rules : null);
+  return [c.accessories, c.layered];
 }
-/** The asset type of a list entry if it carries one ({assetType:{id}} or {assetTypeId}). */
-export const typeIn = (x: unknown): number | undefined => {
-  const o = x as { assetType?: { id?: unknown }; assetTypeId?: unknown } | null;
-  const t = o?.assetType?.id ?? o?.assetTypeId;
-  return typeof t === "number" ? t : undefined;
-};
+export function typeIn(entry: unknown): number | undefined {
+  if (!isObj(entry)) return undefined;
+  const t = isObj(entry.assetType) ? entry.assetType.id : undefined;
+  return typeof t === "number" ? t : typeof entry.assetTypeId === "number" ? entry.assetTypeId : undefined;
+}
+const orderIn = (a?: Item): number | undefined => isObj(a?.meta) && typeof a.meta.order === "number" ? a.meta.order : undefined;
 
-/**
- * truth: the server's worn list; rv: the ids Roblox's editor believed it wore before this request; req: the list it is sending.
- * typeOf: asset type by id (from every list seen). clicked: the asset card the user really clicked just before (0 = none known).
- * Returns the list to send instead, or null to leave Roblox's request alone.
- * The click decides when known (live 2026-12-19: with 7 hats worn Roblox's editor answered a take-off click on one of them with its own
- * 3-hat list, so the request diff alone was misleading): a worn clicked item comes off and NOTHING else of the stacking types does; an
- * unworn one goes on top. Without a click the diff against Roblox's own last list is used, and it may take off at most one accessory.
- */
-export function merge(truth: Item[], rv: number[], req: Item[], typeOf: (id: number) => number | undefined, cap: [number, number] = [10, 10], clicked = 0): Item[] | null {
-  const rset = new Set(rv), qset = new Set(req.map((x) => x.id)), tset = new Set(truth.map((x) => x.id));
-  const added = req.filter((x) => !rset.has(x.id)), removed = new Set(rv.filter((id) => !qset.has(id)));
-  const stack = (id: number) => { const t = typeOf(id); return t !== undefined && (ACC.includes(t) || LAY.includes(t)); };
-  const keys = req[0] ? Object.keys(req[0]) : ["id"];
-  // a truth entry in the request's own shape (Roblox's v2 body), keeping its meta (layer order, adjustments)
-  const shape = (t: Item): Item => { const o: Item = { id: t.id }; for (const k of keys) if (k in t) o[k] = t[k]; if (t.meta) o.meta = t.meta; return o; };
-  const build = (drop: (id: number) => boolean, add?: Item) => {
-    const out = truth.filter((t) => !drop(t.id)).map((t) => req.find((x) => x.id === t.id) ?? shape(t));
-    if (add) out.push(add);
-    return out;
-  };
-  const count = (l: Item[], ids: number[]) => l.filter((x) => { const t = typeOf(x.id); return t !== undefined && ids.includes(t); }).length;
-  /** A shirt, a head: what is worn in the slot of the added one goes, also when the editor does not know it is there. */
-  const slot = (id: number, add: Item) => { const t = typeOf(add.id); return t !== undefined && !stack(add.id) && typeOf(id) === t; };
-  const fits = (l: Item[]) => count(l, ACC) <= cap[0] && count(l, LAY) <= cap[1];
-  let a: Item | undefined, off = 0;
-  if (clicked && (qset.has(clicked) || rset.has(clicked) || tset.has(clicked))) {
-    if (tset.has(clicked)) off = clicked; else a = req.find((x) => x.id === clicked);
-    if (!off && !a) return null;
+/** An entry for an item that the editor left out: with the layer that Roblox wants for its kind. */
+function bare(id: number, type: number): Item {
+  const [a] = applyLayerMeta([{ id, name: "", assetType: { id: type, name: "" } }]);
+  return a?.meta ? { id, meta: a.meta } : { id };
+}
+
+/** The list to send instead; null: Roblox's own is right. `believed`: what the editor took for worn before this save. `pressed`: the card just pressed, 0 for none. `earlier`: the cards pressed before it since the last save. `read`: what the editor itself read as worn since then. */
+export function merge(worn: Item[], believed: number[], request: Item[], typeOf: (id: number) => number | undefined, cap: [number, number] = [10, 10], pressed = 0, earlier: readonly number[] = [], read: readonly number[] = []): Item[] | null {
+  const asked = new Map(request.map((a) => [a.id, a])), on = new Set(worn.map((a) => a.id)), known = new Set(believed), dropped = new Set(believed.filter((id) => !asked.has(id)));
+  const stacks = (id: number) => isStackType(typeOf(id) ?? -1), fresh = [...asked.keys()].filter((id) => !known.has(id));
+
+  // what did the user do?
+  let add: number[] = [], off: number[] = [];
+  if (pressed && (on.has(pressed) || asked.has(pressed) || known.has(pressed))) {
+    const come = fresh.filter((id) => id !== pressed && !on.has(id) && earlier.includes(id)), stray = fresh.filter((id) => id !== pressed && !earlier.includes(id)); // stray: nobody pressed it. The editor read it while it was worn, and it came off since
+    if (stray.filter((id) => !on.has(id) && !read.includes(id)).length > 1) return null; // the editor has them from nowhere: an outfit, not this press
+    const odd = (id: number) => (earlier.filter((x) => x === id).length + Number(id === pressed)) % 2 === 1; // pressed twice: back to what it was
+    // Of the earlier ones only what the editor turned over as well. With something new, another one missing that nobody pressed means a swap or a cut: then the last press wins
+    const swap = (come.length > 0 || !on.has(pressed)) && [...dropped].some((id) => stacks(id) && id !== pressed && !earlier.includes(id));
+    off = swap ? [] : earlier.filter((id) => id !== pressed && on.has(id) && odd(id) && known.has(id) !== asked.has(id));
+    if (on.has(pressed)) { if (odd(pressed)) off.push(pressed); } // the last one also when the editor still sends it
+    else if (asked.has(pressed)) add = [pressed];
+    else { // the editor took it for worn and takes it off, its check mark said it is not: the user wants it on
+      if (typeOf(pressed) !== undefined) add = [pressed]; // of an unknown kind it could make Roblox refuse the whole list
+      for (const id of dropped) if (!come.length || stacks(id)) dropped.delete(id); // what else is missing is no swap, but the new one can have a place of its own
+    }
+    add.push(...come);
+    // what a stray one pushed out of the editor's list was not taken off by the user either
+    if (stray.length) for (const id of dropped) if (!stacks(id) && !earlier.includes(id) && (add.every(stacks) || stray.some((x) => typeOf(x) === typeOf(id)))) dropped.delete(id);
   } else {
-    if (added.length > 1) return null;
-    if (added[0]) { if (tset.has(added[0].id)) off = added[0].id; else a = added[0]; }
+    if (fresh.length > 1) return null; // an outfit or a bundle
+    if (fresh.length) { if (on.has(fresh[0]!)) off = fresh; else add = fresh; }
+    else {
+      const stacked = [...dropped].filter(stacks);
+      off = [...dropped].filter((id) => !stacks(id) || stacked.length === 1); // two or more: the editor only cut its list
+    }
   }
-  let out: Item[];
-  if (off) out = build((id) => id === off);
-  else if (a) {
-    const item0 = a, layered = LAY.includes(typeOf(a.id) ?? -1), kept = build((id) => id === item0.id || (removed.has(id) && !stack(id)) || slot(id, item0));
-    // Roblox numbered the new layer from its stale list (the kept same-type layer gone): put it outermost, as RoGold does (max order + 1)
-    const orders = kept.filter((x) => LAY.includes(typeOf(x.id) ?? -1)).map((x) => Number(x.meta?.order) || 0), top = Math.max(0, ...orders);
-    const item = layered && a.meta && orders.length && !(Number(a.meta.order) > top) ? { ...a, meta: { ...a.meta, order: top + 1 } } : a;
-    out = [...kept, item];
-    if (!fits(out)) { out = build((id) => id === item0.id || removed.has(id) || slot(id, item0), a); if (!fits(out)) return null; }
-  } else {
-    const st = [...removed].filter(stack);
-    out = build((id) => removed.has(id) && (!stack(id) || st.length === 1));
+
+  let list = worn.filter((a) => !off.includes(a.id));
+  const put: number[] = [], groupOf = (id: number) => [isAccessory, isLayered].findIndex((is) => is(typeOf(id) ?? -1));
+  for (const id of add) {
+    const type = typeOf(id), group = groupOf(id);
+    let victim = 0;
+    if (group >= 0) {
+      const mates = [...list.map((a) => a.id), ...put].filter((x) => groupOf(x) === group);
+      if (mates.length >= cap[group]!) { // full: one the editor left out makes room, of the same type if it can be. The newest is in front, so the last one is worn longest
+        const loose = mates.filter((x) => dropped.has(x));
+        victim = loose.filter((x) => typeOf(x) === type).at(-1) ?? loose.at(-1) ?? 0;
+        if (!victim) continue; // no room: nothing changes
+      }
+    } else if (put.some((x) => !asked.has(x) && typeOf(x) === type)) continue; // one place, and the pressed one has it. Two that the editor sends together fit
+    // One of its type that the editor keeps itself stays: makeup has six places.
+    list = list.filter((a) => a.id !== victim && (stacks(a.id) || !dropped.has(a.id) && (group >= 0 || typeOf(a.id) !== type || asked.has(a.id))));
+    put.unshift(id);
   }
-  const same = out.length === req.length && out.every((x) => req.includes(x));
-  return same ? null : out;
+
+  const fields = new Set(request.flatMap((a) => Object.keys(a)));
+  const out = list.map((a): Item => asked.get(a.id) ?? { ...Object.fromEntries(Object.entries(a).filter(([k]) => fields.has(k))), id: a.id, ...(a.meta != null ? { meta: a.meta } : {}) });
+  for (const id of put) { // the pressed one last: in front, and outermost
+    let entry = asked.get(id) ?? bare(id, typeOf(id)!);
+    const layers = isLayered(typeOf(id) ?? -1) ? list.flatMap((a, i) => { const t = typeOf(a.id) ?? -1; return isLayered(t) ? [orderIn(out[i]) ?? orderIn(a) ?? LAYER_ORDER[t] ?? 0] : []; }) : [];
+    const top = Math.max(...layers); // the editor counted from an old list
+    if (layers.length && isObj(entry.meta) && !((orderIn(entry) ?? -Infinity) > top)) entry = { ...entry, meta: { ...entry.meta, order: top + 1 } };
+    list.unshift(entry); out.unshift(entry);
+  }
+  return out.length === request.length && out.every((a) => asked.get(a.id) === a) ? null : out;
 }

@@ -276,6 +276,15 @@ test("a payout counts for the limit too, and recurring ones are never possible",
   assert.equal((await pay(41)).code, "limit_reached"); const r = await pay(30); assert.equal(r.ok, true, JSON.stringify(r)); assert.equal((await pay(30)).code, "limit_reached");
   assert.equal(calls.filter(([k]) => k.startsWith("POST") && k.endsWith("/payouts")).length, 1);
 });
+// Break: send "turn this paid private server on" like a rename, past the payment record: the owner's daily limit would not count it.
+test("turning a paid private server on counts for the limit", async () => {
+  login = "login-ps"; const g = G({ allow: ["games"], robuxPerDay: 150 }), sentTo = [];
+  globalThis.fetch = async (u, i = {}) => { const { pathname } = new URL(u); if (pathname.endsWith("/authenticated")) return json({ id: ME }); if (i.method === "PATCH") { sentTo.push(pathname); return json({}); }
+    return json({ id: 12, name: "S", active: false, game: { id: 2, name: "G", rootPlace: { id: 3 } }, subscription: { active: false, price: 100 }, permissions: { users: [] } }); };
+  const on = (n, more = {}) => ask(Real, g, "eco.private_servers", { action: "update", privateServerId: n, active: true, expectedPrice: 100, ...more });
+  assert.equal((await ask(Real, { ...g, robuxPerDay: 0 }, "eco.private_servers", { action: "update", privateServerId: 21, active: true, expectedPrice: 100 })).code, "limit_reached"); assert.deepEqual(sentTo, []);
+  assert.equal((await on(21)).ok, true); assert.equal(await spent(g), 100); assert.equal((await on(22)).code, "limit_reached"); assert.equal(sentTo.length, 1);
+});
 // Break: look only at the arguments: Roblox takes the fee for a community's item from its funds, and nothing in the call says whose item it is.
 test("restocking or publishing a community's item needs payouts besides selling; the account's own item does not", async () => {
   login = "login-k"; let item, sentTo = [];
@@ -308,10 +317,10 @@ test("the activity list says which guest did it; each sees their own; no number 
   await ask(S, { ...G(), name: "second" }, "group.info", { groupId: 8 }); let mine = (await ask(S, { ...G(), name: "second" }, "guest.status", {})).data.activity; assert.deepEqual(mine.map((e) => [e.guest, e.target]), [["second", "community 8"]]);
   mine = (await ask(S, G(), "guest.status", {})).data.activity; assert.deepEqual(mine.map((e) => [e.guest, e.target]), [["partner", "group_exile community 7, user 56"]]);
   for (let i = 0; i < 150; i++) await ask(S, G(), "eco.favorites", { action: "follow_game", universeId: 100 + i });
-  await new Promise((r) => setTimeout(r, 600));
+  const saved = async (n) => { for (let i = 0; i < 200 && store["mcp.log"]?.length !== n; i++) await new Promise((r) => setTimeout(r, 25)); }; await saved(101); // a busy computer saves later than half a second
   const log = store["mcp.log"]; assert.deepEqual(log.filter((e) => !e.guest).map((e) => e.target), ["community 7, user 99"]); assert.equal(log.filter((e) => e.guest).length, 100);
   for (let i = 0; i < 120; i++) await S.answerCall("group.info", { groupId: 100 + i }, () => true);
-  await new Promise((r) => setTimeout(r, 600)); assert.deepEqual([store["mcp.log"].filter((e) => !e.guest).length, store["mcp.log"].length], [100, 200]);
+  await saved(200); assert.deepEqual([store["mcp.log"].filter((e) => !e.guest).length, store["mcp.log"].length], [100, 200]);
 });
 // Break: ignore the helper's word that the guest was cut off.
 test("the browser stops a guest's call when the helper says they were cut off, and leaves the other calls alone", async () => {

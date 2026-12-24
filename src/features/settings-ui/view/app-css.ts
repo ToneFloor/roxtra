@@ -21,6 +21,7 @@ mark{background:var(--rx-warn-soft);color:inherit;border-radius:3px;box-shadow:0
 #nav .ct{margin-left:auto;color:var(--rx-text-muted)}
 #nav-manage-settings{margin-top:auto}
 #nav p{margin:0 12px 12px}
+#about a{color:inherit}
 #tabs{position:relative;display:flex;gap:4px;margin-bottom:16px;overflow-x:auto;scrollbar-width:none;box-shadow:inset 0 -1px var(--rx-line)}
 #tabs .k-btn{flex:none;height:44px;padding:0 12px;border-radius:var(--rx-r2) var(--rx-r2) 0 0;color:var(--rx-text-muted);outline-offset:-2px}
 #tabs .k-btn[aria-current]{color:var(--rx-text-strong)}

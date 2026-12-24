@@ -16,6 +16,7 @@ export const feature: Feature = { on: "catalog.quickBuy", pages: ["catalog"], wh
 
 const CART = ".add-to-cart-btn-container";
 const CSS = `${CART}[data-rx-qb]{display:flex!important;flex-wrap:wrap;gap:6px;box-sizing:border-box;z-index:3}
+${PICTURE}:has(>${CART}[data-rx-qb]){isolation:isolate}
 ${CART}[data-rx-qb]>button{flex:1 1 auto;min-width:0;width:auto!important;height:28px!important;min-height:28px!important;margin:0!important;padding:0 10px!important;font:600 12px/1 var(--rx-font)!important;white-space:nowrap;border-radius:var(--rx-r2)!important}
 ${CART}[data-rx-qb]>button.add-to-cart{background:var(--rx-surface-0)!important;color:var(--rx-text-strong)!important;border:1px solid var(--rx-line-strong)!important;box-shadow:none!important}
 ${CART}[data-rx-qb-en]>button.add-to-cart{font-size:0!important}
@@ -73,8 +74,8 @@ export const start: Start = async (ctx) => {
     const gate = await payments(ctx), p = await gate.open(me, "buy", key);
     if (p && await gate.recheck(me, p) === "bought") { spent(); said.set(key, "Owned"); bought(key); all(key); }
   };
-  ctx.on(document, "visibilitychange", () => {
-    if (!document.hidden) for (const key of said.keys()) { const [kind, id] = key.split(":"); void lookAgain({ kind: kind as Ref["kind"], id: Number(id) }).catch(() => {}); }
+  ctx.back(5_000, () => {
+    for (const key of said.keys()) { const [kind, id] = key.split(":"); void lookAgain({ kind: kind as Ref["kind"], id: Number(id) }).catch(() => {}); }
   });
 
   const press = async (ref: Ref, key: string) => {

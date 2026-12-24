@@ -1,101 +1,143 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js (ranges ~34505-34560, model ~34230-34325, read ~34036-34077, write ~32527-32600).
-// Camera and pose of the profile picture. Roblox keeps one setting for the headshot and one for the full body: an emote it takes the pose
-// from (0 = its default) and a camera. "Not customised" is emote 0 with distance -1. The full body has no distance: always 1.
+// Camera and pose of the two pictures Roblox keeps of you: its settings into what the controls show, and back into the request. No network.
 import type { PreviewCam } from "../viewer/types";
 import type { Step } from "./steps";
 import { isObj, posInt } from "./types";
 
 export type ThumbKind = "headshot" | "fullBody";
-export const THUMB_KINDS: readonly ThumbKind[] = ["fullBody", "headshot"];
-export const THUMB_TYPE: Record<ThumbKind, 1 | 2> = { headshot: 1, fullBody: 2 };
-export const THUMB_LABEL: Record<ThumbKind, string> = { fullBody: "Full body", headshot: "Headshot" };
-export type Range = { min: number; max: number; step: number; default: number };
-export const CAM_RANGE: { fieldOfView: Range; yaw: Range; distanceScale: Range } = {
-  fieldOfView: { min: 15, max: 45, step: 0.5, default: 30 }, yaw: { min: -60, max: 60, step: 1, default: 0 }, distanceScale: { min: 0.5, max: 4, step: 0.05, default: 1 },
-};
-export const OFF_DISTANCE = -1, BODY_DISTANCE = 1;
+/** `custom`: your own camera and pose instead of Roblox's. */
 export type ThumbCam = { custom: boolean; poseAssetId: number | null; fieldOfView: number; yaw: number; distanceScale: number };
-export type ThumbModel = { thumbnailType: number; emoteAssetId: number; camera: { fieldOfViewDeg: number; yRotDeg: number; distanceScale: number } };
 export type ThumbState = Record<ThumbKind, ThumbCam>;
+export type ThumbModel = { thumbnailType: number; emoteAssetId: number; camera: { fieldOfViewDeg: number; yRotDeg: number; distanceScale: number } };
+/** `usual`: what Roblox takes when nobody chose. `low` to `high`: what it accepts. */
+type Range = { usual: number; low: number; high: number; step: number };
 
-/** Into the range and onto its steps; not a number: the default. */
-export function clampCam(v: unknown, r: Range): number {
-  const n = typeof v === "string" && v.trim() ? Number(v.replace(",", ".")) : v;
-  if (typeof n !== "number" || !Number.isFinite(n)) return r.default;
-  return +Math.max(r.min, Math.min(r.max, Math.round((n - r.min) / r.step) * r.step + r.min)).toFixed(4);
-}
-export const normalizeCam = (p: Partial<ThumbCam> | null | undefined): ThumbCam => ({
-  custom: p?.custom === true, poseAssetId: posInt(p?.poseAssetId),
-  fieldOfView: clampCam(p?.fieldOfView, CAM_RANGE.fieldOfView), yaw: clampCam(p?.yaw, CAM_RANGE.yaw), distanceScale: clampCam(p?.distanceScale, CAM_RANGE.distanceScale),
-});
-export const defaultCam = (): ThumbCam => normalizeCam(null);
-export const defaultState = (): ThumbState => ({ fullBody: defaultCam(), headshot: defaultCam() });
-
-export const defaultModel = (kind: ThumbKind): ThumbModel => ({ thumbnailType: THUMB_TYPE[kind], emoteAssetId: 0, camera: { fieldOfViewDeg: CAM_RANGE.fieldOfView.default, yRotDeg: CAM_RANGE.yaw.default, distanceScale: OFF_DISTANCE } });
-export function camToModel(kind: ThumbKind, cam: ThumbCam): ThumbModel {
-  const c = normalizeCam(cam);
-  return !c.custom ? defaultModel(kind) : { thumbnailType: THUMB_TYPE[kind], emoteAssetId: c.poseAssetId ?? 0, camera: { fieldOfViewDeg: c.fieldOfView, yRotDeg: c.yaw, distanceScale: kind === "headshot" ? c.distanceScale : BODY_DISTANCE } };
-}
-const isOff = (m: ThumbModel) => m.emoteAssetId === 0 && m.camera.distanceScale === OFF_DISTANCE;
-/** `prev`: keeps its distance when Roblox has none. */
-export const modelToCam = (m: ThumbModel, prev: ThumbCam = defaultCam()): ThumbCam => normalizeCam({
-  custom: !isOff(m), poseAssetId: m.emoteAssetId, fieldOfView: m.camera.fieldOfViewDeg, yaw: m.camera.yRotDeg, distanceScale: m.camera.distanceScale === OFF_DISTANCE ? prev.distanceScale : m.camera.distanceScale,
-});
-
-// ── read ──
+export const THUMB_KINDS: readonly ThumbKind[] = ["headshot", "fullBody"];
+export const THUMB_LABEL: Record<ThumbKind, string> = { fullBody: "Full body", headshot: "Headshot" };
+/** The steps are what saved pictures can hold: a coarser one would alter them on the next save. */
+export const CAM_RANGE = {
+  fieldOfView: { usual: 30, low: 15, high: 45, step: 0.5 },
+  yaw: { usual: 0, low: -60, high: 60, step: 1 },
+  distanceScale: { usual: 1, low: 0.5, high: 4, step: 0.01 },
+} as const satisfies Record<string, Range>;
+/** Distances Roblox knows: below 0 is its own camera, and the full body always has 1. */
+export const OFF_DISTANCE = -1, BODY_DISTANCE = 1;
 export const THUMB_READ_URL = "https://avatar.roblox.com/v4/avatar?selectionTypes=4";
-const isModel = (x: unknown): x is ThumbModel => isObj(x) && typeof x.emoteAssetId === "number" && isObj(x.camera)
-  && [x.camera.fieldOfViewDeg, x.camera.yRotDeg, x.camera.distanceScale].every((n) => typeof n === "number");
-/** null: unreadable, so nothing can be changed. A picture Roblox does not list is not customised. */
+const TYPE: Record<ThumbKind, number> = { headshot: 1, fullBody: 2 };
+const kindOf = (type: unknown) => THUMB_KINDS.find((k) => TYPE[k] === type);
+
+/** A number or a typed text, comma or point. Anything else gives the default. */
+export function clampCam(value: unknown, range: Range): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\s*[-+]?(\d+[.,]?\d*|[.,]\d+)\s*$/.test(value) ? Number(value.replace(",", ".")) : NaN;
+  if (!Number.isFinite(n)) return range.usual;
+  const { low, high, step } = range, inside = Math.min(high, Math.max(low, n));
+  return Number((low + Math.round((inside - low) / step) * step).toFixed(2));
+}
+type CamNumber = keyof typeof CAM_RANGE;
+/** Whatever a new number in CAM_RANGE is called, it goes through its range here. */
+export function normalizeCam(from: Partial<ThumbCam> | null | undefined): ThumbCam {
+  const given = from ?? {}, numbers = {} as Record<CamNumber, number>;
+  for (const [key, range] of Object.entries(CAM_RANGE) as [CamNumber, Range][]) numbers[key] = clampCam(given[key], range);
+  return { ...numbers, poseAssetId: posInt(given.poseAssetId), custom: given.custom === true };
+}
+export const defaultCam = (): ThumbCam => normalizeCam({});
+export const defaultState = () => Object.fromEntries(THUMB_KINDS.map((kind) => [kind, defaultCam()])) as ThumbState;
+/** What counts: under a switched-off "own camera" the other values mean nothing. */
+const inUse = (c: ThumbCam): ThumbCam => normalizeCam(c.custom === true ? c : null);
+
+/** The one place that writes Roblox's row. */
+const row = (kind: ThumbKind, { poseAssetId, fieldOfView, yaw }: ThumbCam, distanceScale: number): ThumbModel =>
+  ({ thumbnailType: TYPE[kind], emoteAssetId: poseAssetId ?? 0, camera: { fieldOfViewDeg: fieldOfView, yRotDeg: yaw, distanceScale } });
+export const defaultModel = (kind: ThumbKind): ThumbModel => row(kind, defaultCam(), OFF_DISTANCE);
+export function camToModel(kind: ThumbKind, cam: ThumbCam): ThumbModel {
+  const used = inUse(cam), distance = kind === "headshot" ? used.distanceScale : BODY_DISTANCE;
+  return row(kind, used, used.custom ? distance : OFF_DISTANCE);
+}
+/** A pose with Roblox's own camera has no form of its own here: it shows as custom with the default camera. */
+export function modelToCam({ emoteAssetId, camera }: ThumbModel, previous?: ThumbCam): ThumbCam {
+  const own = camera.distanceScale >= 0;
+  return normalizeCam({ custom: own || emoteAssetId !== 0, poseAssetId: emoteAssetId, ...(own
+    ? { fieldOfView: camera.fieldOfViewDeg, yaw: camera.yRotDeg, distanceScale: camera.distanceScale } : { distanceScale: previous?.distanceScale }) });
+}
+
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+function readModel(r: Record<string, unknown>): ThumbModel | null {
+  const { thumbnailType, emoteAssetId, camera } = r;
+  if (!finite(thumbnailType) || (emoteAssetId !== 0 && !posInt(emoteAssetId)) || !isObj(camera)) return null;
+  const { fieldOfViewDeg, yRotDeg, distanceScale } = camera;
+  return finite(fieldOfViewDeg) && finite(yRotDeg) && finite(distanceScale) ? { thumbnailType, emoteAssetId: emoteAssetId as number, camera: { fieldOfViewDeg, yRotDeg, distanceScale } } : null;
+}
+/** null: something of ours in it can't be read, so nothing may be saved over it. */
 export function parseThumbState(raw: unknown): ThumbState | null {
   if (!isObj(raw)) return null;
-  const cfg = raw.avatarConfigurations ?? {}, rows = isObj(cfg) ? cfg.thumbnailCustomizations ?? [] : null;
+  const config = raw.avatarConfigurations ?? {}, state = defaultState();
+  if (!isObj(config)) return null;
+  const rows = config.thumbnailCustomizations ?? [];
   if (!Array.isArray(rows)) return null;
-  const out = defaultState();
-  for (const kind of THUMB_KINDS) {
-    const row: unknown = rows.find((r) => isObj(r) && r.thumbnailType === THUMB_TYPE[kind]);
-    if (row === undefined) continue;
-    if (!isModel(row)) return null;
-    out[kind] = modelToCam(row);
+  for (const r of rows as unknown[]) {
+    if (!isObj(r) || !finite(r.thumbnailType)) return null; // it could be one of ours
+    const kind = kindOf(r.thumbnailType);
+    if (!kind) continue;
+    const model = readModel(r);
+    if (!model) return null;
+    state[kind] = modelToCam(model);
   }
-  return out;
+  return state;
 }
 
-// ── write ──
-const labels = (kinds: readonly ThumbKind[]) => kinds.map((k) => THUMB_LABEL[k].toLowerCase()).join(", ");
-/** Only the pictures given are sent; the other one stays as it is. */
-export function thumbStep(next: Partial<ThumbState>, label?: string): Step {
-  const kinds = THUMB_KINDS.filter((k) => next[k]);
-  if (!kinds.length) throw new Error("no thumbnail to change");
-  const thumbnailCustomizationModels = kinds.map((k) => camToModel(k, next[k] ?? defaultCam()));
-  return { label: label ?? `Set thumbnail camera and pose (${labels(kinds)})`, method: "PATCH", url: "https://avatar.roblox.com/v4/avatar", body: { updateTypes: ["UpdateThumbnailCustomizations"], avatarDefinition: { updateAvatarConfig: { thumbnailCustomizationModels } } } };
+/** Only the kinds given are sent. The others keep what they have. */
+export function thumbStep(next: Partial<ThumbState>, label = "Save profile picture settings"): Step {
+  const models = THUMB_KINDS.flatMap((k) => { const cam = next[k]; return cam ? [camToModel(k, cam)] : []; });
+  if (!models.length) throw new Error("No profile picture to change");
+  return { label, method: "PATCH", url: "https://avatar.roblox.com/v4/avatar", body: { updateTypes: ["UpdateThumbnailCustomizations"], avatarDefinition: { updateAvatarConfig: { thumbnailCustomizationModels: models } } } };
 }
-export const resetStep = (kinds: readonly ThumbKind[]): Step => thumbStep(Object.fromEntries(kinds.map((k) => [k, defaultCam()])), `Reset thumbnail to Roblox's default (${labels(kinds)})`);
-export const sameOnWire = (kind: ThumbKind, a: ThumbCam, b: ThumbCam): boolean => JSON.stringify(camToModel(kind, a)) === JSON.stringify(camToModel(kind, b));
-export const changedKinds = (saved: ThumbState, draft: ThumbState): ThumbKind[] => THUMB_KINDS.filter((k) => !sameOnWire(k, saved[k], draft[k]));
-export function describeThumbChange(kind: ThumbKind, from: ThumbCam, to: ThumbCam, poseName: (id: number) => string = (id) => `emote #${id}`): string[] {
-  const a = camToModel(kind, from), b = camToModel(kind, to), L = THUMB_LABEL[kind], wasOff = isOff(a), pose = (id: number) => (id ? poseName(id) : "default pose"), out: string[] = [];
-  if (sameOnWire(kind, from, to)) return [`${L}: no change`];
-  if (!normalizeCam(to).custom) return [`${L}: back to Roblox's default camera and pose`];
-  if (wasOff) out.push(`${L}: custom camera instead of Roblox's default`);
-  if (a.emoteAssetId !== b.emoteAssetId) out.push(`${L} pose: ${pose(a.emoteAssetId)} to ${pose(b.emoteAssetId)}`);
-  if (a.camera.fieldOfViewDeg !== b.camera.fieldOfViewDeg) out.push(`${L} field of view: ${a.camera.fieldOfViewDeg}° to ${b.camera.fieldOfViewDeg}°`);
-  if (a.camera.yRotDeg !== b.camera.yRotDeg) out.push(`${L} rotation: ${a.camera.yRotDeg}° to ${b.camera.yRotDeg}°`);
-  if (kind === "headshot" && a.camera.distanceScale !== b.camera.distanceScale) out.push(`${L} distance: ${wasOff ? "default" : `${a.camera.distanceScale}x`} to ${b.camera.distanceScale}x`);
-  return out;
+export function resetStep(kinds: readonly ThumbKind[]): Step {
+  const untouched = defaultState(), back: Partial<ThumbState> = {};
+  for (const kind of kinds) back[kind] = untouched[kind];
+  return thumbStep(back, "Let Roblox frame your pictures again");
 }
-/** Only `success: true` counts. */
-export function parseThumbResult(res: unknown): { ok: boolean; errors: string[] } {
-  const r = isObj(res) ? res : {}, v = isObj(r.validation) ? r.validation.invalidThumbnailCustomizations : null;
-  const errors = (Array.isArray(v) ? v as unknown[] : []).map((x) => {
-    if (!isObj(x)) return "refused";
-    const type = isObj(x.ThumbnailCustomizationModel) ? x.ThumbnailCustomizationModel.thumbnailType : 0, kind = THUMB_KINDS.find((k) => THUMB_TYPE[k] === type);
-    return `${kind ? THUMB_LABEL[kind] : "Thumbnail"}: ${typeof x.Error === "string" && x.Error ? x.Error : "refused"}`;
-  });
-  return { ok: r.success === true && !errors.length, errors };
+
+export function sameOnWire(kind: ThumbKind, a: ThumbCam, b: ThumbCam): boolean {
+  const one = camToModel(kind, a), other = camToModel(kind, b), fields = Object.keys(one.camera) as (keyof ThumbModel["camera"])[];
+  return one.emoteAssetId === other.emoteAssetId && fields.every((f) => one.camera[f] === other.camera[f]);
 }
-/** For the 3D view. Close to what Roblox makes, not the same: it frames on its own servers. */
+export function changedKinds(saved: ThumbState, draft: ThumbState): ThumbKind[] {
+  const differs = (kind: ThumbKind) => !sameOnWire(kind, draft[kind], saved[kind]);
+  return THUMB_KINDS.filter(differs);
+}
+
+const byNumber = (id: number) => `#${id}`;
+/** One line for each thing that changes, old before new. */
+export function describeThumbChange(kind: ThumbKind, from: ThumbCam, to: ThumbCam, nameOfPose: (id: number) => string = byNumber): string[] {
+  const name = THUMB_LABEL[kind], a = inUse(from), b = inUse(to);
+  if (sameOnWire(kind, a, b)) return [b.custom ? `${name}: no change` : `${name}: no change, it stays at Roblox's default`];
+  if (!b.custom) return [`${name}: back to Roblox's default`];
+  const pose = (id: number | null) => (id ? nameOfPose(id) : "none"), line = (what: string, old: string, now: string) => (old === now ? [] : [`${name}: ${what} ${old} → ${now}`]);
+  return [
+    ...(a.custom ? [] : [`${name}: your own camera and pose instead of Roblox's default`]),
+    ...(a.poseAssetId === b.poseAssetId ? [] : [`${name}: pose ${pose(a.poseAssetId)} → ${pose(b.poseAssetId)}`]),
+    ...line("field of view", `${a.fieldOfView}°`, `${b.fieldOfView}°`), ...line("rotation", `${a.yaw}°`, `${b.yaw}°`),
+    ...(kind === "headshot" ? line("distance", `${a.distanceScale}×`, `${b.distanceScale}×`) : []),
+  ];
+}
+
+/** A 200 can be a no. */
+export function parseThumbResult(answer: unknown): { ok: boolean; errors: string[] } {
+  if (!isObj(answer)) return { ok: false, errors: [] };
+  const validation = answer.validation ?? {}, refused = isObj(validation) ? validation.invalidThumbnailCustomizations ?? [] : null;
+  if (!Array.isArray(refused)) return { ok: false, errors: [] };
+  const errors: string[] = [];
+  for (const r of refused as unknown[]) {
+    const { ThumbnailCustomizationModel: model, Error: why } = isObj(r) ? r : {}, kind = isObj(model) ? kindOf(model.thumbnailType) : undefined;
+    errors.push(`${kind ? THUMB_LABEL[kind] : "Picture"}: ${typeof why === "string" && why.trim() || "refused"}`);
+  }
+  const ok = answer.success === true && refused.length === 0;
+  return { ok, errors };
+}
+
+/** The whole body is seen from a little above, so that it stands on its feet. */
+const WHOLE_BODY = { framing: "body", pitch: 6, distanceScale: BODY_DISTANCE } as const, FACE = { framing: "headshot", pitch: 0 } as const;
+/** Close to Roblox's picture, never equal: Roblox frames it on its own servers. */
 export function previewCamera(kind: ThumbKind, cam: ThumbCam): PreviewCam {
-  const c = normalizeCam(cam.custom ? cam : null), head = kind === "headshot";
-  return { framing: head ? "headshot" : "body", fov: c.fieldOfView, yaw: c.yaw, pitch: head ? 0 : 10, distanceScale: head ? c.distanceScale : 1 };
+  const { fieldOfView: fov, yaw, distanceScale } = inUse(cam);
+  return kind === "fullBody" ? { ...WHOLE_BODY, fov, yaw } : { ...FACE, fov, yaw, distanceScale };
 }

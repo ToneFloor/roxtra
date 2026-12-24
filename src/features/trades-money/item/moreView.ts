@@ -1,11 +1,10 @@
 // Behind "More" on a Limited: the lowest resale against what it is worth, sales per day with our RAP estimate, and the lows and highs of three periods.
 import { h, type Ctx } from "../../../core";
+import { number, robux } from "../../../core/format";
 import { use } from "../../../ui";
 import { segments } from "../../../ui/flow.shared";
 import { tooltip } from "../../../ui/float.shared";
 import { chart } from "../chart.shared";
-import { grouped } from "../../../core/whole";
-import { robux, short } from "../money/format";
 import { windowStats } from "../money/market";
 import { isAbort, read } from "../net";
 import type { ValueCard } from "../public";
@@ -41,7 +40,7 @@ export function moreView(ctx: Ctx, o: ValueCard, v: Values | null | undefined): 
   let span = 180;
   const draw = () => {
     const rows = lastDays(days, span), { lo, hi } = yRange(rows, [value]);
-    c.set({ keys: rows.map((r) => day(r.day)), title: (i) => day(rows[i]!.day, true), format: robux, axis: short, lo, hi,
+    c.set({ keys: rows.map((r) => day(r.day)), title: (i) => day(rows[i]!.day, true), format: robux, lo, hi,
       lines: [{ label: "Sale price", color: "var(--rx-emph)", values: rows.map((r) => r.price) }, { label: "RAP (our estimate)", color: "var(--rx-text-muted)", values: rows.map((r) => r.rap || null) }, ...(value ? [{ label: "Value today", color: "var(--rx-warn)", dash: true, values: rows.map(() => value) }] : [])],
       strip: { label: "Sold", color: "var(--rx-line-strong)", values: rows.map((r) => r.volume) } });
   };
@@ -51,7 +50,7 @@ export function moreView(ctx: Ctx, o: ValueCard, v: Values | null | undefined): 
   return h("div", null,
     h("div", { class: "line small muted" }, copy, v ? h("span", null, lead, h("a", { href: itemLink(o.assetId), target: "_blank", rel: "noopener noreferrer" }, name), tail) : null),
     h("div", { class: "data" },
-      h("div", null, h("div", { class: "range" }, segments({ label: "Period", value: String(span), choices: ranges(days).map((r) => ({ value: String(r.days), label: r.days ? `${r.days} days` : "All" })), onChange: (x) => { span = Number(x); draw(); } }).el), c.el),
+      h("div", null, h("div", { class: "range" }, segments({ label: "Period", size: "s", value: String(span), choices: ranges(days).map((r) => ({ value: String(r.days), label: r.days ? `${r.days} days` : "All" })), onChange: (x) => { span = Number(x); draw(); } }).el), c.el),
       h("div", null, h("table", { "aria-label": "Sales and prices in Robux" }, h("thead", null, h("tr", null, ["Range", "Low", "High", "Average", "Sold"].map((t) => h("th", { scope: "col" }, t)))),
-        h("tbody", null, stats.map((w) => h("tr", null, [`${w.days} days`, w.low, w.high, w.avg, w.volume].map((x) => h("td", { class: "num" }, typeof x === "number" ? grouped(x) : x)))))))));
+        h("tbody", null, stats.map((w) => h("tr", null, [`${w.days} days`, w.low, w.high, w.avg, w.volume].map((x) => h("td", { class: "num" }, typeof x === "number" ? number(x) : x)))))))));
 }

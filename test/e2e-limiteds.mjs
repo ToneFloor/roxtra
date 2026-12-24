@@ -56,7 +56,7 @@ const gone = (page) => soon(() => page.locator(`${SLOT},${CARD}`).count(), (n) =
 await closeWelcome(ctx); // a covered tab draws one frame a second
 try {
   // other profile features off: this test only looks at the Limiteds card and its requests
-  await setSettings({ "profile.rolimons": false, "profile.inventory": false, "completion.enabled": false, "profileExtras.enabled": false, "profile.friendsRow": false, "profile.status": false });
+  await setSettings({ "profile.rolimons": false, "profile.inventory": false, "completion.enabled": false, "profileExtras.enabled": false, "profile.friendsRow": false, "profile.status": false, "profile.communityRoles": false });
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
@@ -100,12 +100,12 @@ try {
   await page.evaluate(() => { document.body.classList.add("dark-theme"); document.body.style.background = "#121215"; });
   await page.locator("#rx-limiteds").screenshot({ path: path.join(OUT, "limiteds-profile-dark.png") });
 
-  // reload: the session cache answers, nothing read again
+  // reload: asked anew, a Limited sold a moment ago must be gone
   const before = calls.coll.length;
   await page.reload({ waitUntil: "domcontentloaded" });
   await reach(page);
   await whole(sums.first()).catch(() => {});
-  check("reload: served from the 10-minute cache (no collectibles request)", calls.coll.length === before && (await sums.count()) === 3, JSON.stringify(calls.coll));
+  check("reload: the copy from before it is not used", calls.coll.length > before && (await sums.count()) === 3, JSON.stringify(calls.coll));
 
   // private inventory: no card, no collectibles read
   await page.goto("https://www.roblox.com/users/43/profile", { waitUntil: "domcontentloaded" });

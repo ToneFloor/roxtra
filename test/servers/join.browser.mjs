@@ -1,7 +1,7 @@
-// Play on tiles, Discovery Roulette and Simple Charts:  node build.mjs --test && RX_OUT=dist-test node test/servers/join.browser.mjs
-// Breaks if: a reused tile starts the old game, roulette asks before it is opened.
+// Play on tiles, Roulette and Simple Charts:  node build.mjs --test && RX_OUT=dist-test node test/servers/join.browser.mjs
+// Breaks if: a reused tile starts the old game, another press on the lock leaves its list open, roulette asks before it is opened.
 import { openBrowser } from "../browser.mjs";
-import { catchLaunches, checker, foreign, ME, ours, roblox, target } from "./mock.mjs";
+import { catchLaunches, checker, foreign, ME, ours, roblox, soon, target } from "./mock.mjs";
 
 const { check, end } = checker(), shots = process.env.RX_SHOTS;
 const b = await openBrowser({ settings: { "discover.tileButtons": false } });
@@ -19,6 +19,7 @@ try {
     },
     "https://games.roblox.com/v1/games?universeIds=*": { data: [{ id: 900, rootPlaceId: 9000, name: "By universe" }] },
     "https://thumbnails.roblox.com/v1/games/icons*": { data: [] },
+    "https://games.roblox.com/v1/games/*/private-servers*": { data: [], nextPageCursor: null },
   });
 
   // tiles
@@ -33,6 +34,10 @@ try {
   check("Play starts the game the tile shows now, once", launched.length === 1 && last() === "public 12" && new URL(c.url()).pathname === "/charts", launched.map(target));
   await c.hover("#two"); await c.waitForTimeout(500); await c.click("#two .rx-qp"); await c.waitForTimeout(700);
   check("a tile without a place id: looked up on hover", last() === "public 9000" && await c.locator(".rx-qp").count() === 1, launched.map(target));
+
+  const list = () => c.locator(".rx-pv").count(), lock = c.locator("#two .rx-qpl");
+  await lock.click(); await soon(list, (n) => n === 1); await c.waitForTimeout(400); await lock.click();
+  check("the lock beside Play: a press opens its list, another one closes it", await soon(list, (n) => !n) === 0 && await lock.isVisible(), await list());
 
   // roulette: one button in a row that is there anyway
   const seat = () => c.evaluate(() => { const e = document.getElementById("rx-roul-banner"), p = e?.parentElement, r = e?.getBoundingClientRect(); return !r?.width ? "not shown" : p.matches("[data-rx-tools]") ? "our row" : p.matches(".filter-items-container") ? "Roblox's row" : p.matches(".games-page-container") ? "its own row" : "elsewhere"; });

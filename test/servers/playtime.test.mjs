@@ -145,8 +145,6 @@ assert.equal(new Set(grid.cols.flat().filter(Boolean).map((c) => c.day)).size, g
 // ── formatting ──
 assert.equal(m.formatDuration(0), "0m"); assert.equal(m.formatDuration(59), "59m"); assert.equal(m.formatDuration(60), "1h");
 assert.equal(m.formatDuration(750), "12h 30m"); assert.equal(m.formatDuration(-4), "0m");
-assert.equal(m.formatHours(45), "45 min"); assert.equal(m.formatHours(90), "1.5 h"); assert.equal(m.formatHours(720), "12 h");
-assert.equal(m.formatHours(60 * 130 + 20), "130 h");
 
 // ── per-account keys ──
 assert.deepEqual(m.monthKeysBack("2026-12-15", 50, 42), ["rx.pt.m.2026-12@42", "rx.pt.m.2026-11@42", "rx.pt.m.2026-10@42"], "scoped month keys carry the user id");

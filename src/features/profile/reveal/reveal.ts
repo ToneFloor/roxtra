@@ -43,7 +43,7 @@ export function reveal(ctx: Ctx): void {
 
   /** Dresses one card. `whole`: everything of ours still stands where it belongs. */
   function dress(card: Element): { whole: () => boolean; undo: () => void } | null {
-    const hit = inspect(card), undo: (() => void)[] = [], ours = new Set<Element>(), hidden = new Set<Element>();
+    const hit = inspect(card), said = hit?.name.textContent, undo: (() => void)[] = [], ours = new Set<Element>(), hidden = new Set<Element>();
     if (!hit) return null;
     let here = true;
     const add = <E extends HTMLElement>(el: E, after: Element): E => { after.after(el); ours.add(el); undo.push(() => el.remove()); return el; };
@@ -68,9 +68,12 @@ export function reveal(ctx: Ctx): void {
       if (box && !box.closest("a")) add(h("a", { class: "rx-rv-pic", href, "aria-label": p.displayName }), box);
       lose("icon-blocked"); lose("disabled");
     }
-    async function picture(p: Who): Promise<void> {
+    async function picture(p: Who, again = 2): Promise<void> {
       const src = await (p.banned ? import("./pictures").then((m) => m.picture(p.id)) : thumb(ctx, "users/avatar", p.id)).catch(() => null), box = card.querySelector(".avatar-card-image");
-      if (!src || !here) return;
+      const good = !!src && await Object.assign(new Image(), { src }).decode().then(() => true, () => false);
+      if (!here) return;
+      if (src && !good && p.banned) void import("./pictures").then((m) => m.forget(p.id, src)).catch(() => {});
+      if (!good) { if (again) ctx.after(95_000, () => { if (here) void picture(p, again - 1); }); return; } // pictures.ts starts a lost one anew after 90 s
       const look = hit!.bare ? "rx-rv-full" : "rx-rv-img", olds = hit!.pictures.filter((i) => i.isConnected), mine: HTMLImageElement[] = [];
       for (const old of olds.length ? olds : [null]) {
         const img = h("img", { src, alt: "", class: `${old?.className ?? ""} ${look}`.trim() });
@@ -83,14 +86,15 @@ export function reveal(ctx: Ctx): void {
     }
     const go = (again: number): void => {
       card.setAttribute("data-rx-rv-wait", ""); // nobody sees "Account Deleted" flash by
-      void who(hit).then((p) => { if (here && p) { show(p); ctx.near(card, () => { if (here) void picture(p); }); } }, () => { if (here && again) ctx.after(again > 2 ? 10_000 : 60_000, () => { if (here) go(again - 1); }); })
+      ctx.after(4_000, () => { if (here) card.removeAttribute("data-rx-rv-wait"); }); // but a slow answer leaves no blank card
+      void who(hit).then((p) => { if (here && p) { show(p); undo.push(ctx.near(card, () => { if (here) void picture(p); })); } }, () => { if (here && again) ctx.after(again > 2 ? 10_000 : 60_000, () => { if (here) go(again - 1); }); })
         .finally(() => { if (here) card.removeAttribute("data-rx-rv-wait"); });
     };
     go(3);
     return {
       whole() {
         const seen = inspect(card), mine = [...ours];
-        return seen?.name === hit.name && seen.pictures.length === hit.pictures.length && seen.pictures.every((p, i) => p === hit.pictures[i]) && [...mine, ...hidden].every((el) => card.contains(el))
+        return seen?.name === hit.name && seen.name.textContent === said && seen.pictures.length === hit.pictures.length && seen.pictures.every((p, i) => p === hit.pictures[i]) && [...mine, ...hidden].every((el) => card.contains(el))
           && [...card.querySelectorAll("[class*=rx-rv]")].every((el) => mine.some((o) => o.contains(el))); // a copy of ours is not ours
       },
       undo() { here = false; card.removeAttribute("data-rx-rv-wait"); for (const u of undo.reverse()) u(); for (const el of card.querySelectorAll("[class*=rx-rv]")) el.remove(); },
@@ -99,13 +103,15 @@ export function reveal(ctx: Ctx): void {
 
   ctx.each(CARDS, (card) => {
     let now = dress(card), again = 0;
-    if (!now) return;
-    // Roblox can redraw a part of a card (its picture, its name) without touching the card itself
+    const fine = () => !now && inspect(card) === null;
+    if (fine()) return; // a friend like any other: nothing to wait for
+    // Roblox can redraw a part of a card (its picture, its name) without touching the card itself, and writes the name after the card is there
     const parts = new MutationObserver(() => {
+      if (fine()) return parts.disconnect();
       if ((now ? now.whole() : !inspect(card)) || again++ >= 20) return; // 20: somebody throws ours out again and again, stop fighting
       now?.undo(); now = dress(card);
     });
-    parts.observe(card, { childList: true, subtree: true });
+    parts.observe(card, { childList: true, characterData: true, subtree: true });
     return () => { parts.disconnect(); now?.undo(); };
   }, { attrs: WATCHED });
 }

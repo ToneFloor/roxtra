@@ -12,8 +12,10 @@ import { show, type Job } from "./show";
 const TRADES = "https://trades.roblox.com/v1/trades", DETAILS = "https://catalog.roblox.com/v1/catalog/items/details", USERS = "https://users.roblox.com/v1/users";
 const LOOKUPS = 5; // finished trades looked up per wake
 const obj = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
-/** Signed out or too many requests: no use in asking the same place again now. */
-const stops = (e: unknown): boolean => e instanceof ApiError && (e.status === 401 || e.status === 429);
+export type Check = Job & { /** Right before saving. Rejects with Switched when what Roblox said can be about another account. */ same(): Promise<void> };
+export class Switched extends Error {}
+/** Another account, signed out or too many requests: no use in asking the same place again now. */
+const stops = (e: unknown): boolean => e instanceof Switched || e instanceof ApiError && (e.status === 401 || e.status === 429);
 
 // ── friends: no request of their own, they ride on the playtime check ──
 /** Who to ask about besides me. */
@@ -21,6 +23,16 @@ export async function friendIds({ user, get }: Pick<Job, "user" | "get">): Promi
   if (!get("notify.friends")) return [];
   const got = await load(user, K.extra, K.pins);
   return watchList(got[K.extra], got[K.pins], get("notify.friendsPinned"));
+}
+/** Names by user id: those we know, the rest from Roblox. Someone it gives no answer for is not in there. */
+async function namesOf(job: Job, ids: readonly number[]): Promise<Names> {
+  if (!ids.length) return {};
+  const names = obj((await chrome.storage.local.get(K.names))[K.names]) as Names, unknown = [...new Set(ids)].filter((id) => !names[id]);
+  const more = unknown.length ? await job.ask(USERS, { userIds: unknown, excludeBannedUsers: false }).catch(() => null) : null;
+  if (!more) return names;
+  const all = mergeNames(names, more);
+  await chrome.storage.local.set({ [K.names]: all });
+  return all;
 }
 export async function friends(job: Job, answer: unknown, ids: readonly number[]): Promise<void> {
   const { user, now, get } = job, keys = [K.lastSeen, K.pres, K.seen];
@@ -31,20 +43,14 @@ export async function friends(job: Job, answer: unknown, ids: readonly number[])
     return { [K.pres]: next, [K.lastSeen]: recordLastSeen(had[K.lastSeen], answer, ids, now), ...(events.length ? { [K.seen]: d.seen } : {}) };
   });
   if (!fresh.length) return;
-  let names = obj((await chrome.storage.local.get(K.names))[K.names]) as Names;
-  const unknown = [...new Set(fresh.map((e) => e.id))].filter((id) => !names[id]);
-  if (unknown.length) {
-    const more = await job.ask(USERS, { userIds: unknown, excludeBannedUsers: false }).catch(() => null); // without it: "User 123"
-    names = mergeNames(names, more);
-    if (more) await chrome.storage.local.set({ [K.names]: names });
-  }
+  const names = await namesOf(job, fresh.map((e) => e.id)); // without one the pop-up says "User 123"
   // the names took a while: add to what the log is now, so rows deleted meanwhile stay gone
   await change(user, [K.log], (had) => ({ [K.log]: appendLog(had[K.log], logRowsFor(fresh, names, now), now) }));
   await show(job, "friend", fresh.map((e) => friendNote(e, names, now)));
 }
 
 // ── trades ──
-export async function trades(job: Job): Promise<void> {
+export async function trades(job: Check): Promise<void> {
   const { user, now, ask } = job, was = readTrades((await load(user, K.trades))[K.trades]), wake = (was.wake + 1) % 1_000_000;
   const inCount = must(parseCount(await ask(`${TRADES}/Inbound/count`)), "trade count"); // there is no Outbound/count: Roblox answers 400
   const list = async (dir: "Inbound" | "Outbound") => {
@@ -62,33 +68,37 @@ export async function trades(job: Job): Promise<void> {
     try { const e = resolvedEvent(p, obj(await ask(`${TRADES}/${p.id}`))["status"]); if (e) events.push(e); }
     catch (e) { if (stops(e)) { stop = e; carry.push({ ...p, tries }); } else if (tries + 1 < MAX_TRIES) carry.push({ ...p, tries: tries + 1 }); }
   }
+  await job.same();
   let fresh: TradeEvent[] = [];
   await change(user, [K.trades, K.seenTrades], (had) => {
     const d = dedupe(events, had[K.seenTrades], now), next: TradeState = { ready: true, inCount: carry.length ? -1 : inCount, outCount: was.outCount, pending: [...current, ...carry, ...kept].slice(0, MAX_PENDING), wake, cut: again ? inbound.cut : !!was.cut };
     fresh = d.fresh;
     return { [K.trades]: next, [K.seenTrades]: d.seen };
   });
-  await show(job, "trade", fresh.map((e) => tradeNote(e, now)));
+  const names = await namesOf(job, fresh.flatMap((e) => e.user ?? [])); // the trade list leaves some names out
+  await show(job, "trade", fresh.map((e) => tradeNote({ ...e, name: names[e.user ?? 0]?.n ?? e.name }, now)));
   if (stop) throw stop;
 }
 
 // ── new messages ──
-export async function inbox(job: Job): Promise<void> {
+export async function inbox(job: Check): Promise<void> {
   const { user, now, ask, get } = job, was = readMsgState((await load(user, K.msg))[K.msg]), wake = (was.wake + 1) % 1_000_000;
   const count = must(parseCount(await ask(UNREAD)), "unread count");
-  if (!needsInbox(was, count, wake)) { await change(user, [K.msg], () => ({ [K.msg]: { ...was, count, wake } })); return; }
+  if (!needsInbox(was, count, wake)) { await job.same(); await change(user, [K.msg], () => ({ [K.msg]: { ...was, count, wake } })); return; }
   const { fresh, seen } = newMessages(was, must(parseInbox(await ask(INBOX)), "inbox"), get("notify.trades"));
+  await job.same();
   await change(user, [K.msg], () => ({ [K.msg]: { ready: true, count, seen, wake } }));
   await show(job, "message", fresh.map((m) => messageNote(m, now)));
 }
 
 // ── watched items and creators ──
-async function tell(job: Job, seenKey: string, from: readonly { id: number; type: ItemType; name: string }[], notes: readonly Note[], save: Record<string, unknown>): Promise<void> {
+async function tell(job: Check, seenKey: string, from: readonly { id: number; type: ItemType; name: string }[], notes: readonly Note[], save: Record<string, unknown>): Promise<void> {
+  await job.same();
   const rows = from.map(({ id, type, name }, i) => ({ t: job.now, id, type, name, message: notes[i]!.message }));
   await change(job.user, [K.alerts, seenKey, ...Object.keys(save)], (had) => ({ ...save, ...(rows.length ? { [K.alerts]: [...rows, ...itemAlerts(had[K.alerts], job.now)].slice(0, 100) } : {}) }));
   await show(job, "item", notes);
 }
-async function prices(job: Job): Promise<void> {
+async function prices(job: Check): Promise<void> {
   const { user, now, ask } = job, got = await load(user, K.items, K.snaps, K.seenItems), watched = cleanWatches(got[K.items]);
   if (!watched.length) return;
   const answer = await ask(DETAILS, itemsBody(watched));
@@ -102,7 +112,7 @@ async function prices(job: Job): Promise<void> {
   const d = dedupe(events, got[K.seenItems], now);
   await tell(job, K.seenItems, d.fresh, d.fresh.map((e) => itemNote(e, now)), { [K.snaps]: next, [K.seenItems]: d.seen });
 }
-async function releases(job: Job): Promise<void> {
+async function releases(job: Check): Promise<void> {
   const { user, now, ask } = job, got = await load(user, K.creators, K.known, K.seenReleases), creators = cleanCreators(got[K.creators]);
   if (!creators.length) return;
   const old = obj(got[K.known]), next: Record<string, unknown> = {}, events: ReleaseEvent[] = [];
@@ -120,7 +130,7 @@ async function releases(job: Job): Promise<void> {
   await tell(job, K.seenReleases, d.fresh, d.fresh.map((e) => releaseNote(e, now)), { [K.known]: next, [K.seenReleases]: d.seen });
   if (stop ?? bad === creators.length) throw stop ?? failed; // none could be asked: say so and wait
 }
-export async function items(job: Job): Promise<void> {
+export async function items(job: Check): Promise<void> {
   let failed: unknown;
   try { await prices(job); } catch (e) { if (stops(e)) throw e; failed = e; }
   if (job.get("notify.newReleases")) await releases(job);

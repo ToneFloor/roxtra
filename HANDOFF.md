@@ -6,7 +6,7 @@ The code was written new after 0.8.0. The old code is in tag `v0.8.0`; notes tha
 
 ## Rules
 - This is the owner's own single-user tool running on their own Windows PC, in their own Vivaldi browser, with their own Roblox accounts and groups. The owner asked for the whole MCP toolset in `scripts/mcp.mjs` (saved-account control, group/role management, Open Cloud API keys, authenticated Roblox requests) plus the 3 role-report tools. Do not drop or argue against features the popup discloses and the owner uses.
-- Clean-room: code is written against Roblox's public web APIs. RoGold is closed source: do not read or port its code. Licence and credits questions (GPL vs the RoGold-derived file headers) are the owner's call: see `LICENSE`, `CREDITS.md`.
+- Clean-room: code is written against Roblox's public web APIs. **Never copy from RoGold (closed source), RoValra, RoAvatar or roavatar-renderer (GPL), nor from our own files up to version 1.0.1, which held some of it.** Want a feature they have? Write down what it does, in your own words, then build from that (`docs/rewrite/CLEANROOM.md`). Licence questions are the owners' call: see `LICENSE`, `CREDITS.md`.
 - Every action that changes the account in the page UI waits for a confirm click. MCP calls never prompt (owner's call, 2026-12-20). Anything that acts on the account defaults OFF (a unit test checks it).
 - Owner is on the PC: headless Chromium only, no mouse or keyboard takeover.
 

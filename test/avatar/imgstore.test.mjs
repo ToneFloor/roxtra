@@ -5,7 +5,7 @@ import { load } from "../kit.mjs";
 const m = await load("features/avatar/look/imgstore.ts"), now = 1e12, url = "https://t0.rbxcdn.com/a.png";
 test("only good entries survive", () => {
   const ok = { k: "x", u: url, t: now - 5 };
-  assert.deepEqual(m.cleanImgStore({ 5: ok, 0: ok, x: ok, 6: null, 7: { ...ok, u: "https://evil.example/a" }, 8: { ...ok, u: "http://t0.rbxcdn.com/a" }, 9: { ...ok, t: now - 31 * 864e5 }, 10: { ...ok, t: now + 1e6 }, 11: { ...ok, k: "" }, 12: { ...ok, u: "https://rbxcdn.com.evil.example/a" } }, now), { 5: ok });
+  assert.deepEqual(m.cleanImgStore({ 5: ok, 6490859896616163: ok, 0: ok, x: ok, 6: null, 7: { ...ok, u: "https://evil.example/a" }, 8: { ...ok, u: "http://t0.rbxcdn.com/a" }, 9: { ...ok, t: now - 31 * 864e5 }, 10: { ...ok, t: now + 1e6 }, 11: { ...ok, k: "" }, 12: { ...ok, u: "https://rbxcdn.com.evil.example/a" } }, now), { 5: ok, 6490859896616163: ok }); // new outfits have ids of 16 digits
   for (const x of [null, 5, "a", [ok]]) assert.deepEqual(m.cleanImgStore(x, now), {});
 });
 test("same definition only; the oldest goes first", () => {

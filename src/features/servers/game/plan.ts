@@ -1,5 +1,5 @@
 // Which one list a quick join may still ask Roblox for, and which server it takes. No page, no requests.
-import { mergeServers, pickClosest, pickEmptiest, pickFullestWithRoom, pickRandom, type FriendServer, type Srv } from "./model.shared";
+import { mergeServers, pickClosest, pickEmptiest, pickFullestWithRoom, pickRandom, type FriendServer, type SortKey, type Srv } from "./model.shared";
 
 /** Asc: fewest players first. Desc: most first. Open: most first, without full servers. */
 export type Kind = "Asc" | "Desc" | "Open";
@@ -13,6 +13,13 @@ export const merged = (...lists: (Loaded | undefined)[]): Srv[] => lists.filter(
 /** Every server known on this page. `at`: when the friends' answer came. Older than a list, its numbers do not count. */
 export const everything = (lists: Lists, friends: readonly FriendServer[] = [], at = 0): Srv[] =>
   merged({ servers: friends, cursor: null, at }, lists.Asc, lists.Desc, lists.Open);
+/** What the list shows: Roblox's own order, or everything that is loaded until that order is there. The friends' servers alone are not a list.
+ *  "Friends only" looks at everything: a friend's server is rarely among the first 100 of one order. */
+export function listed(sort: SortKey, known: { lists: Lists; readonly all: Srv[] }, friendsOnly: boolean): Srv[] {
+  const { Asc, Desc, Open } = known.lists;
+  if (!Asc && !Desc && !Open) return [];
+  return friendsOnly ? known.all : sort === "fewest" && Asc ? [...Asc.servers] : sort === "most" && (Desc || Open) ? merged(Desc, Open) : known.all;
+}
 
 type Need = { kind: Kind; fresh: boolean };
 export type Plan = { pick: Srv | null; need: Need | null };
@@ -44,5 +51,5 @@ export function plan(what: Quick, n: number, lists: Lists, friends: readonly Fri
   return stale ? { pick: p.pick, need: { kind, fresh: true } } : p;
 }
 /** `more`: Roblox has a next page of this list, which the next press asks for. */
-export const noServer = (what: Quick, n: number, more: boolean): string => what === "emptiest" ? `No loaded server has ${n}+ players with room.${more ? " Press again to look further." : ""}`
-  : what === "closest" ? "No server with a ping yet. Try again." : what === "smallest" ? `No server with room found.${more ? " Press again to look further." : ""}` : "Roblox lists no server with room right now.";
+export const noServer = (what: Quick, n: number, more: boolean): string => what === "emptiest" ? `No loaded server has ${n}+ players with room${more ? ". Press again to look further." : ""}`
+  : what === "closest" ? "No server with a ping yet. Try again." : what === "smallest" ? `No server with room found${more ? ". Press again to look further." : ""}` : "Roblox lists no server with room right now";

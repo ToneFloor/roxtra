@@ -27,7 +27,7 @@ await checks(b, {
   async "Roblox's own numbers"() {
     const p = await b.page("/games/500/x", gamePage(), ROUTES), theirs = p.locator(".game-stat-container .text-lead:not(.rx-own)");
     await until(() => p.locator(".rx-live").allInnerTexts().then((x) => x.join("|")), "1,234|2,100|9.1M+", "live");
-    await until(() => p.locator(".rx-upd").innerText(), "12 minutes ago", "Updated");
+    await until(() => p.locator(".rx-upd").innerText(), "12m ago", "Updated");
     const first = await theirs.first().textContent(); assert.equal(first, "100", "Roblox's text is hidden, not edited");
     await b.set({ "games.liveStats": false, "games.updatedAgo": false });
     await until(() => p.locator(".rx-own").count(), 0, "off: ours gone"); assert.equal(await theirs.first().isVisible(), true, "off: theirs back");

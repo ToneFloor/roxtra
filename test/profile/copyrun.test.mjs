@@ -71,7 +71,7 @@ test("closed after a purchase left and no answer came: unknown stays unknown and
   R.buy = () => "lost";
   const r = await run([1, 2], (s) => s === "purchase");
   assert.deepEqual([r.bought, r.unknown, r.failed, r.bad, buys().length], [[], "Asset:1", null, true, 1]);
-  assert.match(r.text, /may or may not/);
+  assert.match(r.text, /inventory|history|may have/i, "it says that the purchase may have gone through");
   R.buy = () => ({ json: { purchased: true, pending: false } });
   assert.deepEqual([(await run([1])).unknown, buys().length], ["Asset:1", 1]);
 });

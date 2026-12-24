@@ -20,7 +20,7 @@ const places = m.normalizePlaces([
 assert.deepEqual(places.map((p) => p.id), [3, 1, 2], "bad rows and duplicate ids dropped");
 const ids = (l) => l.map((p) => p.id);
 assert.deepEqual(ids(m.sortPlaces(places, "default", "desc")), [1, 3, 2], "main place first, API order kept");
-assert.deepEqual(ids(m.sortPlaces(places, "default", "asc")), [2, 3, 1], "asc reverses default");
+assert.deepEqual(ids(m.sortPlaces(places, "default", "asc")), [1, 3, 2], "the default has one order only");
 assert.deepEqual(ids(m.sortPlaces(places, "updated", "desc")), [2, 3, 1]);
 assert.deepEqual(ids(m.sortPlaces(places, "updated", "asc")), [1, 3, 2]);
 assert.deepEqual(ids(m.sortPlaces(places, "created", "desc")), [2, 3, 1]);
@@ -48,6 +48,9 @@ assert.deepEqual(bid(m.sortBadges(badges, "leastWon")), [3, 1, 2]);
 assert.deepEqual(bid(m.sortBadges(badges, "wonYesterday")), [2, 1, 3]);
 assert.deepEqual(bid(m.sortBadges(badges, "rarest")), [3, 2, 1], "lowest win rate first");
 assert.deepEqual(bid(m.sortBadges(badges, "easiest")), [1, 2, 3]);
+const alike = m.normalizeBadges([[1, 9, 50], [2, 7, 80], [3, 9, 20]].map(([id, pastDayAwardedCount, awardedCount]) => ({ id, statistics: { awardedCount, pastDayAwardedCount, winRatePercentage: 0.001 } })));
+assert.deepEqual(bid(m.sortBadges(alike, "rarest")), [2, 3, 1], "the same rounded rate: yesterday's wins decide, then all wins");
+assert.deepEqual(bid(m.sortBadges(alike, "easiest")), [1, 3, 2]);
 assert.deepEqual(bid(m.sortBadges(badges, "name")), [2, 3, 1]);
 assert.deepEqual(bid(m.sortBadges(badges, "nonsense")), [1, 2, 3], "unknown sort = default");
 assert.equal(m.BADGE_SORTS.length, 10);
@@ -74,13 +77,15 @@ assert.deepEqual(m.normalizeFriendsPlayed(null), []); assert.deepEqual(m.normali
   assert.equal(m.badgeProgress(known, [1, 2, 3], false), "You have 2 of the 3 badges shown", "more to load: never claims a total it does not know");
   assert.equal(m.badgeProgress(known, [1, 1, 2, 3, 3], true), "You have 2 of 3 badges", "a badge in two lists (original + sorted) counts once");
   assert.equal(m.badgeProgress(known, [1, 2, 77], true), "You have 1 of 2 badges", "a badge whose ownership is not known yet is left out, not counted as missing");
+  assert.equal(m.badgeProgress(known, [1], true), "You have 1 of 1 badge");
   assert.equal(m.badgeProgress(known, [77], true), null, "nothing known: no line");
   assert.equal(m.badgeProgress(new Map(), [], true), null);
 }
 
 // ── avatar type note ──
-assert.equal(m.avatarTypeNote("R6", "R15"), "This game uses R6, so your R15 avatar will change while you play.");
-assert.equal(m.avatarTypeNote("R15", "R6"), "This game uses R15, so your R6 avatar will change while you play.");
+const note = m.avatarTypeNote("R6", "R15"), other = m.avatarTypeNote("R15", "R6"); // the words are free, both types must be named
+for (const text of [note, other]) { assert.match(text, /\bR6\b/); assert.match(text, /\bR15\b/); }
+assert.notEqual(note, other, "says which one is the game's");
 assert.equal(m.avatarTypeNote("R6", "R6"), null, "same type: nothing to say");
 assert.equal(m.avatarTypeNote("PlayerChoice", "R15"), null, "player choice: nothing to say");
 assert.equal(m.avatarTypeNote(null, "R15"), null); assert.equal(m.avatarTypeNote("R6", null), null); assert.equal(m.avatarTypeNote("MorphToR6", "R15"), null, "only the parsed R6/R15 values count");

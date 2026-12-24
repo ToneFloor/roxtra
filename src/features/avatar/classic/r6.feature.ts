@@ -1,27 +1,31 @@
-// "Skip the R6 warning": your own click on Roblox's R6 switch also answers the question Roblox asks right after it. Off by default: that click is then
-// the only confirmation. Only a dialog that appears after the click and looks exactly like that question is answered. Any doubt: it stays open.
-// Derived from RoValra (GPL-3.0) src/content/features/avatar/R6Warning.js @4c2206d, https://github.com/NotValra/RoValra. Written new for Roxtra.
+// Your click on Roblox's R6 switch also answers its "are you sure". It changes the avatar without a second question, so it is off by default,
+// and any doubt leaves Roblox's dialog open. Only tried on a stand-in page.
 import type { Feature, Start } from "../../../core";
 import { real } from "../../../ui";
 
-const SWITCH = ".avatar-type-toggle-scale button[role=switch]", DIALOG = ".foundation-web-dialog-overlay", YES = "button.bg-action-emphasis";
+const SWITCH = ".avatar-type-toggle-scale button[role=switch]", DIALOG = ".foundation-web-dialog-overlay", MAIN = "button.bg-action-emphasis";
 export const feature: Feature = { on: "avatar.r6NoWarn", pages: ["avatar"], when: { near: SWITCH } };
 
-/** The question names R6, has one main button and one or two others, and nothing to fill in, follow, or pay. */
+/** ms. A slow page has asked by then, and few other dialogs can come between. */
+const LATE = 1000;
+/** Whatever wants more than a yes, or costs something. */
+const MORE = "input,select,textarea,a,area,iframe,frame,object,embed,[contenteditable],[class*=robux i],[src*=robux i]," +
+  ["checkbox", "switch", "radio", "textbox", "searchbox", "combobox", "listbox", "spinbutton", "slider", "link"].map((r) => `[role=${r}]`).join();
+
 export function isR6Question(d: Element): boolean {
-  const buttons = d.querySelectorAll("button, [role=button]").length;
-  return /\bR6\b/.test(d.textContent ?? "") && d.querySelectorAll(YES).length === 1 && buttons >= 2 && buttons <= 3
-    && !d.querySelector("input, select, textarea, a[href], iframe, [role=checkbox], [role=switch], [class*=robux i]");
+  const text = d.textContent ?? "", buttons = d.querySelectorAll("button,[role=button]").length;
+  return /\bR6\b/.test(text) && !/robux|R\$/i.test(text) && buttons >= 2 && buttons <= 3 && d.querySelectorAll(MAIN).length === 1 && !d.querySelector(MORE);
 }
+/** Also a dialog of another kind counts, when it can be seen. */
+const alone = (d: Element) => [...document.querySelectorAll(`${DIALOG},[role=dialog],[role=alertdialog],dialog[open]`)].every((x) => d.contains(x) || (!x.matches(DIALOG) && !x.checkVisibility()));
 
 export const start: Start = (ctx) => {
-  let until = 0;
-  ctx.each(SWITCH, (sw: HTMLElement) => { ctx.on(sw, "click", (e) => { if (real(e)) until = performance.now() + 1500; }, { capture: true }); });
-  // a dialog that was already there is met now, before any click. A new one is met before it is painted: no flash
-  ctx.each(`${DIALOG} ${YES}`, (yes: HTMLElement) => {
-    const d = yes.closest(DIALOG);
-    if (performance.now() > until || !d || document.querySelectorAll(DIALOG).length !== 1 || !isR6Question(d)) return;
-    until = 0; // one click, one answer
-    yes.click();
+  let clicked = -Infinity, before: Element[] = []; // dialogs that were there at the click
+  ctx.each(SWITCH, (el) => { ctx.on(el, "click", (e) => { if (real(e)) { clicked = performance.now(); before = [...document.querySelectorAll(DIALOG)].filter((d) => d.querySelector("button")); } }, { capture: true }); });
+  // the button, not the dialog: Roblox may fill an empty one a moment later
+  ctx.each<HTMLButtonElement>(`${DIALOG} ${MAIN}`, (yes) => {
+    const d = yes.closest(DIALOG)!, mine = performance.now() - clicked < LATE && !before.includes(d);
+    clicked = -Infinity; before = []; // the first question uses the click up, also when it is another one
+    if (mine && alone(d) && isR6Question(d)) yes.click();
   });
 };

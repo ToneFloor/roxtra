@@ -1,61 +1,94 @@
-// The card beside a trade row while it is pointed at: both sides' items, Value and RAP, and three links. Reading a trade happens once, in the store.
-// Nothing here accepts, declines or sends.
-// Adapted from RoValra (GPL-3.0) src/content/features/trading/{tradePreview,tradeQuickActions}.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// The card beside a trade in a list: both sides, without opening it. Only to look at, plus three links.
 import { h } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { button, iconButton, mask, tip, use } from "../../../ui";
 import { tooltip } from "../../../ui/float.shared";
 import { iCopy, iDownload } from "../../../ui/icons";
 import { playerLink } from "../rolimons/table";
-import { detail, isKnown, known, price, robux, sidesOf, signed, values, verdict, VERDICT, myId, worthOf, type Trade, type TradeAsset, type View } from "./store.shared";
+import { detail, gapsOf, known, linesOf, myId, number, price, robux, sidesOf, signed, VERDICT, verdict, type Line, type Side, type Trade, type TradeDetail, type TradeOffer, type View } from "./store.shared";
 
-const CSS = `.tp{display:grid;gap:12px;width:288px}.tp-top{display:flex;justify-content:space-between;gap:12px}.tp-top>:first-child,.tp-it>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tp [data-verdict=win]{color:var(--rx-pos)}.tp [data-verdict=loss]{color:var(--rx-neg)}.tp section{display:grid;gap:4px}.tp header{display:flex;justify-content:space-between;gap:8px}
-.tp-it{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:8px;align-items:center}.tp-it>i{width:36px;height:36px;border-radius:var(--rx-r1);overflow:hidden;background:var(--rx-surface-3)}.tp-it img{display:block;width:100%;height:100%}
-.tp-do{display:flex;align-items:center;gap:4px;padding-top:8px;border-top:1px solid var(--rx-line)}.tp-do:empty{display:none}.tp-do>:first-child{margin-left:-12px}`;
+const CSS = `
+.tp{width:300px;max-width:calc(100vw - 60px);display:grid;gap:12px}.tp-line{display:flex;align-items:center;gap:8px}.tp-line>:first-child{flex:1;min-width:0}
+.tp-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tp-result{font-weight:700;color:var(--rx-text-strong)}.tp-result[data-verdict=win]{color:var(--rx-pos)}.tp-result[data-verdict=loss]{color:var(--rx-neg)}
+.tp-side{display:grid;gap:4px}.tp-rap{text-align:end}.tp-item>.tp-pic{flex:none;width:32px;height:32px;border-radius:var(--rx-r1);background:var(--rx-surface-3);overflow:hidden}.tp-pic img{width:100%;height:100%}.tp-item .tp-name{flex:1;min-width:0}
+.tp-foot{display:flex;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--rx-line)}.tp-foot>a.k-s{padding:0 8px}.tp-foot>:first-child{margin-inline-start:-8px}.tp-foot>:last-child{margin-inline-end:-8px}`;
+const LINK = 'a[href*="/users/"]';
 
-/** The foot of the card: links to this partner, the trade's id, and its proof picture. */
-function quick(ctx: View, t: Trade): HTMLElement {
-  use(CSS);
-  const link = (label: string, href: string) => { const el = button({ label, href, kind: "quiet", size: "s" }).el; el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); return el; };
-  const say = (text: string, kind: "good" | "bad") => void import("../../../ui/toast.shared").then((m) => m.toast({ text, kind }));
-  const copy = iconButton({ icon: iCopy, label: "Copy trade ID", kind: "quiet", size: "s", onPress: () => void navigator.clipboard.writeText(String(t.id)).then(() => say("Trade ID copied", "good"), () => say("Couldn't copy", "bad")) });
-  const save = t.list === "Completed" && ctx.get("trades.proof") && iconButton({ icon: iDownload, label: "Save proof picture", kind: "quiet", size: "s", onPress: () => import("./proofPicture").then((m) => m.saveProof(ctx, t, save as ReturnType<typeof iconButton>)) });
-  return h("div", { class: "tp-do" }, ctx.get("trades.quick") && [link("Profile", `/users/${t.user.id}/profile`), link("New trade", `/users/${t.user.id}/trade`), link("Rolimons", playerLink(t.user.id)), copy.el], save && save.el);
-}
-
-function card(ctx: View, t: Trade): HTMLElement | "" {
-  const s = verdict(ctx, t.shown), sides = t.shown && sidesOf(t.shown, myId());
-  if (!s || !sides) return "";
-  const item = (a: TradeAsset) => {
-    const box = h("i"), worth = s.basis === "value" ? worthOf(a) : a.recentAveragePrice, name = `${a.name || `Item ${a.assetId}`}${a.serialNumber && ctx.get("trades.showSerials") ? ` #${a.serialNumber.toLocaleString("en-US")}` : ""}`;
-    void thumb(ctx, "assets", a.assetId).then((src) => { if (src) box.append(h("img", { src, alt: "" })); }, () => {});
-    return h("div", { class: "tp-it" }, box, tip(h("span", null, name), "trades", name), h("b", { class: "num" }, worth ? robux(worth) : "No price"));
-  };
-  const side = (name: string, items: TradeAsset[], x: typeof s.give, total: number, rap: number) => h("section", null, h("header", null, h("span", { class: "muted" }, name), h("b", { class: "num" }, known(total, (s.basis === "value" ? x.unknownValue : x.unknownRap) || x.unknownRobux))),
-    s.basis === "value" && h("div", { class: "small muted num" }, `RAP ${known(rap, x.unknownRap || x.unknownRobux)}`), items.map(item), x.unknownRobux ? h("div", { class: "small" }, "Robux amount not readable") : x.robux > 0 && h("div", { class: "small num" }, `Includes ${robux(x.robuxNet)}${x.robuxNet !== x.robux ? " after the 30% fee" : ""}`));
-  return mask(h("div", { class: "tp" }, h("div", { class: "tp-top" }, h("h3", null, t.user.displayName || t.user.name), h("b", { class: "num", "data-verdict": s.verdict }, s.verdict === "unknown" ? VERDICT.unknown : signed(s.diff, s.diffPct))),
-      side("You give", sides.mine.userAssets, s.give, s.giveTotal, s.giveRapTotal), side("You get", sides.theirs.userAssets, s.get, s.getTotal, s.getRapTotal), quick(ctx, t)), "trades");
-}
-
-/** From now on `row` opens the card of the trade that `find` gives, this time included when the pointer is on it. */
+/** From now on `row` opens the card of the trade that `find` gives at that moment. Call it once per row. */
 export function peek(ctx: View, row: HTMLElement, find: () => Trade | null): void {
-  let busy = false;
-  const again = () => { if (row.matches(":hover")) row.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })); };
-  /** The partner's own link opens the player card instead: never two cards over the list. */
-  const onName = () => ctx.get("peek.enabled") && !!row.querySelector("a[href*='/users/']:is(:hover,:focus-visible)");
-  row.addEventListener("pointerover", (e) => { if (e.pointerType !== "touch") row.dispatchEvent(new PointerEvent(onName() ? "pointerleave" : "pointerenter", { pointerType: "mouse" })); });
+  let ready: Trade | null = null, reading = false, missed = false;
+  // the player card opens on the partner's own link
+  const onLink = () => ctx.get("peek.enabled") && !!row.querySelector(`${LINK}:hover,${LINK}:focus-visible`);
+  const wake = () => row.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })), close = () => row.dispatchEvent(new FocusEvent("blur"));
+
   tooltip(row, () => {
-    const t = ctx.signal.aborted || onName() ? null : find();
-    if (!t) return "";
-    const ready = t.shown && (values.state !== "ok" || t.shown.offers.every((o) => o.userAssets.every((a) => isKnown(a.assetId)))) && verdict(ctx, t.shown);
-    if (ready) return card(ctx, t);
-    if (!busy) {
-      busy = true;
-      void (t.shown ? Promise.resolve() : detail(ctx, t)).then(() => price(ctx, t.shown?.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)) ?? [])).catch(() => {}).finally(() => { busy = false; if (verdict(ctx, t.shown)) again(); });
-    }
-    return "";
+    const t = ctx.signal.aborted ? null : find();
+    if (!t || onLink()) return "";
+    const s = ready === t && t.shown ? card(ctx, t, t.shown) : null;
+    missed = !s;
+    return s ?? "";
   }, { card: "Trade" });
-  ctx.signal.addEventListener("abort", () => row.dispatchEvent(new FocusEvent("blur"))); // switched off while open: the card goes too
-  again();
+
+  /** Once per visit of the pointer: a trade or a value that can't be read is not asked for in a circle. */
+  async function prepare(again = true): Promise<void> {
+    const t = ctx.signal.aborted || reading ? null : find();
+    if (!t) return;
+    reading = true;
+    if (again) missed = false; // else a card was asked for while the first one was read
+    try {
+      if (!t.shown) await detail(ctx, t);
+      if (t.shown) {
+        await price(ctx, t.shown.offers.flatMap((o) => o.userAssets.map((a) => a.assetId))).catch(() => {}); // without it the card shows a gap
+        ready = t;
+        if (missed && !ctx.signal.aborted && row.matches(":hover,:focus-visible")) wake();
+      }
+    } catch { /* nothing opens; the next visit asks again */ } finally { reading = false; }
+    if (again && find() !== t && row.matches(":hover,:focus-visible")) await prepare(false); // the row got another trade meanwhile
+  }
+  const o = { signal: ctx.signal, passive: true };
+  row.addEventListener("pointerenter", (e) => { if (e.isTrusted && e.pointerType !== "touch") void prepare(); }, o);
+  row.addEventListener("focus", () => { if (row.matches(":focus-visible")) void prepare(); }, o);
+  row.addEventListener("pointerover", (e) => {
+    if (onLink()) close();
+    else if (e.pointerType !== "touch" && e.relatedTarget instanceof Element && row.contains(e.relatedTarget) && e.relatedTarget.closest(LINK)) wake();
+  }, o);
+  row.addEventListener("focusin", () => { if (onLink()) close(); }, o);
+  ctx.signal.addEventListener("abort", close, { once: true });
+  if (row.matches(":focus-visible") || (matchMedia("(hover:hover)").matches && row.matches(":hover"))) { void prepare(); wake(); }
+}
+
+function card(ctx: View, t: Trade, d: TradeDetail): HTMLElement | null {
+  const s = verdict(ctx, d), sides = sidesOf(d, myId());
+  if (!s || !sides) return null;
+  use(CSS);
+  const value = s.basis === "value";
+  const item = ({ kind, id, name, serial, price }: Line) => {
+    const pic = h("span", { class: "tp-pic" });
+    void thumb(ctx, kind, id).then((src) => { if (src) pic.append(h("img", { src, alt: "" })); }).catch(() => {}); // the square stays
+    return h("div", { class: "tp-line tp-item small" }, pic, tip(h("span", { class: "tp-name" }, name), "trades", name), ctx.get("trades.showSerials") && serial ? h("span", { class: "muted num" }, `#${number(serial)}`) : null, h("span", { class: "num" }, price));
+  };
+  const side = (name: string, sum: Side, total: number, o: TradeOffer) => h("div", { class: "tp-side" },
+    h("div", { class: "tp-line" }, h("span", null, name), h("b", { class: "num" }, known(total, gapsOf(sum, s.basis)))),
+    value && h("div", { class: "tp-rap small muted num" }, `RAP ${known(sum.rap + sum.robuxNet, gapsOf(sum, "rap"))}`),
+    linesOf(o, s.basis).map(item),
+    sum.unknownRobux ? h("div", { class: "small muted" }, "Robux amount not readable") : sum.robux > 0 && h("div", { class: "small muted num" }, `Includes ${robux(sum.robuxNet)}${sum.robuxNet !== sum.robux ? " after the 30% fee" : ""}`));
+
+  const foot: HTMLElement[] = [], id = t.user.id;
+  if (ctx.get("trades.quick")) {
+    for (const [label, href] of [["Profile", `/users/${id}/profile`], ["New trade", `/users/${id}/trade`], ["Rolimons", playerLink(id)]] as const) {
+      const b = button({ label, href, size: "s", kind: "quiet" });
+      b.el.setAttribute("target", "_blank"); b.el.setAttribute("rel", "noopener noreferrer");
+      foot.push(b.el);
+    }
+    const b = iconButton({ label: "Copy trade ID", icon: iCopy, size: "s", onPress: () => import("../../../ui/toast.shared").then((m) => m.copy(String(t.id), b)) });
+    foot.push(b.el);
+  }
+  if (t.list === "Completed" && ctx.get("trades.proof")) {
+    const b = iconButton({ label: "Save proof picture", icon: iDownload, size: "s", onPress: () => import("./proofPicture").then((m) => m.saveProof(ctx, t, b)) });
+    foot.push(b.el);
+  }
+  return mask(h("div", { class: "tp" },
+    h("div", { class: "tp-line" }, h("b", { class: "tp-name" }, t.user.displayName || t.user.name), h("span", { class: "tp-result num", "data-verdict": s.verdict }, s.verdict === "unknown" ? VERDICT.unknown : signed(s.diff, s.diffPct))),
+    side("You give", s.give, s.giveTotal, sides.mine), side("You get", s.get, s.getTotal, sides.theirs),
+    foot.length > 0 && h("div", { class: "tp-foot" }, foot)), "trades");
 }

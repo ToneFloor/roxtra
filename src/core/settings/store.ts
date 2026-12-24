@@ -1,5 +1,5 @@
 // Reading settings, everywhere. Stored under one key as {id: value} with only what the user changed: a missing id means its default.
-import { ON, VALUES } from "rx:settings";
+import { OFF, VALUES } from "rx:settings";
 import { codeOf } from "./code";
 import { readKeys, watchKeys } from "./keys";
 import type { SettingId, SettingValue } from "./registry";
@@ -9,7 +9,7 @@ export type Stored = Record<string, unknown>;
 export type Patch = { [K in SettingId]?: SettingValue<K> };
 export interface Snapshot { get<K extends SettingId>(id: K): SettingValue<K> }
 
-export const defaultOf = (id: string): boolean | string | number => Object.hasOwn(VALUES, id) ? VALUES[id]! : ON.includes(codeOf(id));
+export const defaultOf = (id: string): boolean | string | number => Object.hasOwn(VALUES, id) ? VALUES[id]! : !OFF.has(codeOf(id));
 /** The stored value when it has the right type, else the default. */
 export function valueIn(stored: Stored, id: string): boolean | string | number {
   const d = defaultOf(id), v = Object.hasOwn(stored, id) ? stored[id] : d;
@@ -43,10 +43,10 @@ export function settingsReady(): Promise<void> {
 }
 /** Throws before settingsReady(), and in the worker: guessing the default here could show something the user hides. */
 export function setting<K extends SettingId>(id: K): SettingValue<K> {
-  if (!now) throw new Error("Settings are not read yet: await settingsReady() first. In the worker use readSettings()");
+  if (!now) throw new Error("Settings not read yet"); // await settingsReady(), in the worker readSettings()
   return valueIn(now, id) as SettingValue<K>;
 }
-/** Does a setting with one of these codes ("a1 b2") have another value than its default? */
+/** Does a setting with one of these codes ("a1bc2d", three characters each) have another value than its default? Now and then a wrong yes, from the end of one and the start of the next: that only loads a list too many. */
 export const isChanged = (codes: string): boolean => Object.keys(now ?? {}).some((id) => valueIn(now!, id) !== defaultOf(id) && codes.includes(codeOf(id)));
 /** `run` after every save; ask `changed(id)` what moved. Returns the way to stop. */
 export function watchSettings(run: (changed: (id: string) => boolean) => void): () => void {

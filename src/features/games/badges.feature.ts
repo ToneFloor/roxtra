@@ -1,67 +1,81 @@
-// The date you earned each badge, dimming for the ones you miss, and "You have 12 of 40 badges".
-// Adapted from RoValra (GPL-3.0) content/features/games/badgeEarnedDate.js and badgeOwnership.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// On a game's badge list: when you earned each badge, the ones you don't have dimmed, and "You have 12 of 40 badges". Unknown is never shown as "no".
 import { h, type Feature, type Start } from "../../core";
+import { date, dateTime } from "../../core/format";
+import { viewer } from "../../core/net";
 import { enter, mount } from "../../ui";
 import { progress } from "../../ui/flow.shared";
-import { viewer } from "../../core/net";
 import { awarded, BOX, onSorted, ownershipOf, sortedList } from "./badgedata.shared";
 import { badgeIdFromHref, badgeProgress, isComplete } from "./logic/badges";
-import { date, dateTime } from "../../core/format";
+import { MUTED } from "./words";
 
-export const feature: Feature = { on: { all: ["games.badges", { any: ["games.badgeDate", "games.badgeOwnership"] }] }, pages: ["game"], when: { near: `${BOX} .badge-row` } };
 const ROW = `${BOX} .badge-row`;
+export const feature: Feature = {
+  on: { all: ["games.badges", { any: ["games.badgeDate", "games.badgeOwnership"] }] }, pages: ["game"], when: { near: ROW },
+  slot: { at: `html:has(meta[name="user-data"]) ${BOX}:has(.badge-row) > .container-header`, where: "after", height: 32 }, // the line's full height: it never pushes the badges down. Signed out there is no line
+};
+
+type Row = { id: number; /** Takes the date line away. */ undate?: () => void };
 
 export const start: Start = async (ctx) => {
   const uid = viewer();
   if (uid === null) return;
-  const { known, want, onChange } = ownershipOf(uid), rows = new Map<HTMLElement, number>();
-  ctx.style(`${BOX} .rx-badge-unowned :is(.badge-image,.badge-data-container){opacity:.45}${BOX} .rx-badge-unowned :is(.badge-image,.badge-data-container):hover{opacity:.9}
-.rx-badge-earned{margin-top:4px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}.rx-badge-earned b{font-weight:600;color:var(--rx-text)}.rx-badge-progress{display:block;max-width:320px;margin:0 0 12px}`);
+  const mine = ownershipOf(uid), rows = new Map<HTMLElement, Row>();
+  // half faded: clearly not yours, and still readable
+  ctx.style(`.rx-badge-unowned{opacity:.5;transition:opacity var(--rx-dur-1) var(--rx-ease)}.rx-badge-unowned:is(:hover,:focus-within){opacity:1}
+.rx-badge-earned{margin:var(--rx-s1) 0 0;font-size:12px;line-height:16px;color:${MUTED}}
+.rx-badge-progress{display:flex;align-items:center;gap:var(--rx-s3);padding:0 0 var(--rx-s3);font-size:14px;line-height:20px;color:${MUTED}}.rx-badge-progress>div{flex:0 1 200px}`);
 
-  const host = h("div", { class: "rx-badge-progress", role: "status" }), words = h("span");
-  let bar: ReturnType<typeof progress> | null = null, out: (() => Promise<void>) | null = null;
-  const line = () => {
-    const sorted = sortedList(), box = document.querySelector(BOX), ids = sorted?.ids ?? [...rows].filter(([el]) => el.isConnected).map(([, id]) => id);
-    // any button of Roblox's in the list may be "show more", in whatever language: then these are not all
-    const whole = sorted ? sorted.whole : !!box && ![...box.querySelectorAll<HTMLElement>("button")].some((b) => b.offsetParent !== null);
-    const text = badgeProgress(known, ids, isComplete(known, ids, whole)), all = ids.filter((id) => known.has(id));
-    if (!text) { void out?.(); out = null; return; }
-    words.textContent = text;
-    const value = all.filter((id) => known.get(id) !== null).length / all.length;
-    if (!bar) {
-      bar = progress({ label: "Badges you have", value });
-      mount(host, { signal: ctx.signal, css: "p{margin:0 0 4px}" }).box.append(h("p", { class: "muted" }, h("slot")), bar.el);
-      host.append(words);
-    } else bar.set({ value });
-    out ??= ctx.place(host, { at: () => box?.querySelector(":scope > .container-header") ?? null, where: "after" });
-  };
-  const mark = (row: HTMLElement, id: number) => {
-    const got = known.get(id);
-    row.classList.toggle("rx-badge-unowned", got === null && ctx.get("games.badgeOwnership"));
-    const old = row.querySelector(".rx-badge-earned");
-    if (!got || !ctx.get("games.badgeDate")) { old?.remove(); return; }
-    if (old) return;
-    const el = h("div", { class: "rx-badge-earned", title: dateTime(got) }, "You earned this: ", h("b", null, date(got)));
-    row.querySelector(".badge-data-container")?.append(el);
-    void enter(el, { from: "fade" });
-  };
-  const draw = () => { for (const [row, id] of rows) mark(row, id); line(); };
+  function paint(el: HTMLElement, row: Row): void {
+    const got = mine.known.get(row.id); // undefined: not known
+    el.classList.toggle("rx-badge-unowned", got === null && ctx.get("games.badgeOwnership"));
+    if (!got || !ctx.get("games.badgeDate")) { row.undate?.(); delete row.undate; return; }
+    if (row.undate) return;
+    const line = h("div", { class: "rx-badge-earned", title: dateTime(got) }, `You earned this: ${date(got)}`);
+    row.undate = ctx.place(line, { at: () => el.querySelector(".badge-data-container"), where: "last" });
+    void enter(line, { from: "fade" });
+  }
 
-  const look = () => want([...rows.values(), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids));
-  let due = false;
-  const ask = () => {
-    if (due) return;
-    due = true;
-    ctx.after(0, () => { due = false; look().catch(() => {}); draw(); }); // one request for all rows of this moment
-  };
-  ctx.each<HTMLElement>(ROW, (row) => {
-    const id = badgeIdFromHref(row.querySelector<HTMLAnchorElement>('a[href*="/badges/"]')?.href ?? "");
+  const say = h("span"), host = h("div"), line = h("div", { class: "rx-badge-progress" }, say, host), bar = progress({ label: "Badges you have", value: null });
+  mount(host, { signal: ctx.signal }).box.append(bar.el);
+  let out: (() => void) | undefined;
+  function tell(): void {
+    const sorted = sortedList(), ids = [...new Set(sorted?.ids ?? [...rows.values()].map((r) => r.id))];
+    // any button of Roblox's in there may be "see more", in some language
+    const whole = sorted?.whole ?? ![...document.querySelectorAll(`${BOX} button`)].some((b) => b.checkVisibility());
+    const text = badgeProgress(mine.known, ids, isComplete(mine.known, ids, whole));
+    if (!text) { out?.(); out = undefined; return; }
+    const known = ids.filter((id) => mine.known.has(id));
+    say.textContent = text;
+    bar.set({ value: known.filter((id) => mine.known.get(id)).length / known.length });
+    // the core takes the space back when the first answer brought no line
+    if (!out) { out = ctx.place(line, ctx.slot?.isConnected ? { at: ctx.slot, where: "last" } : { at: `${BOX} > .container-header`, where: "after" }); void enter(line, { from: "fade" }); }
+  }
+
+  const load = (again = false) => mine.want([...[...rows.values()].map((r) => r.id), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids, again), ctx.again, again);
+  let due: Promise<void> | undefined, asks = false;
+  /** Once for everything that changed in this moment: one request for all new rows. Only a new row or list asks, so a refused badge is not asked for again
+   *  by an answer or a setting. A lost answer is asked for again by the core; until then its badges stay unmarked. */
+  const update = (ask: boolean): Promise<void> => { asks ||= ask; return due ??= Promise.resolve().then(() => {
+    const want = asks;
+    due = undefined; asks = false;
+    if (ctx.signal.aborted) return;
+    for (const [el, row] of rows) paint(el, row);
+    tell();
+    if (want) return load();
+  }); };
+  const later = () => void update(true), redraw = () => void update(false);
+
+  ctx.each<HTMLElement>(ROW, (el) => {
+    const id = [...el.querySelectorAll<HTMLAnchorElement>('a[href*="/badges/"]')].map((a) => badgeIdFromHref(a.href)).find(Boolean);
     if (!id) return;
-    rows.set(row, id); ask();
-    return () => { rows.delete(row); row.classList.remove("rx-badge-unowned"); row.querySelector(".rx-badge-earned")?.remove(); };
-  });
-  ctx.undo(onChange(draw));
-  ctx.watch(["games.badgeDate", "games.badgeOwnership"], draw);
-  onSorted(ctx, ask);
-  await look(); // fails: the core starts this feature again
+    const row: Row = { id };
+    rows.set(el, row); later();
+    return () => { rows.delete(el); row.undate?.(); el.classList.remove("rx-badge-unowned"); redraw(); };
+  }, { attrs: ["href"] });
+  ctx.each(`${BOX} button`, () => { redraw(); return redraw; }); // "see more" came or went
+  ctx.undo(mine.onChange(redraw));
+  onSorted(ctx, later);
+  ctx.watch(["games.badgeDate", "games.badgeOwnership"], redraw);
+  ctx.back(60_000, () => void load(true)); // from the game, maybe with a new badge
+  await update(true); // the space for the line stays until the first answer
 };

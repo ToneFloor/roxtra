@@ -129,12 +129,12 @@ try {
   });
 
   await part("recording", async () => {
-    // ── A4. Recording preset: balance + names + chat only ──
+    // ── A4. Recording preset: Robux amounts + names + chat only ──
     await setSettings({ "streamer.preset": "recording" });
     await page.waitForFunction(() => getComputedStyle(document.getElementById("grp")).filter === "none", null, { timeout: 5000 });
     const rec = {}; for (const [part, [id]] of Object.entries(PROBE)) rec[part] = await isHidden(page, id);
     check("recording masks public server friend names but keeps the count", await isHidden(page, "rx-test-friend") && !await isHidden(page, "rx-test-count"));
-    check("recording hides robux, ownName, friends, chat only", JSON.stringify(rec) === JSON.stringify({ robux: true, ownName: true, friends: true, chat: true, groups: false, amounts: false, trades: false, servers: false, personal: false, roxtra: false }), JSON.stringify(rec));
+    check("recording hides robux, amounts, ownName, friends, chat only", JSON.stringify(rec) === JSON.stringify({ robux: true, ownName: true, friends: true, chat: true, groups: false, amounts: true, trades: false, servers: false, personal: false, roxtra: false }), JSON.stringify(rec));
   });
 
   await part("custom", async () => {
@@ -201,7 +201,7 @@ try {
   await part("the bundle", async () => {
     // ── A8. No observers / timers in the bundle ──
     // the files that hide: the one before the first paint, the masks, the shortcut and the page styles. The pill comes later and only shows.
-    const src = ["content/early-look-first.js", "f/look-mode.js", "f/look-hotkey.js", "f/look-toggle.js", "f/look-style.js"].map((n) => fs.readFileSync(path.join(EXT, n), "utf8")).join("\n");
+    const src = ["content/early-look-first.js", ...["mode", "hotkey", "toggle", "style"].map((n) => `${fs.readdirSync(EXT).find((d) => /^f\d/.test(d))}/look-${n}.js`)].map((n) => fs.readFileSync(path.join(EXT, n), "utf8")).join("\n");
     check("bundle has no MutationObserver, setInterval, setTimeout, fetch or XHR", !/MutationObserver|setInterval|setTimeout|fetch\(|XMLHttpRequest|IntersectionObserver/.test(src));
     check("no page errors (mock)", errs.length === 0, errs.join("|"));
   });

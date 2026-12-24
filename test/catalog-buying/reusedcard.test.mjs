@@ -16,7 +16,7 @@ test("a reused card buys what it shows now, and a press during the change buys n
   Object.defineProperty(globalThis.HTMLElement.prototype, "dataset", { configurable: true, get() { return this.data ??= {}; } });
   globalThis.HTMLElement.prototype.replaceChildren = function (...kids) { this.textContent = ""; this.append(...kids); };
   const life = new AbortController();
-  await m.start({ signal: life.signal, hit: null, on() {}, after: () => () => {}, undo() {}, each: (sel, run, o) => m.each(sel.includes(">") ? ".add-to-cart-btn-container" : sel, run, o?.attrs), place: (el, { at }) => { at.append(el); return async () => el.remove(); } });
+  await m.start({ signal: life.signal, hit: null, on() {}, back() {}, after: () => () => {}, undo() {}, each: (sel, run, o) => m.each(sel.includes(">") ? ".add-to-cart-btn-container" : sel, run, o?.attrs), place: (el, { at }) => { at.append(el); return async () => el.remove(); } });
   const buy = box.querySelector(".rx-qb-buy"), down = () => buy.dispatchEvent(new Event("pointerdown")), press = async () => { buy.dispatchEvent(new Event("click")); await page.calm(); };
   down(); await press(); assert.deepEqual(asked, [1]);
   down(); link.setAttribute("href", "/catalog/2/y"); price.textContent = "900"; await page.calm(); // the button already names the new item when the finger comes up

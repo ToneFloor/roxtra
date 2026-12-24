@@ -1,8 +1,16 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-118.js (avatar editor redesign).
-// The staged editor around a live 3D picture, off by default. When the full editor is on, Roblox's page is hidden and this never starts.
+// Starts the staged editor on Roblox's avatar page, and keeps the room it needs above Roblox's grid.
 import { report, type Feature, type Start } from "../../../core";
-export const feature: Feature = { on: "avatar.aved", pages: ["avatar"], when: { near: ".left-wrapper .avatar-thumbnail" } };
+
+export const feature: Feature = {
+  on: "avatar.aved", pages: ["avatar"], when: { near: ".left-wrapper .avatar-thumbnail" },
+  // the height of the recent items in editor.ts and recent.ts, measured by staged.browser.mjs. `:has`: no room on a page we don't know
+  slot: { at: "body:has(.left-wrapper .redraw-avatar) .right-wrapper > .tab-content", where: "before", height: 376 },
+};
+const NOT_OPENED = "Roxtra's avatar editor did not start: Roblox's page looks different, or your avatar can't be read. Nothing on the page was changed.";
 export const start: Start = async (ctx) => {
-  const { open } = await import("./editor");
-  if (!await open(ctx) && !ctx.signal.aborted) report("staged editor", new Error("Roblox's editor looks different, or the avatar couldn't be read"));
+  const { slot, signal } = ctx;
+  if (!ctx.get("aved.recent")) slot?.style.setProperty("min-height", "0"); // only as high as the adjust card, when that comes
+  const opened = await import("./editor").then((editor) => editor.open(ctx));
+  if (opened || signal.aborted) return;
+  report("staged editor", new Error(NOT_OPENED));
 };

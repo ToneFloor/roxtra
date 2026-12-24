@@ -39,7 +39,7 @@ function make(role: "switch" | "checkbox", o: CheckOptions): Handle<CheckState> 
     draw();
   });
   draw();
-  return { el, set(p) { Object.assign(s, p); draw(); } };
+  return { el, set(p) { Object.assign(s, p, waiting && { checked: s.checked }); draw(); } }; // an older save's echo must not turn back the tick that is being saved
 }
 export const toggle: Toggle = (o) => make("switch", o);
 export const checkbox: Checkbox = (o) => make("checkbox", o);

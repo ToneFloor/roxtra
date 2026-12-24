@@ -27,8 +27,8 @@ export function compilePack(pack: ThemePack, allowCss = false): string {
   const out = [`/* ROXTRA theme pack: ${pack.name.replace(/[^\w .,'-]/g, "")}${STAMP}`], { sizes: s, fonts, mode } = pack;
   if (mode === "both") out.push(colours(pack.colors, "light", `${BODY}.light-theme`), colours(pack.darkColors ?? {}, "dark", `${BODY}.dark-theme`));
   else out.push(`${BODY}{color-scheme:${mode}}`, colours(pack.colors, mode, BODY));
-  if (s.radius != null) out.push(`${BODY}{--rxt-radius:${s.radius}px;--rx-radius:${s.radius}px;--radius-medium:${s.radius}px;--radius-large:${s.radius}px}
-${BODY} :is([class*="btn-primary-"],[class*="btn-secondary-"],[class*="btn-control-"],[class*="btn-cta-"],[class*="btn-growth-"],.game-card-thumb-container,.card,.rbx-tab,.input-field,.form-control,textarea,.modal-content,.dropdown-menu,.popover){border-radius:${s.radius}px!important}`);
+  if (s.radius != null) out.push(`${BODY}{--rxt-radius:${s.radius}px;--rx-radius:${s.radius}px;--rx-r2:${s.radius}px;--radius-medium:${s.radius}px;--radius-large:${s.radius}px}
+${BODY} :is([class*="btn-primary-"],[class*="btn-secondary-"],[class*="btn-control-"],[class*="btn-cta-"],[class*="btn-growth-"],.game-card-thumb-container,.featured-game-icon-container,.card,.rbx-tab,.input-field,.form-control,textarea,.modal-content,.dropdown-menu,.popover){border-radius:${s.radius}px!important}`);
   if (s.radiusSmall != null) out.push(`${BODY}{--radius-small:${s.radiusSmall}px;--radius-xsmall:${s.radiusSmall}px;--rx-r1:${s.radiusSmall}px}`);
   if (s.pageWidth != null) out.push(`${BODY} .content,${BODY} .container-main>.content{max-width:${s.pageWidth}px!important}`);
   if (fonts.body) out.push(`${BODY}{--rx-font:${fonts.body}}\n${BODY},${BODY} *:not(i):not([class*="icon"]){font-family:${fonts.body}!important}`);

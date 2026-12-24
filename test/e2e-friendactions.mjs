@@ -17,7 +17,7 @@ const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-c
 const PROFILE = (kind) => `<!doctype html><html><head><meta charset="utf-8"><title>Profile (mock)</title><meta name="user-data" data-userid="10" data-name="me"><style>body{margin:0;font:16px Arial,sans-serif}.user-profile-header{max-width:800px;margin:24px auto;padding:16px}button{font:inherit;margin-right:8px;padding:6px 12px}</style></head>
 <body class="rbx-body light-theme"><div class="user-profile-header"><h1>Amy A</h1><div class="actions">${kind === "friend" ? `<button id="menu">Friends</button><ul><li><button id="unf" class="menu-item">Unfriend</button></li></ul>` : `<button id="pending" disabled>Pending</button>`}</div></div>
 <script>window.unfClicks = 0; document.getElementById("unf")?.addEventListener("click", () => { window.unfClicks++; });</script></body></html>`;
-const posts = []; let status = "RequestSent"; const statusCalls = [];
+const posts = []; let status = "RequestSent", canceled = ""; const statusCalls = [];
 try {
   await closeWelcome(ctx);
   await ctx.route(/(roblox|rbxcdn)\.com/, (r) => r.abort()); // what is not answered below never leaves this computer
@@ -63,7 +63,7 @@ try {
     check("Escape also cancels", (await page.evaluate(() => window.unfClicks)) === 0);
     await page.click("#unf"); await ask.waitFor();
     await answer("Unfriend");
-    await page.getByText(/^Unfriended\./).waitFor();
+    await page.getByText(/^Unfriended .+\. Roblox/).waitFor();
     check("Yes: exactly one unfriend, for the person in the question; Roblox's own button is not pressed", posts.join() === "102" && (await page.evaluate(() => window.unfClicks)) === 0, posts.join());
     await page.waitForTimeout(300);
   });
@@ -89,11 +89,11 @@ try {
     check("a Cancel request button sits right after the Pending button", await page.evaluate(() => document.querySelector('[data-rx="cancel-request"]').previousElementSibling.id === "pending"));
     await pressCancel();
     check("nothing sent before the dialog is answered", posts.length === 0);
-    await answer("Keep it");
-    check("Keep it: nothing sent", posts.length === 0);
+    await ask.locator("footer button").first().click(); await ask.waitFor({ state: "detached" });
+    check("No: nothing sent", posts.length === 0);
     await pressCancel();
     await answer("Cancel request");
-    await cancelReq.getByText(/canceled/i).waitFor();
+    await cancelReq.getByRole("status").waitFor(); canceled = await cancelReq.getByRole("status").innerText();
     check("Yes: the live status was asked first, then one POST to unfriend for that user, only", statusCalls.length === 1 && posts.join() === "103", posts.join());
   });
   await step("they accepted while the page still says Pending", async () => {
@@ -102,8 +102,8 @@ try {
     await page.goto("about:blank"); await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" });
     await cancelReq.waitFor({ timeout: 8000 });
     await pressCancel(); await answer("Cancel request");
-    await cancelReq.getByText(/already answered/i).waitFor();
-    check("status Friends: zero unfriend calls, the button says they already answered", posts.length === 0, posts.join());
+    await cancelReq.getByRole("status").waitFor();
+    check("status Friends: zero unfriend calls, and it does not say that the request was canceled", posts.length === 0 && await cancelReq.getByRole("status").innerText() !== canceled, posts.join());
     status = "RequestSent";
     await setSettings({ "friends.cancelRequest": false });
     await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1000);

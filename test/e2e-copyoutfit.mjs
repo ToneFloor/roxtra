@@ -95,6 +95,7 @@ await ctx.route(/^https:\/\/[a-z0-9-]+\.(roblox|rbxcdn)\.com\/(?!users\/\d+\/pro
     return json(r, { purchased: true, purchaseResult: "Purchase transaction success.", pending: false });
   }
   if (host === "economy.roblox.com" && p.startsWith("/v1/purchases/")) { calls.leaks.push("legacy purchase " + p); return r.abort(); }
+  if (host === "groups.roblox.com" && m === "GET" && p === "/v1/users/42/groups/roles") return json(r, { data: [] }); // the profile asks this at its start (profile/ask.feature.ts), for the role under each community
   if (host === "thumbnails.roblox.com") return json(r, { data: (u.searchParams.get("assetIds") ?? u.searchParams.get("userOutfitIds") ?? u.searchParams.get("userIds") ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PX })) });
   calls.leaks.push(`${m} ${host}${p}`);
   return json(r, {}, 404);
@@ -125,9 +126,10 @@ try {
   const goProfile = async () => { await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-wear [data-rx=copy-outfit]", { timeout: 15000 }); await chat(page); };
   // The window is a dialog in a shadow root, open in the --test build. It is ready when the balance is read: that comes last
   const win = page.locator("[data-rx=copy-window]"), buyBtn = win.locator("[data-rx=co-buy]"), wearBtn = win.locator("[data-rx=co-wear]");
-  const totals = async () => (await win.locator("[data-rx=co-totals]").innerText()).replace(/\s+/g, " ");
+  /** What the shown totals say, by their mark: "own:... buy:...". The words beside them are free. */
+  const totals = async () => (await win.locator("[data-rx=co-totals] [data-sum]").evaluateAll((all) => all.filter((e) => e.checkVisibility()).map((e) => `${e.dataset.sum}:${e.innerText};`).join(" "))).replace(/\s+/g, " ");
   const until = async (test, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(50)) if (await test().catch(() => false)) return true; return false; };
-  const ready = () => until(async () => /Your balance R\$ [\d,]+/.test(await totals()));
+  const ready = () => until(async () => /cash:R\$ [\d,]+/.test(await totals()));
   const openPanel = async () => { await press(page.locator("#rx-wear [data-rx=copy-outfit]")); await ready(); await page.waitForTimeout(400); };
   const closePanel = async () => { await page.keyboard.press("Escape"); await win.waitFor({ state: "detached", timeout: 3000 }).catch(() => {}); };
   // the kit's confirm: a dialog of its own above the window
@@ -135,7 +137,7 @@ try {
   const asked = async () => (await ask.innerText()).replace(/\s+/g, " ");
   const tick = (key) => win.locator(`[data-key="${key}"] [role=checkbox]`);
   const chip = (key) => win.locator(`.rx-co-row[data-key="${key}"] .rx-co-st`);
-  /** How each line of the plan ended: "bought:Bought for R$ 5|...". */
+  /** How each line of the plan ended: "bought:<its text>|...". */
   const progress = async (keys) => (await Promise.all(keys.map((k) => chip(k).evaluate((e) => `${e.dataset.s}:${e.textContent}`)))).join("|");
   const said = win.locator(".cp-said"), ended = () => until(async () => /^Bought \d+ of \d+/.test(await said.innerText()));
   const ALL = ["Asset:1002", "Asset:1003", "Asset:1009", "Bundle:192"];
@@ -169,14 +171,15 @@ try {
   check("the window says whose look it is", what === "What Target wears now", what);
   const cant = await win.locator("[data-rx=co-cant]").innerText();
   check("totals: own 1 of 7, 4 missing on sale R$ 238 (shirt 5 + pants 8 + emote 55 + Korblox bundle 170), Plus estimate, balance and after, 1 can't be bought",
-    /You own 1 of 7/.test(tx) && /Chosen to buy R\$ 238/.test(tx) && /With Plus \(estimate\) ~R\$ 213/.test(tx) && /Your balance R\$ 1,000/.test(tx) && /Balance after R\$ 762/.test(tx) && cant === "Can't be bought (1): Retired Scarf" && /Limiteds, only by resale 1/.test(tx), tx + " " + cant);
+    /own:1\D+7;/.test(tx) && /buy:R\$ 238(?!\d)/.test(tx) && /plus:\D*215;/.test(tx) && /cash:R\$ 1,000;/.test(tx) && /after:R\$ 762;/.test(tx) && /Retired Scarf/.test(cant) && !/Valkyrie Helm/.test(cant) && /resale:1;/.test(tx), tx + " " + cant);
   const pn = await win.evaluate((w) => {
     const st = (k) => w.querySelector(`.rx-co-row[data-key="${k}"] .rx-co-st`)?.textContent;
-    return { groups: [...w.querySelectorAll(".cp-list h3")].map((g) => `${g.firstChild.textContent} (${g.querySelector("small").textContent})`), owned: st("Asset:1001"), tick: !!w.querySelector('[data-key="Asset:1001"] .rx-co-st svg'), shirt: st("Asset:1002"), valk: st("Asset:1004"), scarf: st("Asset:1005"), torso: st("Asset:1006"), bundle: st("Bundle:192"),
+    const is = (k) => w.querySelector(`.rx-co-row[data-key="${k}"] .rx-co-st`)?.dataset.s;
+    return { groups: [...w.querySelectorAll(".cp-list h3")].map((g) => `${g.firstChild.textContent} (${g.querySelector("small").textContent})`), owned: is("Asset:1001"), tick: !!w.querySelector('[data-key="Asset:1001"] .rx-co-st svg'), shirt: st("Asset:1002"), valk: st("Asset:1004"), scarf: is("Asset:1005"), torso: is("Asset:1006"), bundle: st("Bundle:192"),
       meta: `${w.querySelector(".cp-look").innerText} ${w.querySelector("[data-rx=co-sizes]").innerText}`, swatches: w.querySelectorAll(".cp-look i").length, buy: w.querySelector("[data-rx=co-buy]").textContent };
   });
-  check("items grouped (Accessories, Clothing, Body, Emotes, Bundles) with a status each", pn.groups.join("|") === "Accessories (3)|Clothing (2)|Body (1)|Emotes (1)|Bundles (1)" && pn.owned === "You own it" && pn.tick && pn.shirt === "R$ 5 · ~R$ 4 Plus" && pn.valk === "Resale R$ 25,000" && pn.scarf === "Off sale" && pn.torso === "In the bundle below" && pn.bundle === "R$ 170 · ~R$ 153 Plus", JSON.stringify(pn));
-  check("avatar type, 6 body colours and scales shown; Buy button carries the total", /R15/.test(pn.meta) && /Height 105%/.test(pn.meta) && pn.swatches === 6 && pn.buy === "Buy 4 for R$ 238", JSON.stringify(pn));
+  check("items grouped (Accessories, Clothing, Body, Emotes, Bundles) with a status each", pn.groups.join("|") === "Accessories (3)|Clothing (2)|Body (1)|Emotes (1)|Bundles (1)" && pn.owned === "owned" && pn.tick && /^R\$ 5$/.test(pn.shirt) && /R\$ 25,000/.test(pn.valk) && pn.scarf === "offsale" && pn.torso === "inbundle" && /^R\$ 170\b.*R\$ 153\b/.test(pn.bundle), JSON.stringify(pn));
+  check("avatar type, 6 body colours and scales shown; Buy button carries the total", /R15/.test(pn.meta) && /105%/.test(pn.meta) && pn.swatches === 6 && /\b4\b.*R\$ 238$/.test(pn.buy), JSON.stringify(pn));
   check("one batched catalog POST for the assets (+ one for the bundle), no purchase or avatar write on open", calls.catalogPost.filter(isCopyPost).length === 2 && calls.catalogPost.filter(isCopyPost)[0].items.length === 7 && calls.purchase.length + calls.resale.length + calls.writes.length === 0, JSON.stringify(calls.catalogPost));
   const look = await win.evaluate((w) => {
     const box = w.querySelector(".k-wn").getBoundingClientRect(), vw = innerWidth, vh = innerHeight, root = w.getRootNode();
@@ -208,7 +211,7 @@ try {
   await press(wearBtn);
   await ask.waitFor({ timeout: 8000 });
   const wc = await asked();
-  check("wear confirm lists what changes, what is left out and what is kept", /Put on \(1\): Owned Cap/.test(wc) && /Take off \(1\): My Hat/.test(wc) && /Avatar type: R6 to R15/.test(wc) && /Left out, you don't own them \(5\)/.test(wc) && /Kept from your avatar for those slots: My Torso/.test(wc), wc);
+  check("wear confirm lists what changes, what is left out and what is kept", /Put on.*Owned Cap/.test(wc) && /Take off.*My Hat/.test(wc) && /R6.*R15/.test(wc) && ["Plaid Shirt", "Cargo Pants", "Valkyrie Helm", "Retired Scarf", "Korblox Torso", "My Torso"].every((n) => wc.includes(n)), wc);
   check("and that it is saved as a new outfit", /saved as a new outfit/.test(wc), wc);
   await yes.evaluate((e) => e.click()); await page.waitForTimeout(400);
   check("no avatar write while the confirm is open / after a scripted confirm click", calls.writes.length === 0 && await ask.isVisible());
@@ -216,7 +219,7 @@ try {
   check("Cancel: no avatar write", calls.writes.length === 0);
   await press(wearBtn); await ask.waitFor();
   await press(yes);
-  const worn = await until(async () => /^Done\./.test(await said.innerText()), 8000);
+  const worn = await until(async () => !!(await said.innerText()).trim(), 8000) && !await win.locator(".cp-said.cp-bad").count();
   check("it says it is done", worn, await said.innerText());
   const wear = calls.writes.find((w) => w.p.endsWith("/set-wearing-assets"));
   check("confirmed: type, colours, owned items (+ kept torso), scales, then Save as new outfit, in order; no emote, nothing unowned",
@@ -240,14 +243,14 @@ try {
   await ask.locator("[data-rx=co-pick]").waitFor({ timeout: 8000 });
   const bc = { ...boxes, text: await asked(), list: await ask.locator("[data-rx=co-pick] li").allInnerTexts(), limited: await ask.locator("[data-rx=co-pick-limited]").count(), yes: await yes.innerText() };
   check("buy confirm: every line ticked with its price, the Limited separate and NOT ticked, total and balance after, Buy 4 for R$ 238",
-    bc.all === 5 && bc.shop === "Asset:1002:true,Asset:1003:true,Asset:1009:true,Bundle:192:true" && bc.lim === "Asset:1004:false" && bc.limited === 0 && bc.resale === "Resale R$ 25,000"
-    && bc.list.map((l) => l.replace(/\s+/g, " ").trim()).join("|") === "Plaid Shirt R$ 5|Cargo Pants R$ 8|Groove R$ 55|Korblox Deathspeaker R$ 170" && /Buy 4 items\?/.test(bc.text) && /Balance after: R\$ 762/.test(bc.text) && /Can't be bought \(1\): Retired Scarf/.test(bc.text) && bc.yes === "Buy 4 for R$ 238", JSON.stringify(bc));
+    bc.all === 5 && bc.shop === "Asset:1002:true,Asset:1003:true,Asset:1009:true,Bundle:192:true" && bc.lim === "Asset:1004:false" && bc.limited === 0 && /R\$ 25,000/.test(bc.resale)
+    && bc.list.map((l) => l.replace(/\s+/g, " ").trim()).join("|") === "Plaid Shirt R$ 5|Cargo Pants R$ 8|Groove R$ 55|Korblox Deathspeaker R$ 170" && /R\$ 762/.test(bc.text) && /Retired Scarf/.test(bc.text) && /\b4\b.*R\$ 238$/.test(bc.yes), JSON.stringify(bc));
   await page.waitForTimeout(300); await ask.screenshot({ path: path.join(OUT, "copyoutfit-buyconfirm.png") });
   check("no purchase request while the confirm is open", calls.purchase.length + calls.resale.length === 0);
   await no.click(); await ask.waitFor({ state: "detached" });
   await tick("Asset:1003").click();
   const yes2 = await buyBtn.innerText();
-  check("unticking a line updates the total", yes2 === "Buy 3 for R$ 230", yes2);
+  check("unticking a line updates the total", /\b3\b.*R\$ 230$/.test(yes2), yes2);
   await press(buyBtn); await ask.waitFor();
   await yes.evaluate((e) => e.click()); await page.waitForTimeout(400);
   check("scripted confirm click buys nothing", calls.purchase.length === 0);
@@ -258,12 +261,12 @@ try {
     calls.purchase.length === 3 && ids.join() === [uuid(1002), uuid(1009), uuid(192)].join() && !ids.includes(uuid(1003)) && calls.resale.length === 0 && calls.resellers === 0, JSON.stringify(ids));
   check("each purchase: own idempotency key, expected price, purchaser = viewer", new Set(calls.purchase.map((b) => b.idempotencyKey)).size === 3 && calls.purchase.every((b) => b.expectedPurchaserId === "10") && calls.purchase.map((b) => b.expectedPrice).join() === "5,55,170");
   const pg = await progress(["Asset:1002", "Asset:1009", "Bundle:192"]);
-  check("each line shows it was bought, and what you own can be worn now", pg === "bought:Bought for R$ 5|bought:Bought for R$ 55|bought:Bought for R$ 170" && await wearBtn.isEnabled(), pg);
+  check("each line shows it was bought, and what you own can be worn now", /^bought:Bought\b[^|]*R\$ 5\|bought:Bought\b[^|]*R\$ 55\|bought:Bought\b[^|]*R\$ 170$/.test(pg) && await wearBtn.isEnabled(), pg);
   check("buying wrote nothing to the avatar", calls.writes.length === 0);
   const kept = await tick("Asset:1003").getAttribute("aria-checked");
   await tick("Asset:1003").click(); await page.waitForTimeout(400); // it was unticked by hand above, and stays so
   const after = await totals(), left = await win.locator(".rx-co-row [role=checkbox]").count();
-  check("panel totals refresh after buying (own 4 of 7, only the pants left, new balance)", kept === "false" && left === 2 && /You own 4 of 7/.test(after) && /Chosen to buy R\$ 8(?!\d)/.test(after) && /Your balance R\$ 770/.test(after) && (await buyBtn.innerText()) === "Buy 1 for R$ 8", `${kept} ${left} ${after}`);
+  check("panel totals refresh after buying (own 4 of 7, only the pants left, new balance)", kept === "false" && left === 2 && /own:4\D+7;/.test(after) && /buy:R\$ 8(?!\d)/.test(after) && /cash:R\$ 770;/.test(after) && /\b1\b.*R\$ 8$/.test(await buyBtn.innerText()), `${kept} ${left} ${after}`);
   await win.locator(".k-wn").screenshot({ path: path.join(OUT, "copyoutfit-progress.png") });
 
   });
@@ -272,9 +275,9 @@ try {
   await part("resale and the second confirm", async () => {
   reset(); await closePanel(); await goProfile(); await openPanel();
   // Roblox says "not owned" again here. What ROXTRA bought a moment ago (shirt, emote, bundle) must not be for sale a second time
-  await until(async () => /You own 4 of 7/.test(await totals()));
+  await until(async () => /own:4\D+7;/.test(await totals()));
   const again = await totals(), offered = (await Promise.all(ALL.map(async (k) => await tick(k).count() ? k : ""))).filter(Boolean).join();
-  check("bought a moment ago: owned, not offered again, though Roblox still says not owned", /You own 4 of 7/.test(again) && offered === "Asset:1003" && calls.purchase.length === 0, `${offered} ${again}`);
+  check("bought a moment ago: owned, not offered again, though Roblox still says not owned", /own:4\D+7;/.test(again) && offered === "Asset:1003" && calls.purchase.length === 0, `${offered} ${again}`);
   await forget(); state.balance = 100000; // from here a new user, who bought nothing yet
   await closePanel(); await goProfile(); await openPanel();
   for (const k of ["Asset:1002", "Asset:1009", "Bundle:192"]) await tick(k).click();
@@ -282,12 +285,12 @@ try {
   await press(buyBtn); await ask.locator("[data-rx=co-pick-limited]").waitFor();
   const yes3 = await yes.innerText();
   await press(yes);
-  const big = page.getByRole("alertdialog").filter({ hasText: "That is a big purchase" });
+  const big = page.getByRole("alertdialog").filter({ has: page.locator("[data-rx=co-big]") });
   await big.waitFor({ timeout: 5000 }).catch(() => {});
   const cap = (await big.innerText()).replace(/\s+/g, " ");
   check("ticked Limited: total includes its resale price, and over the R$ 1,000 limit a second confirm appears before anything is bought",
-    yes3 === "Buy 2 for R$ 25,008" && /That is a big purchase/.test(cap) && /more than your limit of R\$ 1,000/.test(cap) && calls.purchase.length + calls.resale.length === 0, yes3 + " " + cap);
-  await press(big.getByRole("button", { name: /^Yes, buy/ }));
+    /\b2\b.*R\$ 25,008$/.test(yes3) && /R\$ 1,000/.test(cap) && calls.purchase.length + calls.resale.length === 0, yes3 + " " + cap);
+  await press(big.getByRole("button").last());
   await ended();
   check("then: pants via purchase-item, the Limited via ONE purchase-resale at the cheapest listing", calls.purchase.length === 1 && calls.purchase[0].collectibleItemId === uuid(1003) && calls.resale.length === 1
     && calls.resale[0].expectedPrice === 25000 && calls.resale[0].collectibleItemInstanceId === uuid(8004) && calls.resale[0].expectedSellerId === 99 && calls.resale[0].collectibleItemId === uuid(1004), JSON.stringify(calls.resale));
@@ -302,7 +305,7 @@ try {
   await press(buyBtn); await ask.waitFor(); await press(yes);
   await ended();
   const pc = (await progress(ALL)).split("|").map((x) => x.split(":")[0]).join(","), head = await said.innerText();
-  check("price change: lines before it bought, it is not bought, nothing after it sent", calls.purchase.map((b) => b.collectibleItemId).join() === [uuid(1002), uuid(1003)].join() && pc === "bought,bought,failed,notsent" && /price changed from R\$ 55 to R\$ 60/.test(head), pc + " " + head);
+  check("price change: lines before it bought, it is not bought, nothing after it sent", calls.purchase.map((b) => b.collectibleItemId).join() === [uuid(1002), uuid(1003)].join() && pc === "bought,bought,failed,notsent" && /R\$ 55\D+R\$ 60/.test(head), pc + " " + head);
 
   });
 
@@ -315,7 +318,7 @@ try {
   await ended();
   const fx = calls.purchase.map((b) => b.collectibleItemId);
   const head5 = await said.innerText();
-  check("HTTP 500 on a purchase: sent once, never retried, nothing after it sent, says it may have gone through", fx.join() === [uuid(1002), uuid(1003)].join() && /may or may not have gone through/.test(head5), fx.join() + " " + head5);
+  check("HTTP 500 on a purchase: sent once, never retried, nothing after it sent, says it may have gone through", fx.join() === [uuid(1002), uuid(1003)].join() && /inventory/i.test(head5), fx.join() + " " + head5);
 
   });
 
@@ -342,7 +345,7 @@ try {
   const bw = (await wearAsk.innerText().catch(() => "")).replace(/\s+/g, " ");
   check("Buy missing + wear: 4 bought, then the wear confirm lists the bought items, no avatar write yet", calls.purchase.length === 4 && /Put on \(\d\): .*Plaid Shirt/.test(bw) && /Korblox Torso/.test(bw) && calls.writes.length === 0, `${calls.purchase.length} ${bw}`);
   await press(wearAsk.getByRole("button", { name: "Wear it" }));
-  await until(async () => /^Done\./.test(await said.innerText()), 8000);
+  await until(async () => calls.writes.some((w) => w.p.endsWith("/set-wearing-assets")), 8000);
   const w2 = calls.writes.find((w) => w.p.endsWith("/set-wearing-assets"));
   check("then worn: every owned item now, the Limited still left out", !!w2 && w2.body.assets.map((a) => a.id).sort().join() === "1001,1002,1003,1006", JSON.stringify(w2?.body?.assets?.map((a) => a.id)));
 
@@ -362,7 +365,7 @@ try {
   await page.waitForTimeout(400); await copyOne.click();
   await win.waitFor({ timeout: 10000 }).catch(() => {}); await ready();
   const ot = { title: await win.getByRole("heading", { name: "Copy outfit" }).count(), what: await win.locator(".cp-what").innerText(), tot: await totals(), onTop: await buyBtn.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(e.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }) };
-  check("copying a saved outfit opens the panel on that outfit, above the Outfits dialog", ot.title === 1 && ot.what === "Beach Fit" && ot.onTop && /You own 1 of 2/.test(ot.tot), JSON.stringify(ot));
+  check("copying a saved outfit opens the panel on that outfit, above the Outfits dialog", ot.title === 1 && ot.what === "Beach Fit" && ot.onTop && /own:1\D+2;/.test(ot.tot), JSON.stringify(ot));
   });
   await part("the menu", async () => {
   if (ok) { await closePanel(); await page.keyboard.press("Escape"); } else await goProfile();

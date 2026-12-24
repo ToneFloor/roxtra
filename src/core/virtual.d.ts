@@ -1,7 +1,7 @@
 // Tables written by build/tables.mjs from the area folders. Never edited by hand, never committed.
 declare module "rx:settings" {
-  /** The codes (settings/code.ts) of the switches that are on by default: "0a1 zk9". A switch in neither list is off by default. */
-  export const ON: string;
+  /** The codes (settings/code.ts) of the switches that start off. All others start on. */
+  export const OFF: ReadonlySet<string>;
   export const VALUES: Readonly<Record<string, string | number>>;
 }
 declare module "rx:limits" {
@@ -15,8 +15,8 @@ declare module "rx:limits" {
   export const SAFETY: Readonly<Record<string, "keep-on" | "keep-low">>;
 }
 declare module "rx:features" {
-  /** Pages with features of their own: their list is a small file (f/page-<name>.js), so no page carries another page's. "all": the features of every page. */
-  export const LISTED: readonly (import("./pages").PageName | "all")[];
+  /** Pages without a feature of their own. All others have a list, a small file (f/page-<name>.js), so no page carries another page's. "all": the features of every page. */
+  export const BARE: readonly (import("./pages").PageName | "all")[];
 }
 declare module "rx:worker" {
   export const MODULES: readonly (import("./worker/shell").WorkerModule | readonly import("./worker/shell").WorkerModule[])[];
@@ -25,3 +25,5 @@ declare module "rx:worker" {
 }
 /** true only in `node build.mjs --test`: closed roots are open and tests can reach in. The release build fails if any of that is in it. */
 declare const __RX_TEST__: boolean;
+/** The folder of the files that come on demand: f/ and the version. */
+declare const __RX_F__: string;

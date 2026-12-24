@@ -79,7 +79,7 @@ try {
   });
 
   // a visit = a fresh page load: the same URL again would be a same-document navigation (no new content script run, and the pill is already gone)
-  const opener = page.locator("#rx-friends").getByRole("button", { name: "Sort and filter" }), panel = page.getByRole("dialog", { name: "Friend requests" });
+  const opener = page.locator("#rx-friends").getByRole("button", { name: "All requests", exact: true }), panel = page.getByRole("dialog", { name: "All requests", exact: true });
   const open = async () => { await page.goto("about:blank"); await page.goto("https://www.roblox.com/users/friends#!/friend-requests", { waitUntil: "domcontentloaded" }); await opener.waitFor({ timeout: 8000 }); await whole(opener); await opener.click(); await panel.locator(".who").nth(5).waitFor(); };
   const reqNames = () => panel.locator("[role=listitem]:not([data-rx-leaving]) .who a").allTextContents();
   /** The rows once they are what we expect, or what they are after three seconds. */
@@ -144,8 +144,8 @@ try {
 
   await step("own categories", async () => {
     // 3. own categories: the Organize button on a request, filter by it, counts, persistence
-    const pop = page.locator('[role=dialog][aria-label^="Organize "]');
-    const edit = row(301).getByRole("button", { name: "Organize plain" }); await whole(edit); await edit.click(); await whole(pop); // the row fades back in after the filter, and a press on something half visible does not count
+    const pop = page.getByRole("dialog", { name: "Organize plain", exact: true }); // the box names the person; the button doesn't: its name is also its hover tip, which streamer mode can't cover
+    const edit = row(301).getByRole("button", { name: "Organize", exact: true }); await whole(edit); await edit.click(); await whole(pop); // the row fades back in after the filter, and a press on something half visible does not count
     await pop.getByRole("button", { name: "Manage categories" }).click();
     const field = pop.getByLabel("New category", { exact: true }); await whole(field); await field.fill("Family"); await pop.getByRole("button", { name: "Add", exact: true }).click();
     await pop.getByLabel("Name of Family", { exact: true }).waitFor();
@@ -177,7 +177,7 @@ try {
     const verifiedIds = []; for (const { id } of reqs) if ((await rowChips(id)).includes("Verified")) verifiedIds.push(id);
     check("silent-empty reply from Roblox: Verified only where the request row says so (302, 306), none invented", verifiedIds.join() === "302,306", verifiedIds.join());
     const note = await panel.getByRole("status").innerText();
-    check("...and the user is told some lookups failed", /failed/i.test(note), note);
+    check("...and the user is told that some tags are missing", /Couldn't load some tags/.test(note), note);
     failProfiles = false;
   });
 

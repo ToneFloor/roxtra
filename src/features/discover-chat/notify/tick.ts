@@ -5,7 +5,7 @@ import { ApiError } from "../../../core/net";
 import { load } from "../lists/keep";
 import { cleanCreators, cleanWatches } from "./items";
 import { isDue, K } from "./model";
-import { inbox, items, trades } from "./steps";
+import { inbox, items, Switched, trades, type Check } from "./steps";
 import type { Get, Job } from "./show";
 
 /** Also in this part: friends, and where a click on a pop-up goes. */
@@ -14,7 +14,7 @@ export { friendIds, friends } from "./steps";
 
 const MIN = 60_000, PAUSES = [2, 4, 8, 16, 30], SIGNED_OUT = 10;
 type Name = "trades" | "items" | "msgs";
-type Turn = { on: SettingId; last: "lastTrades" | "lastItems" | "lastMsgs"; gap: number; run(job: Job): Promise<void> };
+type Turn = { on: SettingId; last: "lastTrades" | "lastItems" | "lastMsgs"; gap: number; run(job: Check): Promise<void> };
 const TURNS: Record<Name, Turn> = {
   trades: { on: "notify.trades", last: "lastTrades", gap: 5 * MIN, run: trades },
   items: { on: "notify.items", last: "lastItems", gap: 10 * MIN, run: items },
@@ -24,7 +24,7 @@ const NAMES = Object.keys(TURNS) as Name[];
 export type Status = "off" | "backoff" | "offline" | "toosoon" | "loggedout" | "ratelimited" | "error" | "ok";
 /** `rx.nt.meta`. `pause` is new; 0.8.0 paused everything with backoffUntil, which now only means "signed out". */
 export type Meta = { lastTrades?: number; lastItems?: number; lastMsgs?: number; backoffUntil?: number; backoffStep?: number; pause?: Partial<Record<Name, { until: number; step: number }>>; status?: Status; statusAt?: number };
-export type Deps = { now: number; online: boolean; get: Get; /** Who is signed in. null: nobody. */ user(): Promise<number | null>; ask: Job["ask"] };
+export type Deps = { now: number; online: boolean; get: Get; /** Who is signed in. null: nobody. Asked again before a check saves. */ user(): Promise<number | null>; /** Changes when a swap of the login begins and when it ends: also there and back again. */ swaps(): number; ask: Job["ask"] };
 
 /** Is the alarm needed? An empty watch list needs none. No request: with an account nobody knows yet, one check finds out. */
 export async function needed(get: Get, known: () => Promise<number | null>): Promise<boolean> {
@@ -42,7 +42,7 @@ export async function tick(d: Deps): Promise<Status> {
   running = true;
   try { return await go(d); } finally { running = false; }
 }
-async function go({ now, online, get, user, ask }: Deps): Promise<Status> {
+async function go({ now, online, get, user, swaps, ask }: Deps): Promise<Status> {
   const on = NAMES.filter((n) => get(TURNS[n].on) === true);
   if (!on.length) return "off";
   const meta: Meta = { ...(await chrome.storage.local.get(K.meta))[K.meta] as Meta | undefined }, save = () => chrome.storage.local.set({ [K.meta]: meta });
@@ -57,13 +57,17 @@ async function go({ now, online, get, user, ask }: Deps): Promise<Status> {
   const end = async (status: Status): Promise<Status> => { Object.assign(meta, { status, statusAt: now }); await save(); return status; };
   const signedOut = () => { meta.backoffUntil = now + SIGNED_OUT * MIN; return end("loggedout"); };
   let me: number | null = null, worst: Status = "ok";
+  const first = swaps(), swapped = () => swaps() !== first; // an answer from meanwhile, also a 401, can be about the other login
   try { me = await user(); } catch (e) {
-    if (!(e instanceof ApiError && e.status === 401)) { const step = Math.min(meta.backoffStep ?? 0, PAUSES.length - 1); meta.backoffStep = step + 1; meta.backoffUntil = now + PAUSES[step]! * MIN; return end("error"); }
+    if (!swapped() && !(e instanceof ApiError && e.status === 401)) { const step = Math.min(meta.backoffStep ?? 0, PAUSES.length - 1); meta.backoffStep = step + 1; meta.backoffUntil = now + PAUSES[step]! * MIN; return end("error"); }
   }
+  if (swapped()) return end(worst);
   if (!me) return signedOut();
   meta.backoffStep = 0; meta.backoffUntil = 0;
+  const same = async () => { if (await user() !== me || swapped()) throw new Switched(); };
   for (const n of due) {
-    try { await TURNS[n].run({ user: me, now, get, ask }); if (meta.pause) delete meta.pause[n]; } catch (e) {
+    try { await TURNS[n].run({ user: me, now, get, ask, same }); if (meta.pause) delete meta.pause[n]; } catch (e) {
+      if (e instanceof Switched || swapped()) break; // no fault, so no pause. The others would ask for the wrong account too
       const status = e instanceof ApiError ? e.status : 0, after = e instanceof ApiError ? (e.retryAfter ?? 0) * 1000 : 0;
       if (status === 401) return signedOut();
       const step = Math.min(meta.pause?.[n]?.step ?? 0, PAUSES.length - 1);

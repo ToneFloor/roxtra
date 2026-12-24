@@ -37,6 +37,12 @@ await run("grid tools", {}, async (b, check, step) => {
     const two = await b.page("/my/avatar", page('const box = document.querySelector(".right-wrapper"); box.style.display = "none"; setTimeout(() => { box.style.display = ""; }, 2500);'), routes);
     await two.locator(".right-wrapper").waitFor(); await two.locator('[data-rx-slot="avatar/grid"] input').waitFor({ timeout: 4000 }); check("the search is there once Roblox's items are", true); await two.close();
   });
+  await step("the item column comes late, and is replaced later", async () => {
+    const three = await b.page("/my/avatar", page('const right = document.querySelector(".right-wrapper"), col = right.querySelector(".tab-content"); col.remove(); setTimeout(() => right.append(col), 1500);'), routes), q = three.locator('[data-rx-slot="avatar/grid"] input').first();
+    await q.waitFor({ timeout: 6000 }); await q.fill("red"); await until(three, "the search works in a late column", async () => await shown(three) === 3); await q.fill("");
+    await three.evaluate(() => { const old = document.querySelector(".tab-content"), fresh = old.cloneNode(false); fresh.append(old.querySelector("ul.item-cards-stackable").cloneNode(true)); old.replaceWith(fresh); });
+    await q.waitFor(); await q.fill("red"); await until(three, "and in a new one", async () => await shown(three) === 3); check("the line says so too", /^3 of 64/.test(await three.locator('[data-rx-slot="avatar/grid"]').getByRole("status").innerText())); await three.close();
+  });
   await step("filters", async () => {
     await bar.getByRole("button", { name: "Filter" }).click(); const win = p.getByRole("dialog", { name: "Filters" });
     await win.getByLabel("Lowest price").fill("1000"); await until(p, "the Limited by its real price", async () => await shown(p) === 1);
@@ -73,6 +79,8 @@ await run("grid tools", {}, async (b, check, step) => {
   await step("R6 without the question", async () => {
     await b.set({ "avatar.r6NoWarn": true }); const p3 = await b.page("/my/avatar", page(), w.routes()), sw = p3.locator("[role=switch]"), pressed = () => p3.evaluate(() => window.pressed.join()), open = () => p3.locator(".foundation-web-dialog-overlay").count(), clear = () => p3.evaluate(() => { document.querySelectorAll(".foundation-web-dialog-overlay").forEach((d) => d.remove()); window.pressed = []; });
     await sw.click(); await until(p3, "answered", async () => await pressed() === "Switch"); check("your click on the switch answers it, once", await open() === 0);
+    await p3.evaluate(() => { window.pressed = []; const now = window.show; window.show = (html) => { window.show = now; now(""); setTimeout(() => { document.querySelector(".foundation-web-dialog-content").innerHTML = html; }, 60); }; });
+    await sw.click(); await until(p3, "a dialog that is filled a moment later", async () => await pressed() === "Switch"); check("filled later: answered too", await open() === 0);
     await p3.evaluate(() => window.show(window.R6)); await p3.waitForTimeout(400); check("look-alike 1: the same dialog without your click", await pressed() === "Switch" && await open() === 1); await clear(); await p3.waitForTimeout(1300);
     await p3.evaluate(() => document.querySelector("[role=switch]").click()); await p3.waitForTimeout(400); check("look-alike 2: after a script's click", await pressed() === "" && await open() === 1);
     await sw.click(); await p3.waitForTimeout(400); check("look-alike 3: with another dialog open", await pressed() === "" && await open() === 2); await clear();

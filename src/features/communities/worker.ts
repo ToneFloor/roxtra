@@ -1,4 +1,6 @@
 // Remembers, per tab and for seconds, whose profile a tab is going to. For a banned player Roblox then shows an error page that doesn't say who it was.
+// Asks for communities' names and dates for every tab.
+import { askGroups, group } from "../../core/lookups";
 import { answer, readSettings, type WorkerModule } from "../../core/worker";
 import { takeVisit } from "./messages";
 import { profileUserId } from "./public";
@@ -19,5 +21,8 @@ export const worker: WorkerModule = {
     const k = key(sender.tab.id), v = (await chrome.storage.session.get(k))[k];
     await chrome.storage.session.remove(k); // once: a real error later must not use it
     return freshVisit(v, Date.now());
+  }), answer(askGroups, async (ids) => {
+    const life = { signal: AbortSignal.timeout(20_000) };
+    return (await Promise.all(ids.map((i) => group(life, i)))).flatMap((g) => g ? [{ id: g["id"], name: g["name"], created: g["created"] }] : []);
   })],
 };

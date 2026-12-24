@@ -4,7 +4,7 @@ import { old } from "./old.mjs";
 import assert from "node:assert/strict";
 const m = await old("navbal");
 
-// formatting: truncated, never rounded up (RoGold Wa roundingMode "trunc")
+// formatting: truncated, never rounded up (nobody is shown Robux they don't have)
 assert.equal(m.formatBalance(1_239_999, "2", "en-US"), "1.23M");
 assert.equal(m.formatBalance(1_239_999, "1", "en-US"), "1.2M");
 assert.equal(m.formatBalance(1_239_999, "3", "en-US"), "1.239M");
@@ -33,6 +33,7 @@ assert.equal(m.needsExact("?", "full"), false);
 // remembered number must still match the rounded text
 assert.equal(m.fits(12_345, "12K+"), true);
 assert.equal(m.fits(13_000, "12K+"), false);
+assert.equal(m.needsExact("1.234K+", "2"), true, "shortened, though only one balance is written so"); assert.equal(m.fits(1_234, "1.234K+"), true); assert.equal(m.fits(12_999, "12K+"), true); assert.equal(m.fits(11_999, "12K+"), false); assert.equal(m.fits(0, "?"), false);
 assert.equal(m.fits(1_234, "1,234"), true);
 assert.equal(m.fits(1_235, "1,234"), false);
 assert.equal(m.isPrecision("2"), true);

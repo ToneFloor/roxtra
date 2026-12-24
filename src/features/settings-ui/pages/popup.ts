@@ -31,7 +31,7 @@ const { box } = mount(host, { css: CSS });
 
 async function main(): Promise<void> {
   const [, list, [tab]] = await Promise.all([settingsReady(), fetch("popup.json").then((r) => r.json() as Promise<PageSwitch[]>), chrome.tabs.query({ active: true, currentWindow: true })]);
-  const error = h("p", { id: "save-error", role: "alert", hidden: true }), reload = button({ label: "Reload page", onPress: () => { if (tab?.id !== undefined) void chrome.tabs.reload(tab.id); close(); } });
+  const error = h("p", { id: "save-error", role: "alert", hidden: true }), reload = button({ label: "Reload the page", onPress: () => { if (tab?.id !== undefined) void chrome.tabs.reload(tab.id); close(); } });
   reload.el.id = "reload"; reload.el.hidden = true;
   /** Rejects after saying so: the switch goes back by itself. */
   const keep = async (save: Promise<void>) => {
@@ -63,7 +63,7 @@ async function main(): Promise<void> {
   all.el.id = "all";
   const more = mcpSupported() ? disclosure({ label: "Remote control (MCP)", body: remote }).el : null;
   box.append(h("header", null, logo(24), "ROXTRA"), row("Streamer mode", "Hides your balance, names and chat", streamer.el),
-    ...(setting("search.enabled") && combo !== "off" ? [row("Power Search", "Players, games, items and your games", h("span", { id: "keys" }, keyNames(combo).map((k) => h("kbd", null, k))))] : []),
+    ...(setting("search.enabled") && combo !== "off" ? [row("Power Search", "People, games, items and your games", h("span", { id: "keys" }, keyNames(combo).map((k) => h("kbd", null, k))))] : []),
     h("h2", { id: "here-h" }, "On this page"), here, error, ...(more ? [h("div", { id: "more" }, more)] : []), h("footer", null, all.el, reload.el));
 }
 main().catch(() => {

@@ -10,5 +10,5 @@ export { collectFriendData, FRIEND_DATA_KEY, isFriendDataKey, mergeFriendData, t
 export { presenceHref, presenceMap, statusLine, type Kind, type Presence } from "./data/presence";
 /** Roblox's friend cards, for one more quiet line on them: `putLast(card, line)`, after `.rx-fc-tags` when it is there. */
 export { CARD, cardId, isBanned, onFriends, owner, putLast } from "./friends/cards";
-/** "Who can join me" and "Who sees me online", as on Home, with what is set today. Changes the account, only after its own confirm. */
-export const privacyButtons = (life: Life, me: number): Promise<HTMLElement[]> => import("./home/privacybuttons.shared").then((m) => m.privacyButtons(life, me, true));
+/** "Who can join me" and "Who sees me online", as on Home, with what is set today. Changes the account, only after its own confirm. `shown`: ends with the window they are in. */
+export const privacyButtons = (life: Life, me: number, shown: AbortSignal): Promise<HTMLElement[]> => import("./home/privacybuttons.shared").then((m) => m.privacyButtons(life, me, true, shown));

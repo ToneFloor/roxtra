@@ -1,84 +1,97 @@
-// Every request of the classic tools that changes the account is built here, and allowed() checks it again right before it is sent.
-// The full editor has its own table beside its code.
-import { COLOR_KEYS, isObj, needId, SCALE_KEYS, type AvatarType, type Colors, type Look, type Scales, type WAsset } from "./types";
+// Every request of the classic avatar tools that changes the account, as plain data, and the guard that refuses all others. Sending: api/change.ts.
+import { applyLayerMeta } from "./plan";
 import { typeCode } from "./read";
-import { applyLayerMeta, layerSequence } from "./plan";
+import { COLOR_KEYS, isObj, needId, SCALE_KEYS, type AvatarType, type Colors, type Look, type Scales, type WAsset } from "./types";
 
+/** `label` is for people. */
 export type Step = { label: string; method: "POST" | "PATCH"; url: string; body: unknown };
-const AV = "https://avatar.roblox.com";
-export const AVATAR_URL = `${AV}/v2/avatar/avatar`, RULES_URL = `${AV}/v1/avatar-rules`;
-export const outfitDetailsUrl = (id: number): string => `${AV}/v3/outfits/${needId(id, "outfit")}/details`;
-export const userAvatarUrl = (uid: number): string => `${AV}/v2/avatar/users/${needId(uid, "user")}/avatar`;
+
+// ── addresses ──
+const HOST = "https://avatar.roblox.com";
+export const AVATAR_URL = `${HOST}/v2/avatar/avatar`, RULES_URL = `${HOST}/v1/avatar-rules`;
+export const userAvatarUrl = (uid: number): string => `${HOST}/v2/avatar/users/${needId(uid, "user")}/avatar`;
+export const outfitDetailsUrl = (id: number): string => `${HOST}/v3/outfits/${needId(id, "outfit")}/details`;
+export const gameStartInfoUrl = (universeId: number): string => `${HOST}/v1/game-start-info?universeId=${needId(universeId, "game")}`;
+/** The page number stays 1: only the token moves on. */
 export function outfitsUrl(uid: number, token?: string | null): string {
-  const p = new URLSearchParams({ outfitType: "1", page: "1", itemsPerPage: "50", isEditable: "true" });
-  if (token) p.set("paginationToken", token);
-  return `${AV}/v2/avatar/users/${needId(uid, "user")}/outfits?${p}`;
+  const q = new URLSearchParams({ outfitType: "1", page: "1", itemsPerPage: "50", isEditable: "true" });
+  if (token) q.set("paginationToken", token);
+  return `${HOST}/v2/avatar/users/${needId(uid, "user")}/outfits?${q}`;
 }
-export const gameStartInfoUrl = (universeId: number): string => `${AV}/v1/game-start-info?universeId=${needId(universeId, "universe")}`;
 
-// ── building ──
-const META_KEYS = ["order", "puffiness", "position", "rotation", "scale", "headShape", "staticFacialAnimation"] as const;
-export function wearingPayload(assets: readonly WAsset[]): { assets: Record<string, unknown>[] } {
-  return { assets: assets.map(({ id, assetType, meta, currentVersionId }) => ({
-    id, assetType: { id: assetType.id, name: assetType.name },
-    ...(meta ? { meta: { version: typeof meta.version === "number" ? meta.version : 1, ...Object.fromEntries(META_KEYS.filter((k) => meta[k] !== undefined && meta[k] !== null).map((k) => [k, meta[k]])) } } : {}),
-    ...(currentVersionId ? { currentVersionId } : {}),
-  })) };
+// ── what is sent ──
+const only = <K extends string>(keys: readonly K[], from: Readonly<Record<K, unknown>>) => Object.fromEntries(keys.map((k) => [k, from[k]]));
+/** The last two keep a dynamic head as it is. */
+const EXTRAS = ["order", "puffiness", "position", "rotation", "scale", "headShape", "staticFacialAnimation"];
+function extras(meta: unknown): Record<string, unknown> | null {
+  if (!isObj(meta) || !Object.keys(meta).length) return null;
+  const { version } = meta;
+  return { version: typeof version === "number" ? version : 1, ...Object.fromEntries(EXTRAS.flatMap((k) => (meta[k] ?? null) === null ? [] : [[k, meta[k]]])) };
 }
-const pickAll = <K extends string, V>(keys: readonly K[], from: Record<K, V>) => Object.fromEntries(keys.map((k) => [k, from[k]]));
-export const wearStep = (assets: readonly WAsset[], label = "Set worn items"): Step => ({ label, method: "POST", url: `${AV}/v2/avatar/set-wearing-assets`, body: wearingPayload(assets) });
-export const colorsStep = (c: Colors): Step => ({ label: "Set body colors", method: "POST", url: `${AV}/v2/avatar/set-body-colors`, body: pickAll(COLOR_KEYS, c) });
-export const scalesStep = (s: Scales): Step => ({ label: "Set body scales", method: "POST", url: `${AV}/v1/avatar/set-scales`, body: pickAll(SCALE_KEYS, s) });
-export const typeStep = (t: AvatarType): Step => ({ label: `Switch to ${t}`, method: "POST", url: `${AV}/v1/avatar/set-player-avatar-type`, body: { playerAvatarType: typeCode(t) } });
-export const layerOrderStep = (assets: readonly WAsset[]): Step => wearStep(applyLayerMeta(assets), `Set layer order (${layerSequence(assets).length} layered)`);
-/** R6 or R15 first, because it decides what can be worn; then colours, items, scales. */
+/** Same items in the same order: editor/steps.ts matches them by position. */
+export const wearingPayload = (assets: readonly WAsset[]): { assets: Record<string, unknown>[] } => ({ assets: assets.map((a) => {
+  const meta = extras(a.meta);
+  return { id: a.id, assetType: { id: a.assetType.id, name: a.assetType.name }, ...(a.currentVersionId ? { currentVersionId: a.currentVersionId } : {}), ...(meta ? { meta } : {}) };
+}) });
+
+const post = (label: string, path: string, body: unknown): Step => ({ label, method: "POST", url: HOST + path, body });
+/** Replaces the whole worn list. */
+export const wearStep = (assets: readonly WAsset[], label = "Wear items"): Step => post(label, "/v2/avatar/set-wearing-assets", wearingPayload(assets));
+export const layerOrderStep = (assets: readonly WAsset[]): Step => wearStep(applyLayerMeta(assets), "Set the layer order");
+export const colorsStep = (c: Colors): Step => post("Set body colors", "/v2/avatar/set-body-colors", only(COLOR_KEYS, c));
+export const scalesStep = (s: Scales): Step => post("Set body scales", "/v1/avatar/set-scales", only(SCALE_KEYS, s));
+export const typeStep = (t: AvatarType): Step => post(`Switch to ${t}`, "/v1/avatar/set-player-avatar-type", { playerAvatarType: typeCode(t) });
+/** The type goes first: it decides what can be worn. Scales go last. What the look does not say is not sent. */
 export const wearOutfitSteps = (cur: Look, out: Look): Step[] => [
-  ...(out.type && out.type !== cur.type ? [typeStep(out.type)] : []), ...(out.colors ? [colorsStep(out.colors)] : []), wearStep(out.assets), ...(out.scales ? [scalesStep(out.scales)] : []),
+  ...(out.type && out.type !== cur.type ? [typeStep(out.type)] : []),
+  ...(out.colors ? [colorsStep(out.colors)] : []),
+  wearStep(out.assets),
+  ...(out.scales ? [scalesStep(out.scales)] : []),
 ];
 
-export const OUTFIT_TYPE_AVATAR = 1, MAX_OUTFIT_NAME = 100;
+// ── outfits ──
+/** The most the full editor's guard lets through. Copy outfit suggests names of up to 60, and its field takes 100: none of them may be refused here. */
+export const MAX_OUTFIT_NAME = 100;
 export function checkOutfitName(name: string): string | null {
-  const n = name.trim();
-  return !n ? "Give the outfit a name." : n.length > MAX_OUTFIT_NAME ? `Outfit names are limited to ${MAX_OUTFIT_NAME} characters here.` : null;
+  const { length } = name.trim();
+  return !length ? "Enter a name for the outfit." : length > MAX_OUTFIT_NAME ? `The name can have ${MAX_OUTFIT_NAME} characters at most.` : null;
 }
-const outfitBody = (name: string, look: Look): Record<string, unknown> => ({
-  name: name.trim(), bodyColor3s: look.colors ? pickAll(COLOR_KEYS, look.colors) : undefined, assets: wearingPayload(look.assets).assets,
-  scale: look.scales ? pickAll(SCALE_KEYS, look.scales) : undefined, playerAvatarType: look.type ?? undefined, outfitType: OUTFIT_TYPE_AVATAR,
+const outfitBody = (name: string, l: Look) => ({
+  name: name.trim(), outfitType: 1, ...wearingPayload(l.assets), ...(l.type ? { playerAvatarType: l.type } : {}),
+  ...(l.colors ? { bodyColor3s: only(COLOR_KEYS, l.colors) } : {}), ...(l.scales ? { scale: only(SCALE_KEYS, l.scales) } : {}),
 });
-export const createOutfitStep = (name: string, look: Look): Step => ({ label: "Save as new outfit", method: "POST", url: `${AV}/v3/outfits/create`, body: outfitBody(name, look) });
-export const overwriteOutfitStep = (id: number, name: string, look: Look): Step => ({ label: "Replace outfit", method: "PATCH", url: `${AV}/v3/outfits/${needId(id, "outfit")}`, body: outfitBody(name, look) });
+export const createOutfitStep = (name: string, look: Look): Step => post("Save as outfit", "/v3/outfits/create", outfitBody(name, look));
+export const overwriteOutfitStep = (id: number, name: string, look: Look): Step => ({ label: "Replace outfit", method: "PATCH", url: `${HOST}/v3/outfits/${needId(id, "outfit")}`, body: outfitBody(name, look) });
 
-// ── allowed ──
-const ALLOWED: readonly (readonly [Step["method"], RegExp])[] = [
-  ["POST", /^https:\/\/avatar\.roblox\.com\/v2\/avatar\/set-wearing-assets$/],
-  ["POST", /^https:\/\/avatar\.roblox\.com\/v2\/avatar\/set-body-colors$/],
-  ["POST", /^https:\/\/avatar\.roblox\.com\/v1\/avatar\/set-scales$/],
-  ["POST", /^https:\/\/avatar\.roblox\.com\/v1\/avatar\/set-player-avatar-type$/],
-  ["POST", /^https:\/\/avatar\.roblox\.com\/v3\/outfits\/create$/],
-  ["PATCH", /^https:\/\/avatar\.roblox\.com\/v3\/outfits\/[1-9]\d{0,15}$/],
-  ["PATCH", /^https:\/\/avatar\.roblox\.com\/v4\/avatar$/],
-];
-/** PATCH v4/avatar could change anything on the avatar: only these two kinds, and never the avatar model. */
-const V4_TYPES: readonly unknown[] = ["UpdateEmotes", "UpdateThumbnailCustomizations"];
-function v4BodyOk(body: unknown): boolean {
-  if (!isObj(body) || !Array.isArray(body.updateTypes) || !body.updateTypes.length || !body.updateTypes.every((t) => V4_TYPES.includes(t))) return false;
-  const def = body.avatarDefinition;
-  return isObj(def) && def.updateAvatarModel === undefined && isObj(def.updateAvatarConfig);
+// ── the guard ──
+const POSTS: readonly string[] = ["/v2/avatar/set-wearing-assets", "/v2/avatar/set-body-colors", "/v1/avatar/set-scales", "/v1/avatar/set-player-avatar-type", "/v3/outfits/create"].map((p) => HOST + p);
+const OUTFIT = /^https:\/\/avatar\.roblox\.com\/v3\/outfits\/[1-9]\d{0,15}$/, V4_PARTS: readonly unknown[] = ["UpdateEmotes", "UpdateThumbnailCustomizations"];
+/** v4/avatar can change anything, so only the emote bar and the profile pictures get through. */
+function v4Ok(body: unknown): boolean {
+  if (!isObj(body)) return false;
+  const { updateTypes: parts, avatarDefinition: def } = body;
+  return Array.isArray(parts) && parts.length > 0 && parts.every((p) => V4_PARTS.includes(p)) && isObj(def) && isObj(def.updateAvatarConfig) && !("updateAvatarModel" in def);
 }
-/** Throws unless the request is one of the seven above. */
+/** The last look before the account changes: gives the step back, or throws. */
 export function assertAllowedStep(s: Step): Step {
-  if (!ALLOWED.some(([m, re]) => m === s.method && re.test(s.url))) throw new Error(`blocked request: ${s.method} ${s.url}`);
-  if (s.url.endsWith("/v4/avatar") && !v4BodyOk(s.body)) throw new Error(`blocked request: ${s.method} ${s.url} (update types)`);
-  return s;
+  const { method, url, body } = s;
+  if (method === "POST" ? POSTS.includes(url) : method === "PATCH" && (OUTFIT.test(url) || url === `${HOST}/v4/avatar` && v4Ok(body))) return s;
+  throw new Error(`blocked request: ${method} ${url}`);
 }
 
-// ── answers ── a 200 can still be a refusal
+// ── answers ──
+const listIn = (body: unknown, field: string): unknown[] => { const l = isObj(body) ? body[field] : null; return Array.isArray(l) ? l : []; };
+/** Roblox can say 200 and still refuse items. An empty answer is a yes: the caller reads the avatar back. */
 export function parseWearResult(res: unknown): { ok: boolean; invalid: number[] } {
-  const r = isObj(res) ? res : {}, invalid = Array.isArray(r.invalidAssetIds) ? r.invalidAssetIds.filter((n): n is number => typeof n === "number") : [];
-  return { ok: r.success !== false && invalid.length === 0, invalid };
+  const invalid: number[] = [], saidNo = isObj(res) && res.success === false;
+  for (const id of listIn(res, "invalidAssetIds")) if (typeof id === "number") invalid.push(id);
+  return { ok: !(saidNo || invalid.length), invalid };
 }
-/** Roblox's own words for an error, `{errors:[{code,message}]}`, else `fallback`. */
+const TEXT_MAX = 300; // any sentence of Roblox fits, a page of HTML does not
 export function errorText(body: unknown, fallback: string): string {
-  const e: unknown = isObj(body) && Array.isArray(body.errors) ? body.errors[0] : null;
-  return isObj(e) && typeof e.message === "string" ? `${e.message.slice(0, 200)}${typeof e.code === "number" ? ` (code ${e.code})` : ""}` : fallback;
+  const [first] = listIn(body, "errors"), { message, code }: Record<string, unknown> = isObj(first) ? first : {};
+  let said = typeof message === "string" ? message.trim() : "";
+  if (!said) return fallback;
+  if (said.length > TEXT_MAX) said = `${said.slice(0, TEXT_MAX)}…`;
+  return typeof code === "number" ? `${said} (code ${code})` : said;
 }

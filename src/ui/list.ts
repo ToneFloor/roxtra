@@ -1,6 +1,6 @@
 import type { List, ListOptions } from "./api";
 import { ghost } from "./flow.shared";
-import { attr, EASE, focused, h, moving, MS, pose, run, use, type Job } from "./index";
+import { around, attr, EASE, focused, h, moving, MS, pose, run, use, type Job } from "./index";
 
 const CSS = `
 .k-vl{position:relative;contain:layout style}
@@ -35,31 +35,33 @@ export const rows = <T>(o: ListOptions<T>, role: { all: string | null; one: stri
     if (!width || !el.isConnected) return fresh;
     const box = o.scroller?.getBoundingClientRect(), top = el.getBoundingClientRect().top;
     const [a, b] = range(top, Math.max(0, box?.top ?? 0), Math.min(innerHeight, box?.bottom ?? innerHeight), step, cols, all.length);
-    const keep = new Set<string>();
+    const keep = new Set(all.slice(a, b).map(o.key));
+    // first, so that the rows that stay are not moved. The one with the focus stays too
+    let stay: Cell<T> | undefined;
+    for (const [key, c] of cells) if (!keep.has(key)) { if (c.el.contains(focused(c.el))) stay = c; else { c.el.remove(); cells.delete(key); } }
+    let next = el.firstElementChild;
     for (let i = a; i < b; i++) {
       const item = all[i] as T, key = o.key(item);
-      keep.add(key);
       let c = cells.get(key);
       if (!c) { c = { el: h("div", { role: role.one }), item, at: i }; cells.set(key, c); fresh.add(key); lay(c); fill(c); }
       // reading order follows the list, also for the keyboard and screen readers
-      const before = el.children[i - a];
-      if (before !== c.el) el.insertBefore(c.el, before ?? null);
+      if (stay && next === stay.el && stay.at < i) next = next.nextElementSibling;
+      if (next === c.el) next = next.nextElementSibling; else el.insertBefore(c.el, next);
     }
-    for (const [key, c] of cells) if (!keep.has(key) && !c.el.contains(focused(c.el))) { c.el.remove(); cells.delete(key); } // the row with the focus stays
     return fresh;
   };
   const soon = () => { due ||= requestAnimationFrame(draw); };
 
   const items = (next: readonly T[]) => {
-    const old = new Map([...cells].map(([k, c]) => { const p = pos(c.at), m = moving(c.el) ? pose(c.el) : null; return [k, { ...p, m }]; }));
-    const at = new Map(next.map((it, i) => [o.key(it), i])), known = new Set(all.map(o.key));
+    const at = new Map(next.map((it, i) => [o.key(it), i])), known = new Set(all.map(o.key)), box = el.getBoundingClientRect(), jobs: Job[] = [];
+    // where all of them are, before the first change: a look after each change would lay the page out each time
+    const old = new Map([...cells].map(([k, c]) => [k, { ...pos(c.at), m: moving(c.el) ? pose(c.el) : null, r: at.has(k) ? null : c.el.getBoundingClientRect() }]));
     all = next; size();
-    const box = el.getBoundingClientRect(), jobs: Job[] = [];
     for (const [k, c] of cells) {
-      const i = at.get(k);
+      const i = at.get(k), was = old.get(k)!;
       if (i === undefined) {
         cells.delete(k);
-        ghost(c.el, el, c.el.getBoundingClientRect(), box); c.el.style.transform = "";
+        ghost(c.el, el, was.r!, box); c.el.style.transform = "";
         el.append(c.el);
         void run([{ el: c.el, to: { o: 0, sx: 0.96, sy: 0.96 }, ms: MS.fast, ease: EASE.exit }], () => c.el.remove());
         continue;
@@ -67,10 +69,9 @@ export const rows = <T>(o: ListOptions<T>, role: { all: string | null; one: stri
       const item = next[i] as T, changed = item !== c.item;
       c.item = item; c.at = i; lay(c);
       if (changed) { const inner = c.el.firstElementChild; if (o.update && inner instanceof HTMLElement) o.update(inner, item); else fill(c); }
-      const was = old.get(k), now = pos(i);
-      const x = was ? was.x - now.x + (was.m?.x ?? 0) : 0, y = was ? was.y - now.y + (was.m?.y ?? 0) : 0;
+      const now = pos(i), x = was.x - now.x + (was.m?.x ?? 0), y = was.y - now.y + (was.m?.y ?? 0);
       // a long jump glides the last screen only
-      if (x || y) jobs.push({ el: c.el, from: { ...was?.m, x, y: Math.max(-innerHeight, Math.min(innerHeight, y)) }, exact: true, ms: MS.slow });
+      if (x || y) jobs.push({ el: c.el, from: { ...was.m, x, y: Math.max(-innerHeight, Math.min(innerHeight, y)) }, exact: true, ms: MS.slow });
     }
     let n = 0;
     for (const k of draw()) { const c = cells.get(k); if (c) jobs.push({ el: c.el, from: known.has(k) ? { o: 0 } : { o: 0, sx: 0.96, sy: 0.96 }, ease: EASE.enter, delay: Math.min(n++, 8) * 15 }); }
@@ -78,11 +79,14 @@ export const rows = <T>(o: ListOptions<T>, role: { all: string | null; one: stri
   };
 
   size();
-  const ro = new ResizeObserver((e) => { const w = e[0]?.contentRect.width ?? 0; if (w === width) return; width = w; size(); for (const c of cells.values()) lay(c); draw(); });
   const opt = { passive: true, capture: true, signal: o.signal };
+  const ro = new ResizeObserver((e) => {
+    const w = e[0]?.contentRect.width ?? 0;
+    if (w === width) return;
+    width = w; size(); for (const c of cells.values()) lay(c); draw();
+    for (const at of around(el)) at.addEventListener("scroll", soon, opt); // now it is in its place. The same one twice counts once
+  });
   ro.observe(el);
-  document.addEventListener("scroll", soon, opt);
-  o.scroller?.addEventListener("scroll", soon, opt);
   addEventListener("resize", soon, opt);
   o.signal.addEventListener("abort", () => { ro.disconnect(); cancelAnimationFrame(due); cells.clear(); }, { once: true });
   return { el, items, refresh() { for (const c of cells.values()) if (o.update && c.el.firstElementChild instanceof HTMLElement) o.update(c.el.firstElementChild, c.item); else fill(c); } };

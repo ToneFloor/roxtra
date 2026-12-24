@@ -1,4 +1,5 @@
 // The rebuilt picture of a banned account: what Roblox's renderer answers, and the pictures we keep. No requests here.
+import { isDrawing } from "../../../core/again";
 import { obj } from "../parse.shared";
 
 export const PICTURE = { thumbnailId: 1, thumbnailType: "2d", size: "420x420" } as const;
@@ -7,7 +8,7 @@ export const imageOk = (u: unknown): u is string => typeof u === "string" && URL
 export type Outcome = { kind: "done"; url: string } | { kind: "pending" } | { kind: "fail" };
 export function outcome(v: unknown): Outcome {
   const o = obj(v), url = o?.["imageUrl"];
-  return o?.["state"] === "Completed" && imageOk(url) ? { kind: "done", url } : { kind: o?.["state"] === "Pending" ? "pending" : "fail" };
+  return o?.["state"] === "Completed" && imageOk(url) ? { kind: "done", url } : { kind: isDrawing(o?.["state"]) ? "pending" : "fail" };
 }
 export const TRIES = 8, GAP = 1500;
 

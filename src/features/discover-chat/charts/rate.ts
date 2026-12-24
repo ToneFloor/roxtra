@@ -1,5 +1,6 @@
 // Votes and makers of the cards near the screen: asked together, then the exact rating goes on the card. Loaded when the first card comes near.
 import { h, type Ctx } from "../../../core";
+import { number } from "../../../core/format";
 import { read, type ReadOptions } from "../../../core/net";
 import { footerOf, ratingOf, universeOf } from "./gamecard.shared";
 import { likeExact, likePercent, readMakers, readPercent, readVotes } from "./rules";
@@ -29,7 +30,7 @@ export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element)
   const rate = (card: Element, id: number) => {
     const v = votes.get(id), pct = v && likePercent(v.up, v.down);
     if (!v || pct == null) return;
-    const tip = `${likeExact(v.up, v.down)} liked (${v.up.toLocaleString("en-US")} up, ${v.down.toLocaleString("en-US")} down)`, own = ratingOf(card), text = own?.textContent ?? "";
+    const tip = `${likeExact(v.up, v.down)} liked (${number(v.up)} up, ${number(v.down)} down)`, own = ratingOf(card), text = own?.textContent ?? "";
     if (own && !own.classList.contains(LIKE)) {
       own.title = tip;
       const shown = readPercent(text); // Roblox's number can be older than the votes: show what we sort by

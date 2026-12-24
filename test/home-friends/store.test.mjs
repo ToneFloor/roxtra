@@ -28,6 +28,18 @@ test("an edit keeps what another tab saved meanwhile (break: saving the whole st
   assert.deepEqual(local()[CATS], { defs: [{ id: "x", name: "Duo", color: "#14908f" }], assign: { 5: ["x"] }, titles: { 9: "bro" } });
 });
 
+test("Undo brings a deleted category back in its place, on everybody who had it, and keeps what was saved since (break: only its name comes back)", async () => {
+  fakeChrome({ local: { ...moved, [CATS]: { defs: ["Family", "Duo", "Trade"].map((name) => ({ id: name[0], name, color: "#14908f" })), assign: { 1: ["D"], 2: ["best", "F", "D"] } } } });
+  const s = await store(), names = () => local()[CATS].defs.map((d) => d.name), undo = await s.removeCategory(ME, "D");
+  assert.deepEqual([names(), local()[CATS].assign], [["Family", "Trade"], { 2: ["best", "F"] }]);
+  await s.setInCategory(ME, 3, "T", true);
+  await undo();
+  assert.deepEqual([names(), local()[CATS].assign], [["Family", "Duo", "Trade"], { 1: ["D"], 2: ["best", "F", "D"], 3: ["T"] }]);
+  const late = await s.removeCategory(ME, "D"); await s.newCategory(ME, "duo", "#14908f");
+  await assert.rejects(late(), { message: "You already have a category with that name." });
+  assert.deepEqual(names(), ["Family", "Trade", "duo"]);
+});
+
 test("a pin is set, not flipped, so a double press can't undo itself", async () => {
   fakeChrome({ local: { ...moved } });
   const s = await store();

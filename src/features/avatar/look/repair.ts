@@ -1,5 +1,6 @@
 // Outfits with deleted items. Roblox draws a grey placeholder for them (thumbnail state "Blocked" or "Error"), yet still lists every item.
 // An item is gone when its name is Roblox's marker or its own thumbnail is "Blocked"; "Pending" and "Error" on an item prove nothing.
+import { many } from "../../../core/format";
 import { renderBody, type RenderBody } from "../viewer/model.shared";
 import { lookToV2 } from "./groups";
 import type { Look, WAsset } from "./types";
@@ -14,7 +15,7 @@ export const withoutAssets = (look: Look, drop: readonly { id: number }[]): Look
 /** Asks for a flat picture of what is left. */
 export const repairBody = (look: Look, drop: readonly { id: number }[]): RenderBody => ({ ...renderBody(lookToV2(withoutAssets(look, drop))), thumbnailConfig: { thumbnailId: 1, thumbnailType: "2d", size: "420x420" } });
 
-export const badgeText = (n: number): string => `${n} item${n === 1 ? "" : "s"} unavailable`;
+export const badgeText = (n: number): string => `${many(n, "item")} unavailable`;
 export const itemLine = (a: WAsset): string => `${isDeleted(a) ? "Deleted item" : a.name}${a.assetType.name && a.assetType.name !== "Unknown" ? ` (${a.assetType.name})` : ""} #${a.id}`;
 
 /** Valid ids, each once, at most `max` per request. */

@@ -1,35 +1,59 @@
-// "Pending" in the Spending window: how much of my pending Robux clears in the next 24 hours. Closing it stops the reading.
-// States and wording follow RoGold 2.1.2 (Alrovi ApS), used with the owner's permission; not covered by ROXTRA's GPL grant. See pending.ts.
+// The "Pending" tab of the Spending window: how much of the pending Robux probably arrives within a day, and when the next come. It only reads.
 import { h } from "../../../core";
+import { many } from "../../../core/format";
 import { button, mask } from "../../../ui";
-import { disclosure, emptyState, failed, progress, swap } from "../../../ui/flow.shared";
+import { disclosure, emptyState, failed, progress, swap, waitText } from "../../../ui/flow.shared";
 import type { Life } from "../net";
 import { records, totals, typesUsed } from "./api";
-import { describeEstimate, makeGate, resetEstimate, runEstimate } from "./pending";
+import { describeEstimate, makeGate, resetEstimate, runEstimate, type Ready } from "./pending";
 
-const gate = makeGate();
+/** One line for the whole page, also after the window was closed and opened again. */
+const line = makeGate();
+const EMPTY = {
+  none: { title: "Nothing is pending right now", text: "The Robux from your sales and payouts are all in your account." },
+  insufficient: { title: "Not enough history yet", text: "An estimate needs earlier sales that have already arrived, to compare with the pending ones." },
+  "too-many": { title: "No estimate right now", text: "Not everything that is pending could be read, and a guess without it could be far off." },
+};
+
+function result(r: Ready, again: HTMLElement): HTMLElement {
+  const d = describeEstimate(r, Date.now());
+  const count = d.count ? ` in ${r.partial ? "at least " : ""}${many(d.count, "transaction")}` : ""; // a cut history: the sum covers more than the rows that were read
+  const why = disclosure({ label: "How this is estimated", body: [h("p", null, "Your earlier sales are compared with the ones that are pending now. This is a guess, not Roblox's number."), d.notes ? h("p", { style: "margin-top:8px" }, d.notes) : null] }).el;
+  why.style.justifySelf = "stretch";
+  return h("div", { class: "stack" }, mask(h("h2", null, d.headline), "amounts"), d.lines.map((t) => mask(h("p", null, t), "amounts")),
+    mask(h("p", { class: "muted" }, "Pending in all: ", h("b", { class: "num" }, d.pending), count), "amounts"), why, again);
+}
+
+/** `view` is the life of the window, not of the tab. */
 export function pendingView(view: Life, uid: number): HTMLElement {
-  const box = h("div"), key = `user:${uid}`;
-  const redo = () => { resetEstimate(key); void load(); };
-  let ready = false, bad: unknown;
-  async function load(): Promise<void> {
-    ready = false; bad = undefined;
-    const says = h("p", { role: "status", class: "muted" }, "Reading your pending sales. This can take a minute.");
-    void swap(box, h("div", { class: "stack" }, says, h("div", { style: "width:100%" }, progress({ label: "Estimating", value: null }).el)));
-    const e = await runEstimate(key, { cancel: view.signal, getTypes: () => gate(() => typesUsed(view, uid, false)),
-      getPage: (type, cursor) => gate(async () => { const p = await records(view, uid, type, cursor, false).catch((x: unknown) => { bad = x; throw x; }); return { data: p.data, nextPageCursor: p.next }; }),
-      getPendingTotal: async () => (await gate(() => totals(view, uid, "Year", false)))["pendingRobuxTotal"] ?? null, onProgress: (m) => { says.textContent = m; } }).catch(() => ({ status: "failed" }) as const);
+  const box = h("div", { style: "margin-top:16px" }), key = String(uid);
+  let fails = 0;
+  const ask = <T>(go: () => Promise<T>) => line(async () => { view.signal.throwIfAborted(); return go(); });
+  const again = () => { resetEstimate(key); void go(); };
+  const go = async () => {
+    const says = h("p", { role: "status" }), bar = progress({ label: "Looking up pending sales", value: null }).el; // runEstimate fills in the words at once
+    const run = runEstimate(key, {
+      getTypes: () => ask(() => typesUsed(view, uid, false)),
+      getPage: (type, cursor) => ask(async () => { const p = await records(view, uid, type, cursor, false); return { data: p.data, nextPageCursor: p.next }; }),
+      getPendingTotal: () => ask(async () => (await totals(view, uid, "Year", false))["pendingRobuxTotal"] ?? null),
+      onProgress: (text) => { if (!view.signal.aborted && says.textContent !== text) says.textContent = text; },
+      cancel: view.signal,
+    });
+    const kept = await Promise.race([run, null]); // a kept estimate stands there at once, without the bar first
     if (view.signal.aborted) return;
-    ready = e.status !== "failed";
-    if (e.status === "none") return void swap(box, emptyState({ title: "No pending Robux", text: "Everything you earned has arrived." }));
-    if (e.status === "insufficient" || e.status === "too-many") return void swap(box, emptyState({ title: "No estimate this time", text: e.status === "insufficient" ? "There is not enough history to tell what clears in the next 24 hours." : "There are too many pending sales to tell what clears in the next 24 hours." }));
-    if (e.status === "failed" || !("low" in e)) return void swap(box, failed("Couldn't work out the estimate.", bad, redo));
-    const d = describeEstimate(e, Date.now());
-    void swap(box, h("div", { class: "stack" }, mask(h("h2", null, d.headline), "robux"), mask(h("div", null, d.lines.map((l) => h("p", null, l))), "robux"), mask(h("p", { class: "muted" }, `${d.pending} pending now, in ${d.count.toLocaleString("en-US")} transactions.`), "robux"),
-      h("div", { style: "width:100%" }, disclosure({ label: "How this is worked out", body: h("p", { class: "muted" }, `It compares how long your earlier sales stayed pending with the ones that are pending now. It is a guess, not Roblox's number. ${d.notes}`) }).el), button({ label: "Work it out again", size: "s", onPress: redo }).el));
-  }
-  // a finished estimate is kept for when the window opens again; a half one starts over
-  view.signal.addEventListener("abort", () => { if (!ready) resetEstimate(key); }, { once: true });
-  void load();
+    if (!kept) { bar.style.justifySelf = "stretch"; void swap(box, h("div", { class: "stack" }, says, bar)); }
+    const r = kept ?? await run;
+    if (view.signal.aborted) return;
+    if (r.status === "failed") {
+      const what = "Couldn't load your pending Robux.", stop = ++fails > 3; // one run can outlast the time in which failed() counts its own tries
+      const el = failed(stop ? what + waitText(r.error) : what, stop ? null : r.error, again); // null: it stops asking by itself
+      el.addEventListener("click", () => { fails = 0; }, true); // a press starts the count again
+      void swap(box, el); return;
+    }
+    fails = 0;
+    const more = button({ label: "Read again", size: "s", onPress: again }).el;
+    void swap(box, r.status === "ready" ? result(r, more) : emptyState({ ...EMPTY[r.status], action: more }));
+  };
+  void go();
   return box;
 }

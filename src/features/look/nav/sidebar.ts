@@ -1,36 +1,46 @@
-// The left menu's modes as CSS. Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by ROXTRA's GPL
-// grant. src/main-1.js:166090-166260 (Tiny, Enable Sidebar Toggle, Sidebar Hidden, Pinned).
-// Roblox's menu (read 2026-12-19): #left-navigation-container > .left-nav (fixed) > div 289px > div 288px > div > nav > ul > li. From 1141px
-// on it is always shown and --left-nav-reserved-width keeps its place in the page. Below, it is a drawer behind Roblox's menu button.
-import { BODY } from "../shapes";
+// The modes of Roblox's left menu as CSS, and who its menu button belongs to. No page and no settings here.
+import { BODY, time } from "../shapes";
 
 export type BarOpts = { tiny: boolean; toggle: boolean; hidden: boolean; pinned: boolean };
-export const LARGE = 1141, FULL_W = 289, TINY_W = 73;
+/** Roblox's own numbers: from this window width on its menu always stands open, and this is how wide it is. */
+export const LARGE = 1141, FULL_W = 289;
+/** Roblox's line of 1 px, and a 40 px icon with 16 px on both sides. */
+export const TINY_W = 73;
 export const MENU_BTN = ".rbx-nav-collapse .menu-button";
 
-const DRAWER = "#left-navigation-container .left-nav", LI = "#left-navigation-container nav>ul>li", RESERVE = ".no-gutter-ads.logged-in", BTN = `${BODY} .rbx-header ${MENU_BTN}`;
-const reserve = (w: number) => `${RESERVE}{--left-nav-reserved-width:${w}px!important}`;
+const NAV = "#left-navigation-container .left-nav", ROW = `${NAV} nav>ul>li`, LINK = `${ROW}>:is(a,button)`, WIDE = `(min-width:${LARGE}px)`;
+// Weak on purpose: a look that puts the menu along the top keeps 0
+const keep = (w: number) => `.no-gutter-ads.logged-in{--left-nav-reserved-width:${w}px!important}`;
+const button = (display: string) => `${BODY} ${MENU_BTN}{display:${display}!important}`;
 
-/** A press on Roblox's menu button is ours: it opens and closes the whole menu instead of the drawer. */
-export const ownsMenuButton = (o: BarOpts, width: number): boolean => o.toggle && (width >= LARGE || o.pinned);
-/** null: Roblox decides, it is its drawer. */
-export const menuShown = (o: BarOpts, width: number): boolean | null => o.toggle && o.hidden ? false : width >= LARGE || o.pinned ? true : null;
+// The column still scrolls, but without a bar: that would take the icons' room. `display` stays weak, so a row that somebody hides stays hidden.
+// Roblox draws the user's own picture bigger than an icon
+// A count ends 8 px past the icon, measured from the middle: along the top the link is only as wide as the icon, and the next link must not cover the count
+const TINY = `${NAV},${NAV}>div{box-sizing:border-box;width:${TINY_W}px!important}
+${NAV}>div,${NAV}>div>:first-child{scrollbar-width:none!important;overflow-x:hidden!important}
+${NAV}>div>:first-child{width:${TINY_W - 1}px!important}${NAV}>div>:first-child>div{padding-left:0!important;padding-right:0!important}
+${LINK}{display:flex;position:relative;box-sizing:border-box;width:100%;justify-content:center;gap:0;padding-left:0!important;padding-right:0!important}
+${LINK}>span:first-of-type{flex:none;margin-left:0;margin-right:0}
+${ROW}:first-child>a>span:first-of-type,${ROW}:first-child>a>span:first-of-type img{width:40px!important;height:40px!important}
+${LINK}>span:nth-of-type(2),${ROW}:first-child>a>div:not([role=presentation]),${ROW}:first-child>button,${ROW}>a[class=flex]{display:none!important}
+${LINK}>span:nth-of-type(n+3){position:absolute;top:0;right:calc(50% - 28px);z-index:1;margin:0;pointer-events:none}`;
 
-export function sidebarCss(o: BarOpts): string {
-  const css: string[] = [], w = o.tiny ? TINY_W : FULL_W;
-  if (o.tiny) css.push(`${DRAWER}>div{width:${w}px!important}${DRAWER}>div>div:first-child{width:${w - 1}px!important}${DRAWER}>div>div:first-child>div{padding-left:12px!important;padding-right:12px!important}`,
-    `${LI}>:is(a,button){justify-content:center;padding-left:0!important;padding-right:0!important;position:relative}`,
-    // the label, the account switch button and the promo go; a count becomes a mark on the icon's corner
-    `${LI}>:is(a,button)>span:nth-of-type(2),${LI}:first-child>a>div,${LI}:first-child>:not(a),${LI}>a[class=flex]{display:none!important}`,
-    `${LI}>a>span:nth-of-type(3){position:absolute;top:-4px;right:-2px;padding:0!important;pointer-events:none}${LI}:first-child{justify-content:center}`);
-  if (o.toggle && o.hidden) css.push(`${DRAWER}{visibility:hidden!important;transform:translateX(-100%)!important}`, reserve(0));
-  else {
-    if (o.tiny) css.push(`@media (min-width:${LARGE}px){${reserve(w)}}`);
-    if (o.pinned) css.push(`@media (max-width:${LARGE - 1}px){${DRAWER}{visibility:visible!important;transform:none!important}${reserve(w)}}`);
-  }
-  if (o.toggle) css.push(`@media (min-width:${LARGE}px){${BTN}{display:inline-block!important}}`,
-    // the menu slides, the page takes the space in one step; the times are the kit's
-    `@media (prefers-reduced-motion:no-preference){${DRAWER}{transition:transform var(--rx-dur-3,240ms) var(--rx-ease,cubic-bezier(.2,0,0,1)),visibility var(--rx-dur-3,240ms)}}`);
-  else if (o.pinned) css.push(`${BTN}{display:none!important}`);
+export function sidebarCss({ tiny, toggle, hidden, pinned }: BarOpts): string {
+  const closed = toggle && hidden, css = tiny ? [TINY] : [];
+  /** Where the menu is ours, and not Roblox's drawer. */
+  const here = (rules: string) => { css.push(pinned ? rules : `@media ${WIDE}{${rules}}`); };
+  if (toggle) {
+    here(button("inline-block"));
+    // Not !important: "Reduce animations" must win
+    css.push(`@media ${pinned ? "" : `${WIDE} and `}(prefers-reduced-motion:no-preference){${NAV}{transition:transform ${time(3)},visibility ${time(3)}}}`);
+  } else if (pinned) css.push(button("none"));
+  if (closed) here(`${NAV}{visibility:hidden!important;transform:translateX(-100%)!important}`);
+  else if (pinned) css.push(`${NAV}{visibility:visible!important;transform:none!important}`);
+  if (closed || tiny || pinned) here(keep(closed ? 0 : tiny ? TINY_W : FULL_W));
   return css.join("\n");
 }
+
+/** Is a press on the menu button ours at this window width? */
+export const ownsMenuButton = ({ toggle, pinned }: BarOpts, width: number): boolean => toggle && (pinned || width >= LARGE);
+/** Does the menu stand open? null: it is Roblox's drawer, and Roblox decides. */
+export const menuShown = (o: BarOpts, width: number): boolean | null => o.hidden && ownsMenuButton(o, width) ? false : o.pinned || width >= LARGE ? true : null;

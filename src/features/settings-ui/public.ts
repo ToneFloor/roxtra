@@ -31,8 +31,8 @@ export type AccountBar = {
   /** The accounts with data on this device, plus the one signed in now. */
   readonly ids: readonly number[];
   readonly names: Readonly<Record<string, Person>>;
-  /** null: nobody is signed in. */
-  readonly signedIn: number | null;
+  /** null: nobody is signed in. undefined: Roblox did not say. */
+  readonly signedIn: number | null | undefined;
   readonly viewing: number | null;
   /** "playtime", "activity". */
   readonly what: string;
@@ -40,6 +40,7 @@ export type AccountBar = {
 };
 /** One line under the picker: whose data this is, and what is recorded now. */
 export function accountNote({ ids, signedIn, viewing, what }: Pick<AccountBar, "ids" | "signedIn" | "viewing" | "what">): string {
+  if (signedIn === undefined) return "Couldn't check who is logged in to Roblox. ROXTRA asks again by itself.";
   if (signedIn === null) return `Not logged in to Roblox in this browser, so no ${what} is recorded now. You can still look at ${ids.length ? "the data saved on this device" : "saved data once there is some"}.`;
   if (viewing === null) return `No ${what} is saved on this device yet.`;
   if (viewing !== signedIn) return `This is another account's ${what}, saved only on this device.`;
@@ -55,7 +56,7 @@ export function accountBar(kit: { select: Select; badge: Badge }, o: AccountBar)
     onChange: (v) => { const id = Number(v); if (o.ids.includes(id)) o.onPick(id); },
   }).el;
   pick.id = "vu-select";
-  const other = o.viewing !== null && o.signedIn !== null && o.viewing !== o.signedIn;
+  const other = o.viewing !== null && !!o.signedIn && o.viewing !== o.signedIn;
   return h("section", { id: "vu-bar", style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 16px" } }, pick,
     other && kit.badge("Not the logged-in account", { tone: "warn" }), h("p", { class: "muted small", style: { flex: "1 1 260px" } }, accountNote(o)));
 }

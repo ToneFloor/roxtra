@@ -1,52 +1,84 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:79560-79830 (membership permissions). Only field names; the logic and labels are Roxtra's.
-// Role permissions side by side, and the report for agents.
+// What each role may do, side by side, and the report on two roles for agents.
 import { csv } from "./format";
 import type { Role } from "./members";
-import { isObj, obj } from "./parse";
+import { isObj, obj, words } from "./parse";
 import type { RoleSnapshot, SnapRole } from "./public";
 
-const AREAS: Readonly<Record<string, string>> = {
-  groupPostsPermissions: "Posts", groupForumsPermissions: "Forums", groupContentModerationPermissions: "Moderation", groupMembershipPermissions: "Members",
-  groupManagementPermissions: "Management", groupEconomyPermissions: "Economy", groupOpenCloudPermissions: "Open Cloud",
-};
-const LABELS: Readonly<Record<string, string>> = {
-  viewStatus: "View shout", postToStatus: "Post shout", viewForums: "View forums", manageCategories: "Manage categories", createPosts: "Create posts",
-  removePosts: "Remove posts", lockPosts: "Lock posts", pinPosts: "Pin posts", createComments: "Comment", removeComments: "Remove comments",
-  createBugReports: "Bug reports", manageKeywordBlockList: "Manage blocked words", viewKeywordBlockList: "View blocked words", changeRank: "Change ranks",
-  inviteMembers: "Accept join requests", removeMembers: "Kick members", banMembers: "Ban members", manageRelationships: "Manage allies",
-  manageClan: "Manage clan", viewAuditLogs: "View audit log", bypassSlowmode: "Bypass slow mode", viewCommunityAnalytics: "View analytics",
-  spendGroupFunds: "Spend funds", advertiseGroup: "Advertise", createItems: "Create items", manageItems: "Configure items", addGroupPlaces: "Add places",
-  manageGroupGames: "Manage games", viewGroupPayouts: "View payouts", viewAnalytics: "View game analytics",
-  useCloudAuthentication: "Use API keys", administerCloudAuthentication: "Manage API keys",
-};
-const words = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
-
+/** "groupMembershipPermissions.changeRank": true. What Roblox did not send is not in it. */
 export type Perms = Readonly<Record<string, boolean>>;
-/** roles/{id}/permissions as "area.key": on or off. */
-export function flatten(raw: unknown): Perms {
-  const all = isObj(obj(raw)["permissions"]) ? obj(obj(raw)["permissions"]) : obj(raw);
-  return Object.fromEntries(Object.entries(all).flatMap(([area, v]) => Object.entries(obj(v)).flatMap(([k, on]) => (typeof on === "boolean" ? [[`${area}.${k}`, on] as const] : []))));
-}
-export type PermRow = { readonly key: string; readonly group: string; readonly label: string; /** null: unknown, never "no". */ readonly values: readonly (boolean | null)[] };
-export const differs = (r: PermRow): boolean => r.values.includes(true) && r.values.includes(false);
-export function matrix(perRole: readonly (Perms | null)[], onlyDiff = false): PermRow[] {
-  const all = [...new Set(perRole.flatMap((p) => Object.keys(p ?? {})))].map((key) => {
-    const [area = "", k = key] = key.split(".");
-    return { key, group: AREAS[area] ?? area, label: LABELS[k] ?? words(k), values: perRole.map((p) => p?.[key] ?? null) };
-  });
-  return onlyDiff ? all.filter(differs) : all;
-}
-export const countOn = (p: Perms | null): number => Object.values(p ?? {}).filter(Boolean).length;
-export const permsCsv = (roles: readonly Role[], m: readonly PermRow[]): string =>
-  csv(["Area", "Permission", ...roles.map((r) => `${r.name} (${r.rank})`)], m.map((r) => [r.group, r.label, ...r.values.map((v) => (v === null ? "" : v ? "yes" : "no"))]));
+/** `values`: one per role, null: unknown. */
+export type PermRow = { readonly key: string; readonly group: string; readonly label: string; readonly values: readonly (boolean | null)[] };
 
-/** The two picked roles in picked order. null: not two different roles that exist. */
-export function pair(roles: readonly Role[], a: string, b: string): [Role, Role] | null {
-  const x = roles.find((r) => String(r.id) === a), y = roles.find((r) => String(r.id) === b);
-  return x && y && x !== y ? [x, y] : null;
+const AREAS = new Map([
+  ["groupContentModerationPermissions", "Moderation"], ["groupEconomyPermissions", "Money"], ["groupForumsPermissions", "Forums"], ["groupManagementPermissions", "Community"],
+  ["groupMembershipPermissions", "Members"], ["groupOpenCloudPermissions", "Open Cloud"], ["groupPostsPermissions", "Posts"],
+]);
+const LABELS = new Map([
+  ["addGroupPlaces", "Add places"], ["administerCloudAuthentication", "Control API keys"], ["advertiseGroup", "Advertise community"],
+  ["banMembers", "Ban members"], ["bypassSlowmode", "Skip slow mode"],
+  ["changeRank", "Change roles"], ["createBugReports", "Create bug reports"], ["createComments", "Write comments"], ["createItems", "Create items"], ["createPosts", "Write posts"],
+  ["inviteMembers", "Answer join requests"],
+  ["lockPosts", "Lock posts"],
+  ["manageCategories", "Manage forum categories"], ["manageClan", "Manage clan"], ["manageGroupGames", "Manage games"], ["manageItems", "Manage items"], ["manageKeywordBlockList", "Edit forbidden words"], ["manageRelationships", "Manage allies and enemies"],
+  ["pinPosts", "Pin posts"], ["postToStatus", "Post a shout"],
+  ["removeComments", "Delete comments"], ["removeMembers", "Exile members"], ["removePosts", "Delete posts"],
+  ["spendGroupFunds", "Spend funds"],
+  ["useCloudAuthentication", "Use API keys"],
+  ["viewAnalytics", "View game statistics"], ["viewAuditLogs", "View audit log"], ["viewCommunityAnalytics", "View community analytics"], ["viewForums", "View forums"], ["viewGroupPayouts", "View payouts"], ["viewKeywordBlockList", "View forbidden words"], ["viewStatus", "Read shout"],
+]);
+
+export function flatten(raw: unknown): Perms {
+  const answer = obj(raw), { permissions } = answer, said: Record<string, boolean> = {};
+  for (const [area, may] of Object.entries(isObj(permissions) ? permissions : answer)) {
+    for (const [name, on] of Object.entries(obj(may))) if (on === true || on === false) said[`${area}.${name}`] = on;
+  }
+  return said;
 }
-/** Read by mcp and scripts/agent.mjs: the format may not change. */
+
+/** Yes for one and no for another. Unknown is no difference. */
+export function differs({ values }: PermRow): boolean {
+  const known = values.filter((v) => v !== null);
+  return known.some((v) => v !== known[0]);
+}
+export function matrix(perRole: readonly (Perms | null)[], onlyDiff = false): PermRow[] {
+  const cells = new Map<string, (boolean | null)[]>(), table: PermRow[] = [];
+  perRole.forEach((perms, column) => {
+    for (const [key, on] of Object.entries(perms ?? {})) {
+      let line = cells.get(key);
+      if (!line) cells.set(key, line = perRole.map(() => null)); // unknown until a role says it
+      line[column] = on;
+    }
+  });
+  for (const [key, values] of cells) {
+    const dot = key.indexOf("."), area = key.slice(0, dot), name = key.slice(dot + 1);
+    const row: PermRow = { key, group: AREAS.get(area) ?? area, label: LABELS.get(name) ?? words(name), values };
+    if (!onlyDiff || differs(row)) table.push(row);
+  }
+  return table;
+}
+export function countOn(p: Perms | null): number {
+  let on = 0;
+  for (const key in p) if (p[key]) on++;
+  return on;
+}
+
+const SAID = new Map<boolean | null, string>([[true, "Yes"], [false, "No"]]); // unknown has no word: an empty cell
+export function permsCsv(roles: readonly Role[], m: readonly PermRow[]): string {
+  const head = ["Area", "Permission"];
+  for (const { name, rank } of roles) head.push(`${name} (rank ${rank})`); // two roles can have one name
+  return csv(head, m.map(({ group, label, values }) => [group, label, ...values.map((v) => SAID.get(v))]));
+}
+
+/** Two different roles by the values of two select boxes, in the order picked. */
+export function pair(roles: readonly Role[], a: string, b: string): [Role, Role] | null {
+  const byId = new Map(roles.map((role) => [String(role.id), role])), first = byId.get(a), second = byId.get(b);
+  return !first || !second || a === b ? null : [first, second];
+}
+
+/** A copy, since the map goes on changing. */
+const pictured = ({ id, name, rank }: Role, now: Perms | null = null): SnapRole => ({ id, name, rank, permissions: now && { ...now } });
+/** scripts/agent.mjs and the MCP helper read this form and refuse any other. */
 export function snapshot(groupId: number, viewerId: number, from: Role, to: Role, perms: ReadonlyMap<number, Perms | null>, at = Date.now()): RoleSnapshot {
-  const one = (r: Role): SnapRole => { const p = perms.get(r.id); return { id: r.id, name: r.name, rank: r.rank, permissions: p ? { ...p } : null }; };
-  return { kind: "roxtra.roleCompare", version: 1, takenAt: new Date(at).toISOString(), groupId, viewerId, from: from.id, to: to.id, roles: [one(from), one(to)] };
+  const roles: RoleSnapshot["roles"] = [pictured(from, perms.get(from.id)), pictured(to, perms.get(to.id))];
+  return { kind: "roxtra.roleCompare", version: 1, takenAt: new Date(at).toISOString(), groupId, viewerId, from: from.id, to: to.id, roles };
 }

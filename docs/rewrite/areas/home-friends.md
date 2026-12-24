@@ -726,7 +726,9 @@ New checks: the unticked privacy choice, "nobody's old minutes", a script's pres
 - In `e2e-home`, "nothing unmocked" fails on any new request of another area on Home. That is meant: name it to me.
 - The product changes above have had no build and no type check here.
 
-### From RoValra (2026-12-21)
+### Arrows, Continue, quick privacy (features RoValra has too; 2026-12-21)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 Built: `home.friendsArrows` (`home/arrows.feature.ts`), `home.continueRefresh` (in `home/continue.feature.ts`: a fresh read on return, at most once a minute; no answer leaves the order as it is).
 - `home/privacybuttons.shared.ts` is the quick privacy of Home and of the top bar. A change in one shows in the other.
 - Arrows only in the one-row layout; they hide the scrollbar that `home.friendsWheel` shows.

@@ -1,49 +1,36 @@
 // Places of an experience, the creator's other games, tab order, songs, friends and the avatar note. Pure.
-// Adapted from RoValra (GPL-3.0) content/features/games/tab/Subplaces.js and friendsPlayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// orderTabs and songTime derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
-import { count, dataRows, positiveId, rec, rows, str, time } from "./read";
+import { byName } from "../../../core/format";
+import { clip, count, dataRows, positiveId, rec, rows, str, time } from "./read";
 
 export const placeIdFromPath = (path: string): number | null => positiveId(/\/games\/(\d+)/.exec(path)?.[1]);
 
 export type Place = { id: number; name: string; isRootPlace: boolean; created: string; updated: string };
 export type PlaceSort = "default" | "updated" | "created" | "name";
 export type Order = "asc" | "desc";
-
-/** Rows of `develop/v2/universes/{id}/places`: bad rows and double ids dropped. */
+/** `develop/v2/universes/{id}/places`. */
 export function normalizePlaces(list: unknown): Place[] {
   const out = new Map<number, Place>();
   for (const raw of Array.isArray(list) ? list : []) {
-    const r = rec(raw), id = positiveId(r?.id);
-    if (r && id && !out.has(id)) out.set(id, { id, name: str(r.name) || `Place ${id}`, isRootPlace: r.isRootPlace === true, created: str(r.created), updated: str(r.updated) });
+    const p = rec(raw), id = positiveId(p?.id);
+    if (p && id && !out.has(id)) out.set(id, { id, name: str(p.name) || `Place ${id}`, isRootPlace: p.isRootPlace === true, created: str(p.created), updated: str(p.updated) });
   }
   return [...out.values()];
 }
-/** "default" is the main place first, then Roblox's order; asc turns that around. Never mutates. */
 export function sortPlaces(list: readonly Place[], sort: PlaceSort, order: Order): Place[] {
-  const m = order === "asc" ? 1 : -1, at = (v: string) => time(v) ?? 0;
-  if (sort === "updated" || sort === "created") return [...list].sort((a, b) => (at(a[sort]) - at(b[sort])) * m);
-  if (sort === "name") return [...list].sort((a, b) => a.name.localeCompare(b.name) * m);
-  const out = [...list].sort((a, b) => Number(b.isRootPlace) - Number(a.isRootPlace));
-  return order === "asc" ? out.reverse() : out;
+  if (sort === "default") return [...list].sort((a, b) => Number(b.isRootPlace) - Number(a.isRootPlace)); // the main place, then Roblox's order; it has no other way round
+  const up = (a: Place, b: Place) => (sort === "name" ? byName(a.name, b.name) : (time(a[sort]) ?? 0) - (time(b[sort]) ?? 0));
+  return [...list].sort(order === "asc" ? up : (a, b) => up(b, a));
 }
 export function filterPlaces(list: readonly Place[], q: string): Place[] {
-  const t = q.trim().toLowerCase();
-  return list.filter((p) => !t || p.name.toLowerCase().includes(t));
+  const find = q.trim().toLowerCase();
+  return list.filter((p) => p.name.toLowerCase().includes(find));
 }
-/** `thumbnails/v1/places/gameicons`: place id -> finished picture on Roblox's own file server. */
-export function parseIcons(resp: unknown): Map<number, string> {
-  return new Map((dataRows(resp) ?? []).flatMap((raw) => {
-    const r = rec(raw), id = positiveId(r?.targetId), url = r?.imageUrl;
-    return id && r?.state === "Completed" && typeof url === "string" && /^https:\/\/[a-z0-9.-]+\.rbxcdn\.com\//.test(url) ? [[id, url] as const] : [];
-  }));
-}
-/** `POST develop/v1/assets/latest-versions`: place id -> version number. */
+/** `develop/v1/assets/latest-versions`. */
 export function parseVersions(resp: unknown): Map<number, number> {
-  const out = new Map<number, number>();
-  const list = rec(resp)?.results;
+  const out = new Map<number, number>(), list = rec(resp)?.results;
   for (const raw of Array.isArray(list) ? list : []) {
-    const r = rec(raw), id = positiveId(r?.assetId), v = positiveId(r?.versionNumber);
-    if (id && v) out.set(id, v);
+    const r = rec(raw), id = positiveId(r?.assetId), version = positiveId(r?.versionNumber);
+    if (id && version) out.set(id, version);
   }
   return out;
 }
@@ -60,68 +47,74 @@ export function creatorGames(resp: unknown, exceptUniverse: number, max = 12): M
 }
 
 export type Song = { id: number; title: string; artist: string; seconds: number; art: number | null };
-/** `apis/music-discovery/v1/experience-songs`. */
-export function parseSongs(resp: unknown, max = 6): Song[] {
-  const out = new Map<number, Song>();
-  for (const raw of rows(resp, "songs")) {
-    const r = rec(raw), id = positiveId(r?.assetId);
-    if (r && id && !out.has(id)) out.set(id, { id, title: str(r.title) || `Track ${id}`, artist: str(r.artist), seconds: count(r.duration) ?? 0, art: positiveId(r.albumArtAssetId) });
-  }
-  return [...out.values()].slice(0, max);
+/** `music-discovery/v1/experience-songs`. The address says how many it wants; `max` only stops an answer that ignores it. */
+export function parseSongs(resp: unknown, max = 20): Song[] {
+  const known = new Set<number>();
+  return rows(resp, "songs").flatMap((raw): Song[] => {
+    const { assetId, title, artist, duration, albumArtAssetId } = rec(raw) ?? {}, id = positiveId(assetId);
+    if (id === null || known.has(id)) return [];
+    known.add(id);
+    return [{ id, title: str(title) || `Song ${id}`, artist: str(artist), seconds: count(duration) ?? 0, art: positiveId(albumArtAssetId) }];
+  }).slice(0, max);
 }
-/** 237 -> "3:57". */
-export const songTime = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+export function songTime(sec: number): string {
+  const all = Math.trunc(sec), rest = all % 60;
+  return `${(all - rest) / 60}:${rest < 10 ? "0" : ""}${rest}`;
+}
 
-// ── tab order ──
-/** What is saved, or nothing when a page script put something else there. */
-export const readOrder = (saved: unknown): string[] => (Array.isArray(saved) ? saved.filter((x): x is string => typeof x === "string") : []);
-/** Tab ids in the saved order; new tabs keep their page order after the known ones; ids not on this page are left out. */
-export const orderTabs = (current: readonly string[], saved: readonly unknown[]): string[] =>
-  [...new Set([...readOrder(saved).filter((id) => current.includes(id)), ...current])];
-/** The order to save: the shown tabs as they are now, and every absent tab still behind the one it followed. */
+export function readOrder(saved: unknown): string[] {
+  const ids: string[] = [];
+  if (Array.isArray(saved)) for (const entry of saved) if (typeof entry === "string") ids.push(entry);
+  return ids;
+}
+/** The tabs of this page: saved ones in the saved order, then the others as they stand. */
+export function orderTabs(current: readonly string[], saved: readonly unknown[]): string[] {
+  const wish = readOrder(saved), rank = (id: string) => { const at = wish.indexOf(id); return at < 0 ? wish.length : at; };
+  return [...new Set(current)].sort((a, b) => rank(a) - rank(b)); // equal ranks keep the page's order
+}
+/** What to save: the order shown, and each saved tab this page lacks still behind the one it followed. */
 export function keepAbsent(shown: readonly string[], saved: readonly unknown[]): string[] {
-  const out = [...shown], old = readOrder(saved);
-  old.forEach((id, i) => {
-    if (out.includes(id)) return;
-    const before = old.slice(0, i).reverse().find((x) => out.includes(x));
-    out.splice(before === undefined ? 0 : out.indexOf(before) + 1, 0, id);
-  });
-  return out;
+  const here = new Set(shown), front: string[] = [], behind = new Map([...here].map((id) => [id, [id]]));
+  let group = front;
+  for (const id of new Set(readOrder(saved))) { const own = behind.get(id); if (own) group = own; else group.push(id); }
+  return [...front, ...[...behind.values()].flat()];
 }
-/** `id` moved right before or right after `target`. */
 export function moveTab(order: readonly string[], id: string, target: string, side: "before" | "after"): string[] {
-  if (id === target || !order.includes(target)) return [...order];
-  const out = order.filter((x) => x !== id);
-  out.splice(out.indexOf(target) + (side === "after" ? 1 : 0), 0, id);
-  return out;
+  const row = order.filter((tab) => tab !== id), at = row.indexOf(target); // moved to itself, it finds no target either
+  if (at < 0) return order.slice();
+  row.splice(side === "after" ? at + 1 : at, 0, id);
+  return row;
 }
 
-// ── friends who played ──
 export type FriendPlayed = { id: number; lastPlayed: string | null; ms: number };
-/** `friends/v1/users/{uid}/friendsWhoPlayed`: newest first, undated last, bad and double rows dropped. */
+/** `friends/v1/users/{id}/friendsWhoPlayed`, the latest first. Roblox writes its field names both ways. */
 export function normalizeFriendsPlayed(resp: unknown): FriendPlayed[] {
   const out = new Map<number, FriendPlayed>();
   for (const raw of dataRows(resp) ?? []) {
-    const r = rec(raw), id = positiveId(r?.friendUserId ?? r?.FriendUserId);
-    if (!id || out.has(id)) continue;
-    const at = str(r?.lastPlayedTimestamp ?? r?.LastPlayedTimestamp), ms = time(at);
-    out.set(id, { id, lastPlayed: ms === null ? null : at, ms: ms ?? 0 });
+    const r = rec(raw), id = positiveId(r?.friendUserId ?? r?.FriendUserId), at = str(r?.lastPlayedTimestamp ?? r?.LastPlayedTimestamp), ms = time(at);
+    if (id && !out.has(id)) out.set(id, { id, lastPlayed: ms === null ? null : at, ms: ms ?? 0 });
   }
   return [...out.values()].sort((a, b) => b.ms - a.ms || a.id - b.id);
 }
 
-/** `avatar/v1/game-start-info`: the type the game forces, or null when players choose or the answer is unreadable. */
-export const parseStartType = (resp: unknown): "R6" | "R15" | null => { const t = rec(resp)?.gameAvatarType; return t === "MorphToR6" ? "R6" : t === "MorphToR15" ? "R15" : null; };
-/** `avatar/v1/users/{id}/avatar`: only its type. */
-export const parseAvatarType = (resp: unknown): string | null => str(rec(resp)?.playerAvatarType) || null;
-/** Only when the game forces a type and yours is the other one. */
+/** `avatar/v1/game-start-info`: the avatar type the game forces, null when players choose. */
+export function parseStartType(resp: unknown): "R6" | "R15" | null {
+  const type = rec(resp)?.gameAvatarType;
+  return type === "MorphToR6" ? "R6" : type === "MorphToR15" ? "R15" : null;
+}
+/** `avatar/v1/users/{id}/avatar` */
+export function parseAvatarType(resp: unknown): string | null {
+  const { playerAvatarType: type } = rec(resp) ?? {};
+  return typeof type === "string" && type !== "" ? type : null;
+}
+/** Only when both types are known and differ. */
 export function avatarTypeNote(game: string | null, mine: string | null): string | null {
-  const known = (t: string | null) => t === "R6" || t === "R15";
-  return known(game) && known(mine) && game !== mine ? `This game uses ${game}, so your ${mine} avatar will change while you play.` : null;
+  const clash = (game === "R6" && mine === "R15") || (game === "R15" && mine === "R6");
+  return clash ? `This game turns every avatar into ${game}. Yours is ${mine}, so it looks different, but only while you play.` : null;
 }
 
-/** A picture's description worth showing: not empty and not just the game's own name. */
+/** A picture's description in one line, "" when it says nothing: Roblox puts the game's name there when the creator wrote none. */
 export function usefulAlt(alt: string | null | undefined, gameName: string | null | undefined): string {
-  const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim(), a = clean(alt);
-  return a.toLowerCase() === clean(gameName).toLowerCase() ? "" : a.slice(0, 1000);
+  const line = (alt ?? "").replace(/\s+/g, " ").trim(), bare = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+  return bare(line) === bare(gameName ?? "") ? "" : clip(line, 1000); // a long paragraph; more would cover the picture
 }

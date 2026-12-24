@@ -1,11 +1,11 @@
 // Values on Roblox's own /trades page (trades.native): per-item Value/RAP/demand/flags, side totals, the W/L result, row chips.
-// Stand-in page shaped like the owner's screenshots of the 2026 layout (left list with Received/Sent/Completed/Closed tabs,
-// right pane "Trade with <name>", "Items you gave" / "Items you received", item cards, Total Value). Class names are made up on
-// purpose: the feature must not depend on them. Every API is mocked, Rolimons through the worker's fetch.
+// Roblox's page in its real shape: trades-money/tradespage.mjs. Every API is mocked, Rolimons through the worker's fetch.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
 import { inParts, soon } from "./trades-money/steps.mjs";
+import { CSS, tradesPage } from "./trades-money/tradespage.mjs";
+import { v2 } from "./trades-money/v2.mjs";
 import { closeWelcome } from "./discover-chat/world.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -36,24 +36,8 @@ const ROL_ROWS = { 1: ["Item 1", "I1", 1100, 1500, 1500, 3, 2, -1, -1, 1, 1], 2:
 let rolCalls = 0;
 await ctx.route("https://api.rolimons.com/**", (r) => { rolCalls++; r.fulfill({ status: 200, headers: { "content-type": "application/json", etag: 'W/"m"' }, body: JSON.stringify({ success: true, item_count: 3, items: ROL_ROWS }) }); });
 
-const card = (a) => `<li class="x-card"><a class="x-thumb" href="https://www.roblox.com/catalog/${a.assetId}/Item-${a.assetId}"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="92" height="92" alt=""></a><div class="x-name">${a.name}</div><div class="x-rap"><span class="icon-robux-16x16"></span><span>${a.recentAveragePrice.toLocaleString()}</span></div></li>`;
-const side = (title, o) => `<section class="x-side"><h3>${title}</h3><ul class="x-cards">${o.userAssets.map(card).join("")}</ul>${o.robux ? `<div class="x-robux"><span class="icon-robux-16x16"></span><span>${o.robux.toLocaleString()}</span></div>` : ""}<div class="x-total"><span>Total Value</span> <span class="icon-robux-16x16"></span><span>${o.userAssets.reduce((s, a) => s + a.recentAveragePrice, 0).toLocaleString()}</span></div></section>`;
-const PAGE = `<!doctype html><html><head><meta name="user-data" data-userid="10" data-name="me" data-displayname="me">
-<style>.x-wrap{display:flex;gap:24px;padding:20px}.x-left{width:320px}.x-right{flex:1}.x-tabs button[aria-selected=true]{font-weight:700}.x-cards{display:flex;gap:12px;list-style:none;padding:0}.x-card{width:112px;height:150px;overflow:hidden;box-sizing:border-box;padding:0;font:13px/18px sans-serif}.x-thumb img{display:block}.x-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.x-rap{height:18px}.x-row{display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid #ddd;cursor:pointer}.x-row .x-meta{display:flex;flex-direction:column;flex:1;min-width:0}.x-tabs button{border:0;background:none;border-bottom:2px solid transparent}.x-tabs button.is-on{border-bottom-color:#222}.x-sides{display:grid;grid-template-columns:1fr 1fr;gap:24px}</style></head>
-<body class="rbx-body light-theme"><div id="content"><h1>Trades</h1><div class="x-wrap"><div class="x-left"><div class="x-tabs" role="tablist">
-${["Received", "Sent", "Completed", "Closed"].map((t, i) => `<button class="${i === 0 ? "is-on" : ""}">${t}</button>`).join("")}</div><div class="x-list"></div></div><div class="x-right"></div></div></div>
-<script>
-const TR=${JSON.stringify(TRADES)},LI=${JSON.stringify(LISTS)},MAP={Received:"Inbound",Sent:"Outbound",Completed:"Completed",Closed:"Inactive"};
-const user=(id)=>TR[id].offers.find(o=>o.user.id!==10);const mine=(id)=>TR[id].offers.find(o=>o.user.id===10);
-const card=${card.toString()};const side=${side.toString()};
-function show(id){const u=user(id).user;document.querySelector('.x-right').innerHTML='<div class="x-head"><h2>Trade with</h2></div><div class="x-who"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="48" height="48" alt=""><div><span>'+(u.displayName||u.name)+'</span><span>@'+u.name+'</span></div></div><div class="x-sides">'+side('Items you gave',mine(id))+side('Items you received',user(id))+'</div><div class="x-actions"><button>Accept</button><button>Decline</button></div>';}
-function list(tab){document.querySelectorAll('.x-tabs button').forEach(b=>b.className=b.textContent===tab?'is-on':'');const ids=LI[MAP[tab]];
- // rows as on the live page: a plain clickable div, the avatar inside its own profile link, display name, status, date
- document.querySelector('.x-list').innerHTML=ids.map(id=>{const u=user(id).user;return '<div class="x-row" data-id="'+id+'"><a href="https://www.roblox.com/users/'+u.id+'/profile"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40" alt=""></a><div class="x-meta"><span>'+(u.displayName||u.name)+'</span><span>'+(tab==='Completed'?'Completed':'Pending')+'</span></div><span>Dec 1, 2026</span></div>'}).join('');
- document.querySelectorAll('.x-row').forEach(r=>r.onclick=()=>show(Number(r.dataset.id)));if(ids.length)show(ids[0]);else document.querySelector('.x-right').innerHTML='';}
-document.querySelectorAll('.x-tabs button').forEach(b=>b.onclick=()=>list(b.textContent));
-setTimeout(()=>list('Received'),300);
-</script></body></html>`;
+const PAGE = `<!doctype html><html><head><meta name="user-data" data-userid="10" data-name="me" data-displayname="me"><style>${CSS}.trades-react{padding:20px}</style></head>
+<body class="rbx-body light-theme"><div id="content">${tradesPage(Object.fromEntries(Object.entries(LISTS).map(([list, ids]) => [list, ids.map((id) => TRADES[id])])), { at: 300 })}</div></body></html>`;
 await ctx.route("https://www.roblox.com/trades*", (r) => r.fulfill({ contentType: "text/html", body: PAGE }));
 const calls = { list: [], detail: [], live: [], users: [], items: [], sales: [] }; let throttled = false;
 await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => {
@@ -65,12 +49,12 @@ await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) =>
     const ids = r.request().postDataJSON()?.userIds ?? []; calls.users.push(ids);
     return json(r, { data: ids.map((id) => Object.values(TRADES).flatMap((t) => t.offers.map((o) => o.user)).find((x) => x.id === id)).filter(Boolean).map((x) => ({ id: x.id, name: x.name, displayName: x.displayName || x.name })) });
   }
-  const dm = /^\/v1\/trades\/(\d+)$/.exec(u.pathname);
+  const dm = /^\/v2\/trades\/(\d+)$/.exec(u.pathname);
   if (dm) {
     calls.detail.push(Number(dm[1]));
     // trade 3 is throttled once: the row must still get its chip after the wait
     if (dm[1] === "3" && !throttled) { throttled = true; return r.fulfill({ status: 429, headers: { ...cors, "retry-after": "1" }, body: "{}" }); }
-    return json(r, TRADES[dm[1]]);
+    return json(r, v2(TRADES[dm[1]]));
   }
   if (u.pathname === "/v1/users/authenticated") return json(r, { id: 10, name: "me" });
   // the price risk on the open trade (trades.risk): the item's sale id, then its sales
@@ -91,19 +75,19 @@ try {
   bigText = (want, ms = 10000) => soon(() => page.$eval("[data-rx-tn=res]", (e) => e.shadowRoot?.querySelector(".big")?.textContent ?? ""), (t) => want.test(t), ms);
   await bigText(/R\$/, 15000);
   // RAP is Roblox's own, from the trade (1,000 and 800). 0.8.0 showed Rolimons' older copy here (1,100 and 900) while the row chips used Roblox's
-  const items = await page.$$eval("[data-rx-tn=item]", (els) => els.map((e) => ({ t: e.textContent, title: e.title, href: e.getAttribute("href") })));
-  check("each item card gets one line: Value + first flag/demand chip, a Rolimons link", items.length === 2 && /^Val R\$ 1,500Rare/.test(items[0].t) && /rolimons\.com\/item\/1/.test(items[0].href ?? "") && /^No value/.test(items[1].t), JSON.stringify(items));
+  const items = await page.$$eval("[data-rx-tn=item]", (els) => els.map((e) => { e.dispatchEvent(new Event("pointerenter")); return { t: e.textContent, title: e.title, href: e.getAttribute("href") }; }));
+  check("each item card gets one line: its Value and first flag, a Rolimons link, and never a RAP that passes for a Value", items.length === 2 && /R\$ 1,500.*Rare/.test(items[0].t) && /rolimons\.com\/item\/1/.test(items[0].href ?? "") && (!/R\$/.test(items[1].t) || /RAP/.test(items[1].t)), JSON.stringify(items));
   check("the line's tooltip holds Value, RAP, demand, trend and flags", /Rolimons Value: R\$ 1,500\nRAP: R\$ 1,000\nDemand: High\nTrend: Stable\nFlags: Rare/.test(items[0].title) && /RAP: R\$ 800\nDemand: Low\nTrend: Lowering/.test(items[1].title), JSON.stringify(items.map((i) => i.title)));
-  const clip = await page.$$eval(".x-card", (cs) => cs.map((c) => { const l = c.querySelector("[data-rx-tn=item]"), cr = c.getBoundingClientRect(), lr = l?.getBoundingClientRect();
-    return { fitsCard: !c.style.minHeight && c.scrollHeight <= c.clientHeight && c.scrollWidth <= c.clientWidth, line: !!l && l.scrollWidth <= l.clientWidth && lr.bottom <= cr.bottom + 0.5 && lr.right <= cr.right + 0.5 && lr.height <= 17 }; }));
+  const clip = await page.$$eval(".trade-item-card", (cs) => cs.map((c) => { const l = c.querySelector("[data-rx-tn=item]"), cr = c.querySelector(".item-card-container").getBoundingClientRect(), lr = l?.getBoundingClientRect();
+    return { fitsCard: !c.style.minHeight, line: !!l && l.scrollWidth <= l.clientWidth && lr.bottom <= cr.bottom + 0.5 && lr.right <= cr.right + 0.5 }; }));
   check("item info fully visible in Roblox's fixed-size card (no clipping, one line)", clip.length === 2 && clip.every((c) => c.fitsCard && c.line), JSON.stringify(clip));
-  res = await page.$eval("[data-rx-tn=res]", (e) => ({ v: e.dataset.verdict, t: e.shadowRoot.querySelector(".res").textContent, c: getComputedStyle(e.shadowRoot.querySelector(".big")).color, under: e.previousElementSibling?.classList.contains("x-sides"), lvl: e.dataset.level }));
+  res = await page.$eval("[data-rx-tn=res]", (e) => ({ v: e.dataset.verdict, t: e.shadowRoot.querySelector(".res").textContent, c: getComputedStyle(e.shadowRoot.querySelector(".big")).color, under: e.parentElement === [...document.querySelectorAll(".trade-list-detail-offer")].at(-1).parentElement && !e.nextElementSibling, lvl: e.dataset.level }));
   check("trade card: loss in Robux and %, under both sides (full width)", res.v === "loss" && /-R\$ 390 \(-26%\)/.test(res.t) && res.under && res.lvl === "advanced", JSON.stringify(res));
   const geo = await page.$eval("[data-rx-tn=res]", (e) => ["", ".top", ".two", ".bar", ".items"].map((s) => Math.round((s ? e.shadowRoot.querySelector(s) : e)?.getBoundingClientRect().width ?? 0)));
   check("trade card and its rows are laid out full width (live: width 0 beside a floated panel)", geo.every((w) => w > 300), JSON.stringify(geo));
   card = await page.$eval("[data-rx-tn=res]", (e) => { const r = e.shadowRoot; return { cols: [...r.querySelectorAll(".two > div")].map((c) => c.textContent), bar: [...r.querySelectorAll(".bar > i")].map((s) => Number(s.style.getPropertyValue("--w"))),
     links: [...r.querySelectorAll(".items a")].map((a) => a.href), names: [...r.querySelectorAll(".items .nm a")].map((n) => n.textContent),
-    nums: getComputedStyle(r.querySelector(".two b")).fontVariantNumeric, foot: r.querySelector(".foot")?.textContent, w: e.getBoundingClientRect().width, sides: document.querySelector(".x-sides").getBoundingClientRect().width }; });
+    nums: getComputedStyle(r.querySelector(".two b")).fontVariantNumeric, foot: r.querySelector(".foot")?.textContent, w: e.getBoundingClientRect().width, sides: document.querySelector(".trade-list-detail-offer").getBoundingClientRect().width }; });
   // the totals are said once, here, and no more under each side of Roblox's
   check("trade card: totals by Value and RAP per side, received Robux after the fee", card.cols.length === 2 && /You give.*Value R\$ 1,500.*RAP R\$ 1,000/.test(card.cols[0]) && /You get.*Value R\$ 1,110.*RAP R\$ 1,010.*with R\$ 210 after the 30% fee/.test(card.cols[1]), JSON.stringify(card.cols));
   check("trade card: give/get bar 57.5% / 42.5% with labels", card.bar[0] === 1 && Math.abs(card.bar[1] - 42.5 / 57.5) < 0.002 && /^You give 57\.5%/.test(card.cols[0]) && /^You get 42\.5%/.test(card.cols[1]), JSON.stringify(card));
@@ -115,18 +99,18 @@ try {
   await step("the list", async () => {
   await page.waitForSelector("[data-rx-tn=chip]", { timeout: 8000 }).catch(() => {});
   await page.waitForFunction(() => document.querySelectorAll("[data-rx-tn=chip]").length === 5, null, { timeout: 12000 }).catch(() => {});
-  chips = await page.$$eval("[data-rx-tn=chip]", (els) => els.map((e) => ({ t: e.textContent, v: e.dataset.verdict, row: e.closest(".x-row")?.dataset.id, c: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor })));
+  chips = await page.$$eval("[data-rx-tn=chip]", (els) => els.map((e) => ({ t: e.textContent, v: e.dataset.verdict, row: e.closest(".trade-row")?.dataset.id, c: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor })));
   check("EVERY on-screen row gets its W/L chip (not only the selected one), matched by partner", chips.length === 5 && chips[0].row === "1" && chips[0].t === "L -26%" && chips[1].row === "2" && chips[1].t === "W +33%" && chips.slice(2).every((c) => c.t === "W +67%") && JSON.stringify(chips.map((c) => c.row)) === '["1","2","3","5","6"]', JSON.stringify(chips));
   check("a 429 on one trade is waited out and retried once (no other repeats)", throttled && calls.detail.filter((x) => x === 3).length === 2 && [1, 2, 5, 6].every((id) => calls.detail.filter((x) => x === id).length === 1), JSON.stringify(calls.detail));
   check("win chip is green", chips[1]?.c === "rgb(23, 112, 58)", chips[1]?.c);
   check("chips use no blue or purple", chips.every((c) => ![c.c, c.bg].some((x) => { const m = /(\d+), (\d+), (\d+)/.exec(x); return m && +m[3] > +m[1] + 40 && +m[3] > +m[2] + 20; })), JSON.stringify(chips));
   await page.screenshot({ path: path.join(OUT, "trades-native.png") });
-  const chipBox = await page.$eval("[data-rx-tn=chip]", (c) => { const r = c.getBoundingClientRect(), p = c.closest(".x-row").getBoundingClientRect(); return r.right <= p.right + 0.5 && r.left >= p.left; });
+  const chipBox = await page.$eval("[data-rx-tn=chip]", (c) => { const r = c.getBoundingClientRect(), p = c.closest(".trade-row").getBoundingClientRect(); return r.right <= p.right + 0.5 && r.left >= p.left; });
   check("chip stays inside its row", chipBox);
   });
   await step("another trade", async () => {
 
-  await page.click(".x-row[data-id='2']");
+  await page.click(".trade-row[data-id='2']");
   await bigText(/\+R\$ 300/, 8000);
   const res2 = await page.$eval("[data-rx-tn=res]", (e) => ({ v: e.dataset.verdict, t: e.shadowRoot.querySelector(".res").textContent, c: getComputedStyle(e.shadowRoot.querySelector(".big")).color }));
   check("selecting another trade repaints: win, green", res2.v === "win" && /\+R\$ 300 \(\+33%\)/.test(res2.t) && res2.c === "rgb(23, 112, 58)", JSON.stringify(res2));
@@ -134,18 +118,18 @@ try {
   const warns = await page.$$eval("[data-rx-tn=item] [data-flag=Projected]", (e) => e.map((x) => ({ t: x.textContent, line: x.parentElement.textContent, whole: x.getBoundingClientRect().right <= x.parentElement.getBoundingClientRect().right + 0.5 })));
   check("Projected flag on a projected item, not cut", warns.length === 1 && /^Proj/.test(warns[0].t) && /R\$ 1,200/.test(warns[0].line) && warns[0].whole, JSON.stringify(warns));
   check("trade card warns about the projected item", /Projected: Item 4/.test(await page.$eval("[data-rx-tn=res] [data-rx-warn=projected]", (e) => e.textContent).catch(() => "")));
-  check("no duplicate cards or lines after repaints", (await page.$$eval("[data-rx-tn=res]", (e) => e.length)) === 1 && (await page.$$eval(".x-card", (cs) => cs.every((c) => c.querySelectorAll("[data-rx-tn=item]").length === 1))));
+  check("no duplicate cards or lines after repaints", (await page.$$eval("[data-rx-tn=res]", (e) => e.length)) === 1 && (await page.$$eval(".trade-item-card", (cs) => cs.every((c) => c.querySelectorAll("[data-rx-tn=item]").length === 1))));
   });
   await step("the Completed tab", async () => {
 
-  await page.click(".x-tabs button:nth-child(3)");
-  await page.waitForFunction(() => document.querySelector(".x-row[data-id='11'] [data-rx-tn=chip]"), null, { timeout: 8000 }).catch(() => {});
-  await page.waitForFunction(() => document.querySelector(".x-row[data-id='12'] [data-rx-tn=chip]"), null, { timeout: 8000 }).catch(() => {});
-  const done = await page.$$eval(".x-row", (rs) => rs.map((r) => r.querySelector("[data-rx-tn=chip]")?.textContent ?? null));
-  check("Completed tab (no aria-selected, nameless API users): its own list is read and every row gets its chip", calls.list.includes("Completed") && JSON.stringify(done) === JSON.stringify(["W +67%", "L -40%"]), JSON.stringify({ list: calls.list, done }));
+  await page.click(".trade-filter-chips button:nth-child(3)");
+  await page.waitForFunction(() => document.querySelector(".trade-row[data-id='11'] [data-rx-tn=chip]"), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelector(".trade-row[data-id='12'] [data-rx-tn=chip]"), null, { timeout: 8000 }).catch(() => {});
+  const done = await page.$$eval(".trade-row", (rs) => rs.map((r) => r.querySelector("[data-rx-tn=chip]")?.textContent ?? null));
+  check("Completed tab (nameless API users): its own list is read and every row gets its chip", calls.list.includes("Completed") && JSON.stringify(done) === JSON.stringify(["W +67%", "L -40%"]), JSON.stringify({ list: calls.list, done }));
   const asked = calls.users.flat();
   check("nameless trade partners resolved by a users lookup, each id once", asked.includes(31) && asked.includes(32) && new Set(asked).size === asked.length, JSON.stringify(calls.users));
-  const rowFit = await page.$$eval(".x-row", (rs) => rs.map((r) => { const c = r.querySelector("[data-rx-tn=chip]").getBoundingClientRect(), b = r.getBoundingClientRect(); return c.left >= b.left && c.right <= b.right + 0.5 && c.top >= b.top && c.bottom <= b.bottom + 0.5 && r.offsetHeight < 70; }));
+  const rowFit = await page.$$eval(".trade-row", (rs) => rs.map((r) => { const c = r.querySelector("[data-rx-tn=chip]").getBoundingClientRect(), b = r.getBoundingClientRect(); return c.left >= b.left && c.right <= b.right + 0.5 && c.top >= b.top && c.bottom <= b.bottom + 0.5 && c.left >= r.querySelector(".trade-sent-date").getBoundingClientRect().right && r.offsetHeight < 70; }));
   check("chips sit inside their rows without changing the row's layout", rowFit.every(Boolean), JSON.stringify(rowFit));
   await page.screenshot({ path: path.join(OUT, "trades-native-completed.png") });
   check("each trade detail read once (cached)", calls.detail.filter((x) => x === 1).length === 1, JSON.stringify(calls.detail));

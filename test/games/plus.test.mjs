@@ -11,7 +11,7 @@ const items = m.normalizePasses([
 ]);
 
 // ── Plus price ──
-const tier10 = { pct: 10, assumed: false, source: "setting", member: true, label: "Plus 10% (your setting)" };
+const tier10 = { pct: 10, assumed: false, member: false, label: "" };
 assert.equal(m.plusFor(items[0], tier10).plus, 270, "300 -> 270");
 assert.equal(m.plusFor(items[0], tier10).save, 30);
 assert.equal(m.plusFor(items[0], null), null, "no tier -> nothing");
@@ -20,6 +20,8 @@ assert.equal(m.plusFor(items[1], tier10), null, "owned pass (price 50) gets no P
 assert.equal(m.plusFor({ ...items[1], owned: false }, tier10).plus, 45, "same pass unowned: 50 -> 45");
 assert.equal(m.plusFor(items[3], tier10).plus, 80, "already discounted by Roblox: not discounted twice");
 assert.equal(m.plusFor(items[3], tier10).applied, true);
+assert.equal(m.plusFor(items[0], { ...tier10, member: true }), null, "a member's pass that Roblox did not cut has no discount");
+assert.equal(m.plusFor(items[3], { ...tier10, member: true }).applied, true);
 assert.equal(m.plusFor(m.normalizePasses([pass({ id: 20, price: 0, userBasePriceInRobux: 0 })])[0], tier10), null, "free -> nothing");
 assert.equal(m.plusFor(m.normalizePasses([pass({ id: 21, price: 2_000_000, userBasePriceInRobux: 2_000_000 })])[0], tier10), null, "over 1,000,000 -> nothing");
 assert.equal(m.plusFor(items[0], { ...tier10, pct: 20 }).plus, 240);

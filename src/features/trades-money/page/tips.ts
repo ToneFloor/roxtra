@@ -2,10 +2,10 @@
 // out at each hover, and shown only if the pointer is still there. Nothing on the page is changed. What streamer mode masks can't be
 // pointed at; the balance is checked here too.
 import { h, hides, type Ctx } from "../../../core";
+import { robux } from "../../../core/format";
 import { tooltip } from "../../../ui/float.shared";
 import { convert, currencyOk, describe, isMode, parseRobuxAmount } from "../money/fiat";
 import { devexRate } from "../money/devex";
-import { robux } from "../money/format";
 import { viewer, whoIs } from "../net";
 import { balance } from "../transactions/api";
 
@@ -33,7 +33,7 @@ export async function words(ctx: Ctx, { el, mine }: Omit<Found, "at">): Promise<
   const none = { text: "", money: "" };
   if (!mine) return hides("robux") && el.id === "nav-funds-balance" ? none : worth(ctx, parseRobuxAmount(el.textContent));
   if (hides("robux")) return none;
-  const uid = ctx.get("ui.robuxExact") ? viewer() ?? await whoIs(ctx) : null, n = uid ? await balance(ctx, uid).catch(() => null) : null;
+  const uid = ctx.get("ui.robuxExact") ? viewer() ?? await whoIs(ctx).catch(() => null) : null, n = uid ? await balance(ctx, uid).catch(() => null) : null;
   const said = await worth(ctx, n !== null ? { value: n, approx: false } : parseRobuxAmount((el.querySelector("#nav-robux-amount,#nav-robux-balance") ?? el).textContent));
   if (hides("robux") || (uid && (viewer() ?? uid) !== uid)) return none; // switched on, or another account, while we asked
   return n === null ? said : { text: `${robux(n)}${said.text && `. Worth ${said.text}`}`, money: said.money };

@@ -12,7 +12,8 @@ const fake = async (url, init = {}) => { calls.push({ url: String(url), headers:
 const res = (status, body, h = {}) => ({ status, headers: { get: (k) => h[k.toLowerCase()] ?? null }, text: async () => JSON.stringify(body) });
 // changed: a saved table is answered at once and refreshed behind it, so `run` asks once more after the refresh
 const run = async (ids, now) => { let work; const ask = () => rolimonsRows(ids, { fetch: fake, now, behind: (p) => { work = p; } }), first = await ask(); if (!work) return first; await work; return ask(); };
-const wipe = () => { for (const k of Object.keys(d)) delete d[k]; calls = []; forget(); };
+const wipe = () => { for (const k of Object.keys(d)) delete d[k]; caches.files.clear(); calls = []; forget(); };
+const saved = async () => { const [file] = caches.files.values(); return file?.clone().json(); };
 
 // 1. nothing asked (no ids) -> no network, ever
 wipe(); behave = () => res(200, table, { etag: 'W/"1"' });
@@ -31,6 +32,12 @@ for (let i = 0; i < 20; i++) await run([1, 2, 999], T + i * 20_000);
 assert.equal(calls.length, 1, "20 asks in 6 minutes: still one fetch");
 r = await run([1, 2, 999], T + 6 * M);
 assert.deepEqual(Object.keys(r.rows).sort(), ["1", "2"]);
+
+// 3b. older than six hours: the page waits for the new prices. If they don't come, the old ones, marked as old
+wipe(); behave = () => res(200, table, { etag: "e" }); await run([1], T);
+const newer = structuredClone(table), old = (now) => rolimonsRows([1], { fetch: fake, now, behind: () => assert.fail("nothing goes on behind an answer that waited") }); newer.items[1][3] = 900;
+behave = () => res(500, {}); r = await old(T + 7 * 60 * M); assert.deepEqual([r.rows[1][3], r.stale, r.fetchedAt], [200, true, T]);
+behave = () => res(200, newer, { etag: "f" }); r = await old(T + 9 * 60 * M); assert.deepEqual([r.rows[1][3], r.stale], [900, false], "breaks if a day-old price is the first thing seen");
 
 // 4. concurrent asks share one request
 wipe(); let n = 0; behave = async () => { n++; await new Promise((x) => setTimeout(x, 20)); return res(200, table, { etag: "e" }); };
@@ -67,12 +74,17 @@ for (const code of [429, 403]) {
 wipe(); behave = () => res(200, table, { etag: "e" }); await run([1], T); forget();
 r = await run([1, 2], T + M); assert.equal(calls.length, 1); assert.deepEqual(Object.keys(r.rows).sort(), ["1", "2"]);
 
+// 8b. The table is never a storage key: each write of one goes to every open Roblox tab (11 ms each). The one 1.0.1 left there is used until the next download, then gone.
+assert.deepEqual([Object.keys(d), await saved()], [["rx.rol.meta"], table.items]);
+caches.files.clear(); forget(); d["rx.rol.items"] = { 7: ["Old", "", 1, 1, 1] };
+assert.deepEqual(Object.keys((await run([7], T + 2 * M)).rows), ["7"]); await run([1], T + 10 * M); assert.deepEqual([d["rx.rol.items"], await saved()], [undefined, table.items]);
+
 // 9. first fetch fails and nothing is stored -> ok:false (the panel shows RAP only)
 wipe(); behave = () => res(500, null);
 assert.deepEqual(await run([1], T), { ok: false });
 // a garbage 200 is not stored
 wipe(); behave = () => res(200, { success: false });
-assert.deepEqual(await run([1], T), { ok: false }); assert.equal(d["rx.rol.items"], undefined);
+assert.deepEqual(await run([1], T), { ok: false }); assert.equal(await saved(), undefined);
 // 304 with nothing stored (should not happen) is treated as a failure, not as success
 wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok: false });
 
@@ -97,16 +109,16 @@ wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok:
     r = await run([1, 2], T + 10 * M);
     assert.equal(calls.length, 2, "the bad answer was fetched");
     assert.deepEqual([r.ok, r.stale, Object.keys(r.rows).sort()], [true, true, ["1", "2"]], `bad table ${k}: last good copy served, marked stale`);
-    assert.deepEqual(d["rx.rol.items"], table.items, `bad table ${k++}: storage keeps the good table`);
+    assert.deepEqual(await saved(), table.items, `bad table ${k++}: the good table stays saved`);
     assert.equal(d["rx.rol.meta"].etag, "e", "the bad answer's ETag is not kept");
   }
   // a declared body far past the cap is not even parsed
   wipe(); let parsed = false;
   behave = () => ({ status: 200, headers: { get: (h) => (h.toLowerCase() === "content-length" ? String(64 * 1024 * 1024) : null) }, text: async () => { parsed = true; return JSON.stringify(table); } });
-  assert.deepEqual(await run([1], T), { ok: false }); assert.equal(parsed, false); assert.equal(d["rx.rol.items"], undefined);
+  assert.deepEqual(await run([1], T), { ok: false }); assert.equal(parsed, false); assert.equal(await saved(), undefined);
 }
 
-// 11. one player (profile pill): cached 10 min incl. misses, no cookies, a 429 pauses everything, bad ids never reach the network
+// 11. one player (profile pill): cached 10 min incl. misses but no failures, no cookies, a 429 pauses everything, bad ids never reach the network
 {
   const player = { success: true, name: "x", value: 500, rap: 300, privacy_enabled: false, terminated: false };
   const runP = (id, now) => rolimonsPlayer(id, { fetch: fake, now });
@@ -118,8 +130,11 @@ wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok:
   assert.equal(await runP("x", T), null); assert.equal(await runP(-1, T), null); assert.equal(calls.length, 2, "bad ids: no request");
   wipe(); behave = () => res(200, { ...player, privacy_enabled: true });
   assert.equal(await runP(7, T), null); assert.equal(await runP(7, T + M), null); assert.equal(calls.length, 1, "a miss is cached too");
-  wipe(); behave = () => res(500, {});
-  assert.equal(await runP(8, T), null); assert.equal(calls.length, 1);
+  // a failure is no "nothing": the next visit asks again, and gets the value (it was gone for 10 minutes, also after a reload)
+  for (const [what, fail] of [["a 500", () => res(500, {})], ["no connection", () => { throw new TypeError("Failed to fetch"); }], ["half an answer", () => new Response('{"success":tr')], ["far too much", () => new Response(" ".repeat(200_000))]]) {
+    wipe(); behave = fail; assert.equal(await runP(8, T), null, what); assert.equal(calls.length, 1, what);
+    behave = () => res(200, player); assert.deepEqual(await runP(8, T + 1000), { value: 500, rap: 300 }, `after ${what}`);
+  }
   wipe(); behave = () => res(429, {}, { "retry-after": "60" });
   assert.equal(await runP(9, T), null); assert.equal(await runP(10, T + 20 * M), null); assert.equal(calls.length, 1, "429: nothing for 30 minutes, for every player and the item table");
   behave = () => res(200, player); assert.deepEqual(await runP(10, T + 31 * M), { value: 500, rap: 300 });

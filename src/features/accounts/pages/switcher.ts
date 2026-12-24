@@ -37,10 +37,8 @@ const box = root.box, wait = () => h("li", { class: "wait", "aria-hidden": "true
 box.append(h("div", { class: "v" }, h("div", { class: "scroll" }, h("ul", { "aria-label": "Saved accounts", "aria-busy": "true" }, wait(), wait(), wait())))); // until the worker answers
 
 const close = () => parent.postMessage({ rxAcct: 1, close: true }, WWW);
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") close();
-  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); // the key that opened the window may still be down
-}, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented) close(); }); // a question on top takes the first Escape for itself
+document.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); }, true); // the key that opened the window may still be down
 
 // The page around this frame can fade it or lay something over it, and only the browser can tell (Firefox can't: there it counts as seen).
 // A press that signs somebody in or out counts as it is only while all of the window is plainly visible. Otherwise the kit's confirm asks first.
@@ -119,16 +117,17 @@ function list(): Drawn {
   return { kind: "list", el, update };
 }
 function lock(): Drawn {
-  let send: (pass: string) => Promise<void> = async () => {};
-  const go = () => void send(pass.input.value), pass = textField({ label: "Passphrase", type: "password", onSubmit: go, onInput: () => pass.set({ error: null }) });
+  let send: (pass: string) => Promise<void> = async () => {}, sent = "";
+  const go = () => void send(sent = pass.input.value), pass = textField({ label: "Passphrase", type: "password", onSubmit: go, onInput: () => pass.set({ error: null }) });
   pass.input.setAttribute("data-ax", "pass");
   const ok: Action = { label: "Unlock", main: true, run: async () => go() }, end = h("div");
   const el = h("div", { class: "v" }, h("div", { class: "lock" }, pass.el), end);
   return { kind: "lock", el, first: pass.input, update(v) {
     if (v.kind !== "lock") return;
-    send = v.unlock; pass.set({ error: v.error || null });
+    const error = pass.input.value === sent ? v.error : ""; // typed on since: nobody has checked that yet
+    send = v.unlock; pass.set({ error: error || null });
     end.replaceChildren(foot([ok, ...v.actions], true));
-    if (v.error) (pass.input as HTMLInputElement).select();
+    if (error) (pass.input as HTMLInputElement).select();
   } };
 }
 /** The text with its account names masked. */
@@ -163,10 +162,10 @@ function busy(on: boolean, at: Action | Row | null): void {
   const el = drawn?.el;
   if (!on || !el) return;
   const li = at && "who" in at ? lines.get(at) : undefined, b = at && !("who" in at) ? buttons.get(at) : at === null && drawn?.kind === "lock" ? [...buttons].find(([a]) => a.label === "Unlock")?.[1] : undefined;
-  const line = li ? progress({ label: "Switching", value: null }).el : null;
+  const line = li ? progress({ label: "Switching", value: null }).el : null, rest = [...buttons.values()].filter((x) => x !== b && x.el.id !== "manage"); // "Back" would look like a way to stop it
   if (line) { li!.append(line); li!.setAttribute("data-at", ""); }
-  el.setAttribute("data-busy", ""); b?.set({ busy: true });
-  working = () => { el.removeAttribute("data-busy"); li?.removeAttribute("data-at"); line?.remove(); b?.set({ busy: false }); };
+  el.setAttribute("data-busy", ""); b?.set({ busy: true }); for (const x of rest) x.set({ disabled: true });
+  working = () => { el.removeAttribute("data-busy"); li?.removeAttribute("data-at"); line?.remove(); b?.set({ busy: false }); for (const x of rest) x.set({ disabled: false }); };
 }
 
 // ── the secret, then the list ──

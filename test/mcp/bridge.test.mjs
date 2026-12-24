@@ -188,6 +188,8 @@ test("the helper is away: the panel can tell, and Disconnect holds", async () =>
   env.storage.set("mcp.connected", true);
   const status = ask(env, { type: "rx-mcp", op: "status" }); await tick(); env.ports.at(-1).disconnect();
   assert.deepEqual([(await status).ok, (await status).waiting], [false, true]);
+  const port = await openConnected(env), late = ask(env, { type: "rx-mcp", op: "status" }); await tick(); port.disconnect();
+  assert.equal((await late).waiting, true, "also when it goes silent on an open connection: the button must stay Disconnect");
   const off = ask(env, { type: "rx-mcp", op: "disconnect" }); await tick(); env.ports.at(-1).disconnect();
   assert.deepEqual(await off, { ok: true, connected: false, hasReport: true, takenAt: null });
   assert.equal(env.storage.get("mcp.connected"), false);
@@ -345,10 +347,11 @@ test("live RPC stops on login change and limits UTF-8 output size", async () => 
 test("a queued write cannot start during the final request timeout window", async t => {
   const env = makeEnv();
   env.chrome.cookies = { get: async () => null };
-  const timeout = AbortSignal.timeout.bind(AbortSignal);
-  t.mock.method(AbortSignal, "timeout", ms => ms === 90_000 ? AbortSignal.abort() : timeout(ms));
+  const now = Date.now.bind(Date); let late = 0;
+  t.mock.method(Date, "now", () => now() + late);
   const network = t.mock.method(globalThis, "fetch", async () => Response.json({}));
   env.roblox = async (_, params, request) => {
+    late = 91_000; // breaks if only a timer is looked at: it sleeps with the computer
     await request("https://groups.roblox.com/", { method: "PATCH" });
     return { ok: true, data: {} };
   };

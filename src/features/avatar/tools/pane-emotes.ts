@@ -14,11 +14,11 @@ import { failed, picture } from "../view.shared";
 import { moreEmotes, type Emotes } from "./ownedPage";
 import type { Pane } from "./panel";
 
-const slotsNow = (life: Life): Promise<EmoteSlots> => read(life, AVATAR_URL, { parse: readEmotes, fresh: true, private: true, retry: false });
+const slotsNow = (life: Life): Promise<EmoteSlots> => read(life, AVATAR_URL, { parse: readEmotes, fresh: true, private: true, retry: false, hidden: true });
 
 export const pane: Pane = (ctx, d) => {
   const kept = d.keep("emotes", () => ({ saved: null as EmoteSlots | null, draft: null as EmoteSlots | null })), owned = d.keep<Emotes>("owned-emotes", () => ({ rows: [], next: "" }));
-  const grid = h("div", { class: "slots", role: "group", "aria-label": "Emote slots" }, skeleton("box", { height: 160 })), note = h("p", { class: "small muted", role: "status" }), foot = h("div");
+  const grid = h("div", { class: "slots", role: "group", "aria-label": "Emote slots" }), note = h("p", { class: "small muted", role: "status" }), foot = h("div");
   const go = button({ label: "Review and save", kind: "primary", disabled: true, onPress: () => { void save(); } }), reset = button({ label: "Undo changes", kind: "quiet", disabled: true, onPress: () => { kept.draft = kept.saved; draw(); } });
   let at = 1;
   const rows = list<Emote>({ label: "Your emotes", items: [], key: (e) => String(e.assetId), rowHeight: 64, signal: ctx.signal, row: (e) => {
@@ -45,6 +45,7 @@ export const pane: Pane = (ctx, d) => {
     rows.items(owned.rows); rows.refresh();
   }
   async function load(): Promise<void> {
+    grid.replaceChildren(skeleton("box", { height: 160 }));
     try { const s = await slotsNow(ctx); kept.saved = s; kept.draft = s; const free = s.findIndex((x) => !x); at = free >= 0 ? free + 1 : 1; draw(); }
     catch (e) { if (!ctx.signal.aborted) grid.replaceChildren(failed("Couldn't load your emote slots.", e, () => { void load(); })); }
   }

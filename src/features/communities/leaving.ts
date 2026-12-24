@@ -1,12 +1,21 @@
-// Which communities can be left in one go. No page, no network.
-// Adapted from RoValra (GPL-3.0) features/groups/bulkLeave.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Leaving communities, the rules: what may be offered, what is really left, and on which page.
+import { byName } from "../../core/format";
 import type { Mine } from "./list";
 
 export type Leaving = { readonly id: number; readonly name: string; readonly role: string };
-/** Never one you own, by rank or because Roblox names you as the owner, and none where Roblox did not say. */
-export const leaveCandidates = (all: Iterable<Mine>): Leaving[] => [...all].filter((g) => g.owned === false).map(({ id, name, role }) => ({ id, name, role })).sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
-/** What will be left. Only ever taken from the candidates, so nothing else can slip in. */
-export const resolveLeave = (picked: Iterable<number>, from: readonly Leaving[]): Leaving[] => { const want = new Set(picked); return from.filter((c) => want.has(c.id)); };
-/** The bare list, /communities, not one community. */
-export const isListPath = (path: string): boolean => /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/(?:communities|groups)\/?$/i.test(path);
+
+/** ms between two requests: leaving can't be undone, and at 40 a minute a long run stays clear of Roblox's limit. */
 export const LEAVE_GAP = 1500;
+
+/** Only communities Roblox says someone else owns. `null` is unknown, so it is not offered. */
+export const leaveCandidates = (all: Iterable<Mine>): Leaving[] => [...all].filter((c) => c.owned === false)
+  .map(({ id, name, role }) => ({ id, name, role })).sort((a, b) => byName(a.name, b.name) || a.id - b.id);
+
+/** A fixed list, out of the offered ones only: later ticks change nothing in it. */
+export function resolveLeave(picked: Iterable<number>, from: readonly Leaving[]): Leaving[] {
+  const ids = new Set(picked);
+  return from.filter((c) => ids.has(c.id));
+}
+
+/** /communities or /groups, with or without a language in front. Not one community, not its settings. */
+export const isListPath = (path: string): boolean => /^(\/[a-z]{2,3}(-[a-z0-9]{2,4})?)?\/(communities|groups)\/?$/i.test(path);

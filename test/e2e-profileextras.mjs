@@ -1,4 +1,4 @@
-// Profile extras: friendship duration, the Rolimon's graph link and Roblox's About dialog.
+// Profile extras: friendship duration, the Rolimons graph link and Roblox's About dialog.
 // Stand-in page (fixtures/profile.mjs), every Roblox call stubbed, nothing real touched.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
@@ -105,7 +105,8 @@ try {
   check("friendship duration follows the native counts, with exact date on hover; after it only Explore",
     row === "Roblox,Roblox,Roblox,friends,explore" && await stats.count() === 1 && await stats.evaluate(e =>
       e.textContent === "Friends for 1y 1m" && /^Friends since .*\d{4}/.test(e.title)), row);
-  check("no About requests before opening", !state.userDetails && !calls.userGames && !calls.groups && !batches.length);
+  // the communities are asked for once at the start, for the roles under the community tiles (profile/ask.feature.ts); About uses that answer later
+  check("no About requests before opening", !state.userDetails && !calls.userGames && calls.groups === 1 && !batches.length, JSON.stringify({ ...state, ...calls, batches }));
 
   });
   let ok = await part("the About dialog", async () => {
@@ -158,7 +159,7 @@ try {
   // 3. notes: add, persist, reload, other user untouched, clear
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.profile.notes@77": { 42: "secret note by 77" } }); });
   await load(); await about(); await slot("note");
-  check("note shows the placeholder (account 77's note about the same user is not shown)", /Add a private note/.test(await rowText("note")) && !/secret note by 77/.test(await page.$eval("#rx-about", (e) => e.textContent)));
+  check("note shows the placeholder (account 77's note about the same user is not shown)", /Write something about this player/.test(await rowText("note")) && !/secret note by 77/.test(await page.$eval("#rx-about", (e) => e.textContent)));
   await editNote(); await page.fill("#rx-about textarea", "  met in Obby Fun  "); await page.keyboard.press("Control+Enter");
   await page.waitForFunction(() => /met in Obby Fun/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? ""));
   await page.waitForTimeout(300);
@@ -173,7 +174,7 @@ try {
   await page.waitForFunction(() => /<img/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? ""));
   check("note text is text, not HTML", !(await page.$("#rx-about [data-rx=note] img")));
   await editNote(); await page.fill("#rx-about textarea", "   "); await page.keyboard.press("Control+Enter");
-  await page.waitForFunction(() => /Add a private note/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? "")); await page.waitForTimeout(300);
+  await page.waitForFunction(() => /Write something about this player/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? "")); await page.waitForTimeout(300);
   notes = await getNotes();
   check("empty note deletes only this user's note", notes?.["42"] === undefined && notes?.["43"] === "other user", JSON.stringify(notes));
   check("account 77's notes are untouched and no unscoped key was written", (await getNotes(77))?.["42"] === "secret note by 77" && !(await sw.evaluate(async () => "roxtra.profile.notes" in (await chrome.storage.local.get(null)))));
@@ -200,15 +201,15 @@ try {
   const go = (id) => page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded" });
   const graph = page.locator(".user-profile-header > .flex-nowrap + a.rx-stat[data-rx=rolimons]");
   const duration = page.locator(".user-profile-header .flex-nowrap > .rx-stat[data-rx=friends]");
-  await part("Rolimon's line and a disabled Friends link", async () => {
+  await part("Rolimons line and a disabled Friends link", async () => {
   await go(42);
   await page.locator(".user-profile-header a.radius-circle").first().evaluate(a => a.setAttribute("aria-disabled", "true"));
   await graph.waitFor(); await duration.waitFor();
   await page.waitForFunction(() => document.querySelector(".rx-stat[data-rx=friends]")?.getAnimations({ subtree: true }).length === 0); // it fades in
   const friend = await duration.evaluate((e) => ({ text: e.textContent, opacity: getComputedStyle(e).opacity, off: e.parentElement.firstElementChild.getAttribute("aria-disabled") }));
-  check("disabled native Friends stays disabled without dimming the duration", friend.text === "Friends since today" && friend.opacity === "1" && friend.off === "true", JSON.stringify(friend));
+  check("disabled native Friends stays disabled without dimming the duration", friend.text === "New friend today" && friend.opacity === "1" && friend.off === "true", JSON.stringify(friend));
   check("graph between stats and bio has both figures", await graph.evaluate(a =>
-    a.textContent === "Rolimon's value 1,356,466,797 · RAP 432,413,636" && a.href === "https://www.rolimons.com/player/42" &&
+    a.textContent === "Rolimons value R$ 1,356,466,797 · RAP R$ 432,413,636" && a.href === "https://www.rolimons.com/player/42" &&
     a.nextElementSibling.matches("p") && /graph/.test(a.title) && !a.classList.contains("radius-circle")));
   await page.locator(".rx-stat").evaluateAll(es => es.forEach(e => e.remove()));
   await graph.waitFor(); await duration.waitFor(); await explore.waitFor();
@@ -218,24 +219,24 @@ try {
   check("one request for the profile view", rol.calls.length === 1 && rol.calls[0] === "/players/v1/playerinfo/42", rol.calls.join());
   await page.locator(".user-profile-header").screenshot({ path: path.join(OUT, "profile-rolimons.png") });
   });
-  await part("Rolimon's from the cache", async () => {
+  await part("Rolimons from the cache", async () => {
   await setSettings({ "profileExtras.friends": false });
   await go(42); await graph.waitFor();
   check("opening the profile again uses the cached answer: no second request", rol.calls.length === 1, rol.calls.join());
   });
-  await part("Rolimon's: private", async () => {
+  await part("Rolimons: private", async () => {
   rol.mode = "private"; await go(43); await page.waitForTimeout(1200);
   check("private inventory hides the graph", rol.calls.length === 2 && await stats.count() === 0, rol.calls.join());
   });
-  await part("Rolimon's: no answer", async () => {
+  await part("Rolimons: no answer", async () => {
   rol.mode = "fail"; await go(44); await page.waitForTimeout(1200);
   check("Rolimons fails without breaking the page", rol.calls.length === 3 && await stats.count() === 0 && errs.length === 0, rol.calls.join());
   });
-  await part("Rolimon's: RAP alone", async () => {
+  await part("Rolimons: RAP alone", async () => {
   rol.mode = "rap"; await go(46); await graph.waitFor();
-  check("RAP alone is never called value", await graph.textContent() === "Rolimon's RAP 432,413,636");
+  check("RAP alone is never called value", await graph.textContent() === "Rolimons RAP R$ 432,413,636", await graph.textContent());
   });
-  await part("Rolimon's off", async () => {
+  await part("Rolimons off", async () => {
   await setSettings({ "profile.rolimons": false }); rol.mode = "ok"; const r0 = rol.calls.length; await go(45); await page.waitForTimeout(1200);
   check("setting off: no graph, no request", rol.calls.length === r0 && await stats.count() === 0);
   });

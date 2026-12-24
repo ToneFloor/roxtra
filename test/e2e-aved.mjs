@@ -178,7 +178,8 @@ try {
   const lay = await page.evaluate(() => {
     const q = (x) => document.querySelector(x), shown = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
     const V = q("#rx-aved-view"), L = q("#rx-aved-left"), R = q("#rx-aved-right"), inL = (x) => [...L.shadowRoot.querySelectorAll(x)];
-    return { viewIn: V?.parentElement === q(".avatar-thumbnail"), leftAfterRedraw: q(".redraw-avatar").nextElementSibling === L, rightBeforeGrid: R?.nextElementSibling === q(".right-wrapper > .tab-content") && R?.parentElement === q(".right-wrapper"),
+    const room = R?.parentElement; // the room kept for it from the start, so the grid does not jump (staged.feature.ts `slot`)
+    return { viewIn: V?.parentElement === q(".avatar-thumbnail"), leftAfterRedraw: q(".redraw-avatar").nextElementSibling === L, rightBeforeGrid: !!room?.matches("[data-rx-slot]") && room.nextElementSibling === q(".right-wrapper > .tab-content") && room.parentElement === q(".right-wrapper"),
       pic: shown(q("#UserAvatar")), toggle: shown(q("[data-mock=toggle2d3d]")), sliders: shown(q(".section-sliders")), redraw: shown(q(".redraw-avatar")), header: shown(q(".avatar-editor-header")),
       tabs: shown(q("ul#horizontal-tabs")), grid: shown(q("#recent ul.item-cards-stackable")), crumbs: shown(q("#tab-content-top")),
       hidden: [...document.querySelectorAll("[data-rx-aved-hide]")].map((e) => e.id || e.dataset.mock || e.className).join(","),
@@ -235,7 +236,7 @@ try {
   const c0 = { name: await adjust.locator(".what b").innerText(), type: await adjust.locator(".what span").innerText(), giz: await axes.count(),
     cols: await stage.locator("svg line[stroke^='#']").evaluateAll((l) => l.map((e) => e.getAttribute("stroke")).join(",")), modes: await adjust.getByRole("radio").allInnerTexts() };
   check("B card: 'Cool Cap / Hat' with move / turn / resize, Snap, sliders", c0.name === "Cool Cap" && c0.type === "Hat" && c0.modes.join() === "Move,Turn,Resize" && await adjust.getByRole("switch", { name: "Snap to steps" }).isVisible() && await adjust.getByRole("slider", { name: "Left and right", exact: false }).isVisible(), JSON.stringify(c0));
-  check("B gizmo: three move arrows on the hat, X red / Y green / Z blue", c0.giz === 3 && c0.cols === "#e5484d,#30a46c,#3e7bfa", JSON.stringify(c0));
+  check("B gizmo: three move arrows on the hat, X red / Y green / Z blue", c0.giz === 3 && c0.cols.split(",").map((c) => { const p = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return p.indexOf(Math.max(...p)); }).join() === "0,1,2", JSON.stringify(c0));
 
   await stage.evaluate((e) => e.scrollIntoView()); await sleep(200);
   await page.screenshot({ path: path.join(OUT, "aved-gizmo.png") });
@@ -277,7 +278,7 @@ try {
   for (let i = 1; i <= 6; i++) await page.mouse.move(hit.x + hit.ux * 6 * i, hit.y + hit.uy * 6 * i);
   await page.mouse.up(); await sleep(200);
   const x1 = Number(await val("Left and right")), yaw1 = await yaw();
-  check("D dragging the red arrow moves the hat along X (within bounds), the camera does not turn", x1 > x0 && x1 <= 0.25 && yaw1 === yaw0, `${x0} -> ${x1}, yaw ${yaw0} -> ${yaw1}`);
+  check("D dragging the red arrow moves the hat along X (within bounds) and the number goes the way the hat goes on the screen, the camera does not turn", x1 !== x0 && x1 > x0 === hit.ux > 0 && Math.abs(x1) <= 0.25 && yaw1 === yaw0, `${x0} -> ${x1}, arrow ${hit.ux}, yaw ${yaw0} -> ${yaw1}`);
   await press(undo); await sleep(150);
   check("D one Undo takes back the whole drag", Number(await val("Left and right")) === x0, await val("Left and right"));
   await press(redo);
@@ -352,12 +353,13 @@ try {
   const n0 = st.writes.length;
   await save.evaluate((b) => b.click()); await sleep(600);
   check("G an untrusted Save click (script) writes nothing", st.writes.length === n0);
+  const said0 = await status();
   await press(save);
-  await ok("saved", async () => /Saved/.test(await status()));
+  await ok("saved", () => page.evaluate(() => window.__redraws === 1)); // pressed when Roblox has the new look
   said = await status(), w = real(), body = w[0]?.body, hat = body?.assets.find((a) => a.id === 101);
   check("G Save: exactly ONE set-wearing-assets (after the CSRF handshake) with the whole list", w.length === 1 && body.assets.map((a) => a.id).sort((a, b) => a - b).join() === "101,104,106,201,203", JSON.stringify(body?.assets.map((a) => a.id)));
   check("G Save: hat meta = staged position / rotation / scale, clamped (rotation 90 -> 30)", hat && hat.meta.position.Y === 0.2 && hat.meta.rotation.Z === 30 && hat.meta.scale.X === 1.1 && hat.meta.scale.Z === 1.1 && hat.meta.position.X > 0 && hat.meta.position.X <= 0.25, JSON.stringify(hat?.meta));
-  check("G Save: layered tee keeps its order meta; status says saved; Save disabled again", body?.assets.find((a) => a.id === 106)?.meta?.order === 10 && /Saved to your avatar/.test(said) && await save.isDisabled(), said);
+  check("G Save: layered tee keeps its order meta; status says saved; Save disabled again", body?.assets.find((a) => a.id === 106)?.meta?.order === 10 && said !== said0 && /saved/i.test(said) && await save.isDisabled(), said);
   check("G Roblox's Redraw pressed once after the save", (await page.evaluate(() => window.__redraws ?? 0)) === 1);
   check("G no other write route was hit", st.otherWrites.length === 0 && st.outfits.length === 0, st.otherWrites.join(" "));
   });
@@ -379,9 +381,9 @@ try {
   await step("I. Save as new outfit (menu)", async () => {
   await press(btn(left, "Take off Red Fedora"));
   await press(btn(left, "More ways to save"));
-  name = page.getByLabel("Save this look as a new outfit");
+  name = page.getByLabel("Name of the new outfit");
   await shown(name); await name.fill("Test look");
-  await press(page.getByRole("button", { name: "Save outfit", exact: true }));
+  await press(page.getByRole("button", { name: "Save as outfit", exact: true }));
   await ok("outfit saved", async () => /Saved the outfit|refused|did not|couldn't/i.test(await status()), 10000);
   const of = st.outfits.filter((o) => o.csrf);
   check("I Save as new outfit: one v3/outfits/create with the preview's items; the avatar itself not written", of.length === 1 && of[0].body.name === "Test look" && of[0].body.assets.map((a) => a.id).sort().join() === "101,104,106,203" && st.writes.length === n1, `${JSON.stringify(of[0]?.body?.assets?.map((a) => a.id))} ${await status()}`);
@@ -415,7 +417,7 @@ try {
   const off = await untouched(page);
   check("K setting off: Roblox's editor untouched, Advanced is offered under Redraw", !off.ed && off.hid === 0 && off.pic && off.adv && off.tabs, JSON.stringify(off));
   await setSettings({ "avatar.aved": true }); st.avatarFail = true;
-  await open(page); await sleep(4000);
+  await open(page); await sleep(4000); for (let i = 0; i < 40 && !(await untouched(page)).adv; i++) await sleep(500); // a lost first answer is asked for again three times
   const fb = await untouched(page);
   check("K avatar unreadable: nothing mounted, Roblox's picture visible, Advanced offered", !fb.ed && fb.hid === 0 && fb.pic && fb.adv, JSON.stringify(fb));
   st.avatarFail = false;

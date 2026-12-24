@@ -196,8 +196,8 @@ assert.equal(m.parsePercent(""), null);
   // the built-in list: first use creates it, it cannot be renamed or deleted, and it does not use up the 50-list limit
   const first = m.applyPlaylistOp(undefined, { type: "add", id: "bookmarks", item: { universeId: 9, rootPlaceId: 90, name: "Nine" } }, 3);
   assert.deepEqual([first.lists[0].id, first.lists[0].items.length], ["bookmarks", 1]);
-  assert.throws(() => m.applyPlaylistOp(first, { type: "delete", id: "bookmarks" }), /cannot be deleted/);
-  assert.throws(() => m.applyPlaylistOp(first, { type: "rename", id: "bookmarks", name: "Mine" }), /cannot be renamed/);
+  assert.throws(() => m.applyPlaylistOp(first, { type: "delete", id: "bookmarks" }), /can't be deleted/);
+  assert.throws(() => m.applyPlaylistOp(first, { type: "rename", id: "bookmarks", name: "Mine" }), /can't be renamed/);
   let full = first;
   for (let i = 0; i < 50; i++) full = m.applyPlaylistOp(full, { type: "create", name: `L${i}` });
   assert.equal(full.lists.length, 51, "50 own lists plus the built-in one");
@@ -218,7 +218,7 @@ assert.equal(m.parsePercent(""), null);
   st = m.applyHiddenOp(st, { type: "blockCreator", text: "@BadDev" });
   st = m.applyHiddenOp(st, { type: "blockCreator", text: "baddev" });
   assert.deepEqual(st.creators, [{ id: 156, type: "User", name: "" }, { id: 1200769, type: "Group", name: "" }, { id: null, type: null, name: "BadDev" }], "a link gives an id, a name is kept; the same name twice (any case) once");
-  for (const bad of ["", "ab", "https://evil.example/users/1/profile", "x".repeat(80)]) assert.throws(() => m.applyHiddenOp(st, { type: "blockCreator", text: bad }), /Paste a profile/, bad);
+  for (const bad of ["", "ab", "https://evil.example/users/1/profile", "https://www.roblox.com/users/0/profile", "www.roblox.com/games/1", "roblox.com", "x".repeat(80)]) assert.throws(() => m.applyHiddenOp(st, { type: "blockCreator", text: bad }), /Paste a profile/, bad);
   // DATA: "Unhide all" must not delete the rules, and everything survives storage (fails if clear or normalize drops keywords/creators)
   const cleared = m.applyHiddenOp(st, { type: "clear" });
   assert.deepEqual([[...m.hiddenIds(cleared)], cleared.keywords, cleared.creators.length], [[], ["obby tower"], 3]);
@@ -243,6 +243,11 @@ assert.equal(m.parsePercent(""), null);
   const gm = m.gameMakers({ data: [{ id: 1, creator: { id: 156, type: "User", name: "Roblox" } }, { id: 2, creator: { id: 9, type: "Group", name: "G" } }, { id: 3 }, { id: 4, creator: { id: 0 } }, null] });
   assert.deepEqual([...gm.entries()], [[1, { id: 156, type: "User", name: "Roblox" }], [2, { id: 9, type: "Group", name: "G" }]]);
 }
+});
+
+test("an old bookmark's date saved as text is that date, garbage is none (breaks if it becomes 0: the date goes for good with the old key)", () => {
+  const dates = ["1700000000000", 1600000000000, "soon", "", "0x10", "1e3", "-5", true, [5], null], old = { bookmarks: Object.fromEntries(dates.map((addedAt, i) => [i, { universeId: i + 1, rootPlaceId: 1, name: "G", addedAt }])) };
+  assert.deepEqual(B.mergeBookmarks(undefined, old, 1).lists[0].items.map((i) => [i.universeId, i.addedAt]), [...[3, 4, 5, 6, 7, 8, 9, 10].map((id) => [id, 0]), [2, 1600000000000], [1, 1700000000000]]);
 });
 
 // ── new: what 0.8.0 lost ──
@@ -299,4 +304,16 @@ test("50 playlists already: an old bookmark category still becomes a playlist, b
   const lists = Array.from({ length: 50 }, (_, i) => ({ id: `p${i}`, name: `L${i}`, createdAt: 1, items: [] })), old = { categories: [{ id: "c", name: "Obby" }], bookmarks: { 5: { universeId: 5, rootPlaceId: 50, name: "G", categoryIds: ["c"], addedAt: 1 } } };
   const s = B.mergeBookmarks({ version: 1, lists }, old, 1);
   assert.deepEqual(s.lists.find((l) => l.name === "Obby")?.items.map((i) => i.universeId), [5]);
+});
+// Breaks if moved categories follow the age of their games instead of the order they were saved in.
+test("old categories become playlists in their saved order", () => {
+  const game = (universeId, category) => ({ universeId, rootPlaceId: universeId * 10, name: `G${universeId}`, categoryIds: [category], addedAt: universeId });
+  const s = B.mergeBookmarks(undefined, { version: 1, categories: [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta" }], bookmarks: { 1: game(1, "b"), 2: game(2, "a") } }, 1);
+  assert.deepEqual(s.lists.map((l) => [l.name, l.items.map((i) => i.universeId)]), [["Bookmarks", [1, 2]], ["Alpha", [2]], ["Beta", [1]]]);
+});
+
+test("blocking by name: slashes alone make no web address", () => {
+  const add = (text) => H.changeHidden({}, { type: "blockCreator", text }).creators;
+  for (const name of ["// Void //", "//Void", "www. Dev"]) assert.deepEqual(add(name), [{ id: null, type: null, name }]);
+  for (const link of ["https://example.com/x", "//example.com/x", "http://example.com", "www.example.com", "example.com/x", "//www.roblox.com/charts", "roblox.com", "https://www.roblox.com/charts"]) assert.throws(() => add(link), /exact name/, link);
 });

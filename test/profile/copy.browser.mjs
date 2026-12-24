@@ -5,11 +5,11 @@
 import { ME, nameOf, press, profilePage, profileRoutes, run, THEM, until } from "./mocks.mjs";
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, idOf = (u) => Number(u.slice(-12));
-const PROFILE = `/users/${THEM}/profile`, SHOP = { 1001: 100, 1002: 5, 1003: 8 };
+const PROFILE = `/users/${THEM}/profile`, SHOP = { 1001: 100, 1002: 5, 1003: 8 }, CATALOG = "https://catalog.roblox.com/v1/catalog/items/details", catalog = profileRoutes()[CATALOG];
 
 /** A shop with its own till. */
 function shop(over = {}) {
-  const s = { owned: new Set([1001]), robux: 1000, price: { ...SHOP }, fail: 0, slow: 0, blind: 0, bought: [], ...over };
+  const s = { owned: new Set([1001]), robux: 1000, price: { ...SHOP }, fail: 0, slow: 0, blind: 0, late: 0, bought: [], ...over };
   const has = (id) => s.owned.has(id);
   const buy = async (q) => {
     const b = JSON.parse(q.postData()), id = idOf(b.collectibleItemId);
@@ -22,12 +22,14 @@ function shop(over = {}) {
   };
   s.routes = {
     [`https://inventory.roblox.com/v1/users/${ME}/items/*`]: (q) => { const id = Number(/(\d+)\/is-owned/.exec(q.url())[1]); return s.blind === id ? { status: 500 } : { json: has(id) }; },
-    [`https://economy.roblox.com/v1/users/${ME}/currency`]: () => ({ json: { robux: s.robux } }),
+    [`https://economy.roblox.com/v1/users/${ME}/currency`]: async () => { if (s.late && s.bought.length === s.late) await new Promise((r) => setTimeout(r, 3000)); return { json: { robux: s.robux } }; },
+    [CATALOG]: (q) => ({ json: { data: catalog(q).json.data.map((i) => i.itemType === "Asset" && i.id in s.price ? { ...i, price: s.price[i.id] } : i) } }),
     "https://economy.roblox.com/v2/assets/*/details": (q) => { const id = Number(/assets\/(\d+)/.exec(q.url())[1]), sale = id in s.price; return { json: { AssetId: id, TargetId: id, ProductId: 9000 + id, Name: nameOf(id), AssetTypeId: 8, Creator: { Id: 1, Name: "Roblox", CreatorType: "User", CreatorTargetId: 1 },
       PriceInRobux: s.price[id] ?? 0, IsForSale: sale, IsPublicDomain: false, IsLimited: id === 1004, IsLimitedUnique: false, SaleLocation: { SaleLocationType: 5 }, CollectibleItemId: uuid(id), CollectibleProductId: uuid(5000 + id), CollectiblesItemDetails: { IsLimited: id === 1004 } } }; },
     "https://catalog.roblox.com/v1/assets/*/bundles*": (q) => ({ json: { data: /assets\/1006\//.test(q.url()) ? [{ id: 192, name: "Korblox Deathspeaker", bundleType: "BodyParts", items: [{ id: 1006, type: "Asset" }, { id: 555, type: "UserOutfit" }] }] : [] } }),
     "https://catalog.roblox.com/v1/bundles/192/details": { id: 192, name: "Korblox Deathspeaker", bundleType: "BodyParts", creator: { id: 1, name: "Roblox", type: "User" }, product: { id: 4220, isForSale: true, priceInRobux: 170, isFree: false },
       collectibleItemDetail: { collectibleItemId: uuid(192), collectibleProductId: uuid(1192), price: 170, saleLocation: { saleLocationType: "ShopAndAllExperiences", saleLocationTypeId: 5 }, saleStatus: "OnSale", collectibleItemType: "NonLimited" } },
+    "https://apis.roblox.com/marketplace-sales/v1/item/*/resellers*": { data: [{ price: 25000, collectibleProductId: uuid(6004), collectibleItemInstanceId: uuid(7004), seller: { sellerId: 77, sellerType: "User", name: "seller" } }] },
     "https://apis.roblox.com/marketplace-sales/v1/item/*/purchase-item": buy,
     "https://apis.roblox.com/marketplace-sales/v1/item/*/purchase-resale": buy,
   };
@@ -41,10 +43,13 @@ await run("copy outfit", {}, async (b, check, part) => {
     await page.locator('[data-rx="co-buy"]').waitFor();
     return page;
   };
-  const ready = (page) => until(page, "the plan is ready", async () => /for R\$/.test(await page.locator('[data-rx="co-buy"]').innerText()) && await page.locator('[data-rx="co-buy"]').isEnabled());
+  const ready = (page) => until(page, "the plan is ready", async () => /R\$/.test(await page.locator('[data-rx="co-buy"]').innerText()) && await page.locator('[data-rx="co-buy"]').isEnabled());
   const chip = (page, key) => page.locator(`[data-key="${key}"] .rx-co-st`).innerText();
-  /** The confirm's button has the same words as the one behind it. */
-  const yes = (page) => page.getByRole("alertdialog").getByRole("button", { name: /^Buy \d+ for / });
+  const state = (page, key) => page.locator(`[data-key="${key}"] .rx-co-st`).getAttribute("data-s");
+  /** The button names how many and what they cost together. */
+  const offers = async (page, n, sum) => new RegExp(`\\b${n}\\b.*R\\$ ${sum}$`).test(await page.locator('[data-rx="co-buy"]').innerText());
+  /** The confirm's button that says yes: the last one. */
+  const yes = (page) => page.getByRole("alertdialog").getByRole("button").last();
   const said = (page, words) => page.locator(".cp-said", { hasText: words }).waitFor();
 
   const buy = (page) => press(page.locator('[data-rx="co-buy"]'));
@@ -58,11 +63,11 @@ await run("copy outfit", {}, async (b, check, part) => {
   await scene("what it says and buys", async () => {
   const s = shop(), page = await open(s);
   await ready(page);
-  check("owned, shop price, resale, off sale and the bundle that brings the torso", (await chip(page, "Asset:1001")) === "You own it" && /^R\$ 5/.test(await chip(page, "Asset:1002")) && (await chip(page, "Asset:1004")) === "Resale R$ 25,000"
-    && (await chip(page, "Asset:1005")) === "Off sale" && (await chip(page, "Asset:1006")) === "In the bundle below" && /^R\$ 170/.test(await chip(page, "Bundle:192")));
-  check("the plan is the shop items; the Limited is not ticked", /^Buy 3 for R\$ 183$/.test(await page.locator('[data-rx="co-buy"]').innerText()), await page.locator('[data-rx="co-buy"]').innerText());
+  check("owned, shop price, resale, off sale and the bundle that brings the torso", (await state(page, "Asset:1001")) === "owned" && /^R\$ 5/.test(await chip(page, "Asset:1002")) && (await state(page, "Asset:1004")) === "limited" && /R\$ 25,000/.test(await chip(page, "Asset:1004"))
+    && (await state(page, "Asset:1005")) === "offsale" && (await state(page, "Asset:1006")) === "inbundle" && /^R\$ 170/.test(await chip(page, "Bundle:192")));
+  check("the plan is the shop items; the Limited is not ticked", await offers(page, 3, "183"), await page.locator('[data-rx="co-buy"]').innerText());
   await page.locator('[data-key="Bundle:192"] [role="checkbox"]').click();
-  await until(page, "unticked: two left", async () => (await page.locator('[data-rx="co-buy"]').innerText()) === "Buy 2 for R$ 13");
+  await until(page, "unticked: two left", () => offers(page, 2, "13"));
 
   // no press by a person, no purchase
   await page.locator('[data-rx="co-buy"]').evaluate((e) => e.click());
@@ -78,7 +83,7 @@ await run("copy outfit", {}, async (b, check, part) => {
   await buy(page); await press(yes(page));
   await said(page, "Bought 2 of 2.");
   check("bought once each, at the shown price", JSON.stringify(s.bought) === "[[1002,5],[1003,8]]", s.bought);
-  check("the lines say so", (await chip(page, "Asset:1002")) === "Bought for R$ 5" && await page.locator('[data-rx="co-totals"]').innerText().then((t) => t.includes("R$ 987")));
+  check("the lines say so", /^Bought\b.*R\$ 5$/.test(await chip(page, "Asset:1002")) && await page.locator('[data-rx="co-totals"]').innerText().then((t) => t.includes("R$ 987")));
   });
 
   // the price went up after the window was drawn
@@ -86,8 +91,9 @@ await run("copy outfit", {}, async (b, check, part) => {
   const up = shop(), dear = await open(up);
   await ready(dear); up.price[1002] = 500;
   await buy(dear); await press(yes(dear));
-  await said(dear, "The price changed from R$ 5 to R$ 500");
+  await said(dear, /R\$ 5\D+R\$ 500/);
   check("a changed price is never paid, and nothing after it is sent", up.bought.length === 0);
+  await until(dear, "the next yes is about the new price (break: the old one stays, and every yes fails)", () => offers(dear, 3, "678"));
   });
 
   // no clear answer: this item is locked, here and in a new window
@@ -99,8 +105,20 @@ await run("copy outfit", {}, async (b, check, part) => {
   await first.close();
   const again = await open(lost);
   await until(again, "still locked after a reload", async () => (await chip(again, "Asset:1002")) === "Check your inventory");
-  await until(again, "it is not in the plan", async () => /^Buy 2 for R\$ 178$/.test(await again.locator('[data-rx="co-buy"]').innerText()));
+  await until(again, "it is not in the plan", () => offers(again, 2, "178"));
   check("an unclear payment is not offered again", await again.locator('[data-key="Asset:1002"] [role="checkbox"]').count() === 0 && lost.bought.length === 1);
+  });
+
+  // the same for a Limited: the record has its resale under another name
+  await scene("no clear answer for a Limited", async () => {
+  const lost = shop({ fail: 1004, robux: 30000, owned: new Set([1001, 1002, 1003, 1006]) }), first = await open(lost), box = (page) => page.locator('[data-key="Asset:1004"] [role="checkbox"]');
+  await box(first).click(); await ready(first); await buy(first); await press(yes(first));
+  await press(first.getByRole("alertdialog").filter({ has: first.locator('[data-rx="co-big"]') }).getByRole("button").last()); // more than the limit
+  await said(first, "Bought 0 of 1.");
+  await first.close();
+  const again = await open(lost);
+  await until(again, "a Limited is still locked after a reload", async () => (await chip(again, "Asset:1004")) === "Check your inventory");
+  check("its resale is not offered again", await box(again).count() === 0 && lost.bought.length === 1, lost.bought);
   });
 
   // Roblox still says "not owned" right after the purchase
@@ -113,8 +131,8 @@ await run("copy outfit", {}, async (b, check, part) => {
   check("a second tab that still lists them sends nothing", late.bought.length === 3, late.bought);
   await old.close(); await tab.close();
   const again = await open(late);
-  await until(again, "owned after a reload", async () => (await chip(again, "Asset:1002")) === "You own it" && (await chip(again, "Bundle:192")) === "You own it");
-  check("bought a moment ago: not offered again after a reload", await again.locator('[data-rx="co-buy"]').isDisabled() && (await chip(again, "Asset:1006")) === "You own it" && late.bought.length === 3, await again.locator('[data-rx="co-buy"]').innerText());
+  await until(again, "owned after a reload", async () => (await state(again, "Asset:1002")) === "owned" && (await state(again, "Bundle:192")) === "owned");
+  check("bought a moment ago: not offered again after a reload", await again.locator('[data-rx="co-buy"]').isDisabled() && (await state(again, "Asset:1006")) === "owned" && late.bought.length === 3, await again.locator('[data-rx="co-buy"]').innerText());
   });
 
   // closing during a purchase
@@ -123,16 +141,26 @@ await run("copy outfit", {}, async (b, check, part) => {
   await ready(shut); await buy(shut); await press(yes(shut));
   await until(shut, "the first one is sent", () => slow.bought.length === 1);
   await shut.keyboard.press("Escape");
-  await shut.getByText("Stopping after this item").waitFor();
+  await shut.getByText(/stopping/i).waitFor();
   await shut.waitForTimeout(3000);
   check("closing stops the run before the next item", slow.bought.length === 1, slow.bought);
+  });
+  // closed after the last purchase, before the new balance came. Breaks if nobody says how it ended
+  await scene("closing while the balance is read", async () => {
+  const till = shop({ late: 3 }), done = await open(till);
+  await ready(done); await buy(done); await press(yes(done));
+  await until(done, "all three are sent", () => till.bought.length === 3);
+  await done.locator('[data-rx="co-stop"]').waitFor({ state: "hidden" });
+  await done.keyboard.press("Escape");
+  await done.getByRole("region", { name: "Messages from ROXTRA" }).getByText("Bought 3 of 3.").waitFor(); // the panel, still fading out, says it too
+  check("closed before the balance came: it is still said how it ended", till.bought.length === 3);
   });
 
   // can't tell what is owned
   await scene("ownership can't be read", async () => {
   const blind = shop({ blind: 1003 }), dark = await open(blind);
-  await dark.locator(".cp-hint", { hasText: "can't tell if you own Cargo Pants" }).waitFor();
-  check("unknown ownership: not in the plan, and wearing waits", (await dark.locator('[data-rx="co-buy"]').innerText()) === "Buy 2 for R$ 175" && await dark.locator('[data-rx="co-wear"]').isDisabled() && blind.bought.length === 0, await dark.locator('[data-rx="co-buy"]').innerText());
+  await dark.locator(".cp-hint", { hasText: "Cargo Pants" }).waitFor();
+  check("unknown ownership: not in the plan, and wearing waits", await offers(dark, 2, "175") && await dark.locator('[data-rx="co-wear"]').isDisabled() && blind.bought.length === 0, await dark.locator('[data-rx="co-buy"]').innerText());
   });
 
   // the "..." menu

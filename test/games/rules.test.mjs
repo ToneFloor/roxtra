@@ -4,6 +4,10 @@ import test from "node:test";
 import { load } from "../kit.mjs";
 const m = await load("", { code: 'export * from "./features/games/logic/stats"; export * from "./features/games/logic/places"; export * from "./features/games/logic/badges"; export * from "./features/games/logic/items";' });
 
+test("a page of badges is as long as its setting says", async () => { // breaks if: one of the two numbers changes alone
+  const text = await load("", { code: 'export { default } from "./features/settings-ui/text/games";' });
+  assert.match(JSON.stringify(text), new RegExp(`"title":"${m.PAGE_SIZE} badges per page"`));
+});
 test("badge total: never while one badge is unknown or the list is cut short", () => {
   const known = new Map([[1, null], [2, "2024-01-01T00:00:00Z"]]);
   assert.equal(m.isComplete(known, [1, 2], true), true);
@@ -47,11 +51,11 @@ test("statRange", () => {
   assert.equal(m.statRange("7/14/2017"), null); assert.equal(m.statRange("--"), null);
 });
 
-const pass = (id, name) => ({ id, name });
-test("store cards: by link, else by a name only one pass has", () => {
-  const passes = [pass(1, "Gold"), pass(2, "Gold"), pass(3, "VIP"), pass(4, "Pet")];
-  const found = [{ id: null, text: "Pet" }, { id: 2, text: "" }, { id: null, text: "gold" }, { id: null, text: " vip " }, { id: null, text: "VIP" }, { id: 99, text: "Pet" }];
-  assert.deepEqual([...m.matchCards(found, passes)].sort(), [[2, 1], [3, 3], [4, 0]], "Gold is skipped: two passes have that name");
+const pass = (id, name, forSale = true) => ({ id, name, forSale });
+test("store cards: by link, else by a name only one pass on sale has", () => { // breaks if: a product's card is taken for an old pass with its name, and hidden with it
+  const passes = [pass(1, "Gold"), pass(2, "Gold"), pass(3, "VIP"), pass(4, "Pet"), pass(5, "Pet", false), pass(6, "Sword", false)];
+  const found = [{ id: null, text: "Pet" }, { id: 2, text: "" }, { id: null, text: "gold" }, { id: null, text: " vip " }, { id: null, text: "VIP" }, { id: 99, text: "Pet" }, { id: null, text: "Sword" }];
+  assert.deepEqual([...m.matchCards(found, passes)].sort(), [[2, 1], [3, 3], [4, 0]], "Gold is skipped: two passes have that name. Sword too: that pass is off sale");
 });
 
 test("the game's name must come from the row of that universe", () => {
@@ -63,4 +67,15 @@ test("a badge number Roblox leaves out is unknown, never 0, and sorts last", () 
   const list = m.normalizeBadges([{ id: 1 }, { id: 2, statistics: { awardedCount: 5, winRatePercentage: 0 } }, { id: 3, statistics: { awardedCount: 9, winRatePercentage: 50 } }]);
   assert.deepEqual([list[0].awarded, list[0].winRate], [null, null]);
   for (const [sort, ids] of [["mostWon", [3, 2, 1]], ["leastWon", [2, 3, 1]], ["rarest", [2, 3, 1]], ["easiest", [3, 2, 1]]]) assert.deepEqual(m.sortBadges(list, sort).map((x) => x.id), ids, sort);
+});
+
+test("songs and avatar type: a broken answer is no empty list and no guess", () => {
+  for (const bad of [null, {}, { songs: "x" }]) assert.throws(() => m.parseSongs(bad));
+  assert.deepEqual(m.parseSongs({ songs: [] }), []);
+  assert.deepEqual(m.parseSongs({ songs: [{ assetId: 5, title: "A", artist: "B", duration: 200, albumArtAssetId: 9 }, { assetId: 5, title: "again" }, { title: "no id" }, { assetId: 6, title: "C", duration: -1 }] }),
+    [{ id: 5, title: "A", artist: "B", seconds: 200, art: 9 }, { id: 6, title: "C", artist: "", seconds: 0, art: null }]);
+  assert.deepEqual(["MorphToR6", "MorphToR15", "PlayerChoice", 5].map((gameAvatarType) => m.parseStartType({ gameAvatarType })), ["R6", "R15", null, null]);
+  assert.deepEqual([null, {}, { playerAvatarType: 5 }, { playerAvatarType: "" }, { playerAvatarType: "R15" }].map(m.parseAvatarType), [null, null, null, null, "R15"]);
+  assert.equal(m.parseStartType("x"), null);
+  assert.deepEqual(m.keepAbsent(["b", "a"], ["x", "a", "s", "t", "b", "a"]), ["x", "b", "a", "s", "t"], "several absent tabs keep their order");
 });

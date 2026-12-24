@@ -1,5 +1,4 @@
-// A thin ring with a gap around the avatar in the profile header. The idea is RoValra's (GPL-3.0) src/content/features/profile/improvedAvatarCard.js,
-// https://github.com/NotValra/RoValra.
+// A thin ring with a gap around the avatar in the profile header.
 import type { Feature, Start } from "../../core";
 
 export const feature: Feature = { on: "profile.avatarCard", pages: ["profile"], when: "now" };

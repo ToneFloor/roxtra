@@ -4,7 +4,7 @@ import { enter, exit } from "../../../ui";
 import { tooltip } from "../../../ui/float.shared";
 import { reorder } from "../../../ui/flow.shared";
 import { iClose } from "../../../ui/icons";
-import { toast } from "../../../ui/toast.shared";
+import { undoable } from "../../../ui/toast.shared";
 import { GONE, setGone, type Move } from "./gone.shared";
 import { say } from "./launch";
 import { TILE } from "./logic";
@@ -24,9 +24,7 @@ export const start: Start = (ctx) => {
     if (ctx.signal.aborted) return;
     if (!g.universeId) return say("Couldn't read this game.");
     letGo();
-    const note = toast({ text: `${g.name || "Game"} is hidden`, ms: 6000, action: { label: "Undo", onPress: () => {
-      setGone(g, false, move).catch(() => say("Couldn't undo. Use the Hidden list on Charts."));
-    } } });
+    const note = undoable(`${g.name || "Game"} hidden`, () => { setGone(g, false, move).catch(() => say("Couldn't undo. Use the Hidden list on Charts.")); });
     setGone(g, true, move).catch((e) => { note.close(); say(e instanceof Error && e.message ? e.message : "Couldn't hide this game."); });
   });
   tooltip(el, "Hide this game");

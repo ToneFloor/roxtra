@@ -31,10 +31,10 @@ test("on: only the switch is sent, and only for servers that need no renewal", a
   assert.deepEqual(sent, [["PATCH", "/v1/vip-servers/1", '{"active":true}']]);
 });
 test("on: a price that is not the one the confirm showed is left alone, also when the confirm said free or unknown", async () => {
-  const says = {}, sent = roblox({ 1: full(1, { price: 250 }), 2: full(2, { price: 250 }), 3: full(3, { price: 250 }), 4: full(4, { price: 0 }), 5: full(5) });
-  const list = [row(1), { ...row(2), price: 0 }, { ...row(3), price: null }, { ...row(4), price: null }, row(5)];
-  assert.deepEqual(await run(list, true, (s, r) => { says[s.id] = r.text; }), [[1, "skipped"], [2, "skipped"], [3, "skipped"], [4, "done"], [5, "done"]]);
-  assert.equal(says[1], "Its price changed: look at it first");
+  const says = {}, sent = roblox({ 1: full(1, { price: 250 }), 2: full(2, { price: 250 }), 3: full(3, { price: 250 }), 4: full(4, { price: 0 }), 5: full(5), 6: full(6, { price: null }), 7: full(7, { price: "" }) });
+  const list = [row(1), { ...row(2), price: 0 }, { ...row(3), price: null }, { ...row(4), price: null }, row(5), { ...row(6), price: null }, { ...row(7), price: 0 }];
+  assert.deepEqual(await run(list, true, (s, r) => { says[s.id] = r.text; }), [[1, "skipped"], [2, "skipped"], [3, "skipped"], [4, "done"], [5, "done"], [6, "skipped"], [7, "skipped"]]);
+  assert.equal(says[1], "Its price changed: look at it first"); assert.deepEqual([says[6], says[7]], Array(2).fill("Its price is unknown: look at it first"));
   assert.deepEqual(sent.map((s) => s[1]), ["/v1/vip-servers/4", "/v1/vip-servers/5"]);
 });
 test("on: no answer for a paid server ends the run, for a free one it goes on", async () => {
@@ -56,7 +56,21 @@ test("off: a refusal and a lost answer are not told as done, and Stop holds the 
   const ends = await run([1, 2, 3, 4].map(row), false, (s) => { if (s.id === 3) stop.abort(); }, { signal: stop.signal });
   assert.deepEqual(ends, [[1, "unknown"], [2, "refused"], [3, "done"]]);
   assert.deepEqual(sent.map((s) => s[2]), Array(3).fill('{"active":false}'));
-  assert.equal(summary([{ state: "unknown", status: 0 }, { state: "refused", why: "answer", status: 400, retryAfter: null }, { state: "done", value: {} }], 4, false), "Turned off 1 of 4. 1 may have worked: Roblox did not answer. Roblox refused 1. 1 not sent.");
+  assert.equal(summary([{ state: "unknown", status: 0 }, { state: "refused", why: "answer", status: 400, retryAfter: null }, { state: "done", value: {} }], 4, false), "Turned off 1 of 4 private servers. 1 may have worked: Roblox did not answer. Roblox refused 1. 1 not sent.");
+});
+// Breaks if a rate limit at the reading is told as "couldn't be read", or the closing line says Roblox refused what was never sent.
+test("on: too fast at the reading waits and tries that server again", async () => {
+  const sent = roblox({ 1: full(1) }), real = globalThis.fetch, waits = [];
+  let reads = 0;
+  globalThis.fetch = async (url, o = {}) => /vip-servers/.test(url) && (o.method ?? "GET") === "GET" && !reads++ ? new Response("{}", { status: 429, headers: { "retry-after": "1" } }) : real(url, o);
+  const ends = [];
+  await switchAll({ signal: new AbortController().signal }, 7, [row(1)], true, { gap: 1, each: (s, r) => ends.push([s.id, r.state]), wait: (s) => waits.push(s) });
+  assert.deepEqual([ends, waits, reads, sent.length], [[[1, "done"]], [1], 2, 1]);
+});
+test("the closing line tells every kind of ending", () => {
+  const no = (why) => ({ state: "refused", why, status: 0, retryAfter: null });
+  assert.equal(summary([no("unchecked"), no("unchecked")], 2, true), "Turned on 0 of 2 private servers. Couldn't check who is logged in, so nothing was sent for 2.");
+  assert.equal(summary([{ state: "done", value: {} }, { state: "skipped", text: "Already active" }, no("answer"), no("account")], 6, true), "Turned on 1 of 6 private servers. 1 skipped. Roblox refused 1. You are no longer logged in to the same Roblox account. 3 not sent.");
 });
 test("only your own servers are listed, and an unknown state or price stays unknown", () => {
   assert.deepEqual(normalizeMine([{ privateServerId: 1, name: "A", ownerId: 7, active: true, priceInRobux: 0, universeName: "G" }, { privateServerId: 2, name: "B", ownerId: 8 }, { privateServerId: "3" }, { privateServerId: 4 }], 7),

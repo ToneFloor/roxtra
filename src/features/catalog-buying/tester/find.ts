@@ -12,7 +12,7 @@ async function assets(life: Life, ids: readonly number[], left: Left): Promise<T
     let lost = false;
     const no = (e: unknown) => { lost ||= passes(e); return null; }, r = await item(life, `Asset:${a}`).catch(no), type = id(r?.["assetType"]);
     if (r && type) return { id: a, name: text(r["name"], 100) ?? `Asset ${a}`, assetTypeId: type, on: true };
-    const e = left.alone-- > 0 ? await read(life, `https://economy.roblox.com/v2/assets/${a}/details`, { maxAge: 600_000, retry: false, parse: (v) => v as Record<string, unknown> | null }).catch(no) : null, kind = id(e?.["AssetTypeId"]) ?? 0;
+    const e = left.alone-- > 0 ? await read(life, `https://economy.roblox.com/v2/assets/${a}/details`, { maxAge: 600_000, retry: false, parse: (v) => { const r = v as Record<string, unknown> | null; if (typeof r?.["AssetTypeId"] !== "number") throw new Error("No kind in the answer"); return r; } }).catch(no) : null, kind = id(e?.["AssetTypeId"]) ?? 0;
     return { id: a, name: text(e?.["Name"], 100) ?? `Asset ${a}`, assetTypeId: kind, on: true, ...(!kind && lost ? { lost } : {}) };
   }));
 }

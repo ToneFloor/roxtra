@@ -1,8 +1,11 @@
 // Hidden experiences and the block rules (key roxtra.hiddenGames@<id>): shape, limits and every change to it. No DOM, no chrome.*.
+import { number } from "../../../core/format";
+import { linkTarget } from "../../../core/links";
 import { isObj, num, posId, text, Unreadable } from "./clean";
 
 export const HIDDEN_KEY = "roxtra.hiddenGames";
 export const MAX_HIDDEN = 2000, MAX_KEYWORDS = 100, MAX_CREATORS = 100, MAX_KEYWORD = 40;
+const MAX_NAME = 60;
 
 /** `id` is known when the rule came from a link. Without it the exact name counts, in any case. */
 export type Creator = { id: number | null; type: "User" | "Group" | null; name: string };
@@ -13,17 +16,21 @@ export type HiddenOp =
   | { type: "hide"; universeId: number; name?: string } | { type: "unhide"; universeId: number }
   | { type: "clear" } | { type: "restore"; items: readonly HiddenGame[] }
   | { type: "blockKeyword"; keyword: string } | { type: "unblockKeyword"; keyword: string }
-  | { type: "blockCreator"; text: string } | { type: "unblockCreator"; key: string };
+  | { type: "blockCreator"; text: string } | { type: "unblockCreator"; key: string }
+  /** Undo of "unblockCreator": with the name and id it had. */
+  | { type: "blockAgain"; creator: Creator };
 
 export const cleanKeyword = (v: unknown): string => text(v, MAX_KEYWORD).toLowerCase().replace(/\s+/g, " ");
 export const creatorKey = (c: Creator): string => c.id ? `${c.type ?? "User"}:${c.id}` : `n:${c.name.toLowerCase()}`;
 
-/** A profile or community link gives an id. Any other address is refused; plain text is an exact name. */
+/** Looks like a web address: saved as a name it could never match anything. Slashes alone ("// Void //") are none: a host with a dot must follow. */
+const ADDRESS = /^(?:[a-z][a-z\d+.-]*:\/\/|\/\/[^\s/]+\.[^\s/]|www\.(?!\s)|(?:[\w-]+\.)+[a-z]{2,}\/|(?:[\w-]+\.)*roblox\.com(?:[:?#]|$))/i;
+/** What the user typed as a creator to block: a profile or community link, or an exact name. null: neither. */
 export function readCreator(input: string): Creator | null {
-  const t = input.trim(), link = /^https?:\/\/(?:www\.)?roblox\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(users|communities|groups)\/(\d{1,15})(?:[/?#]|$)/i.exec(t);
-  if (link) return { id: Number(link[2]), type: link[1]!.toLowerCase() === "users" ? "User" : "Group", name: "" };
-  const name = t.replace(/^@/, "").trim();
-  return /^https?:\/\//i.test(t) || t.length > 60 || name.length < 3 ? null : { id: null, type: null, name };
+  const name = input.trim().replace(/^@/, "").trim();
+  const link = linkTarget(name.replace(/^(?:https?:\/\/)?(?=(?:www\.)?roblox\.com(?:[/:?#]|$))/i, "https://"));
+  if (link?.kind === "user" || link?.kind === "group") return { id: link.id, type: link.kind === "user" ? "User" : "Group", name: "" };
+  return link || ADDRESS.test(name) || name.length < 3 || name.length > MAX_NAME ? null : { id: null, type: null, name };
 }
 
 /** What is stored, with broken entries left out. Nothing stored is an empty list; a value that is no such list at all throws, so it is never written over. */
@@ -39,17 +46,17 @@ export function readHidden(v: unknown): HiddenState {
     const w = cleanKeyword(k);
     if (w.length >= 2 && !out.keywords.includes(w)) out.keywords.push(w);
   }
-  const seen = new Set<string>();
   for (const c of Array.isArray(v["creators"]) ? v["creators"] : []) {
     if (!isObj(c)) continue;
-    const id = posId(c["id"]), name = text(c["name"], 60), type = c["type"] === "Group" ? "Group" as const : c["type"] === "User" ? "User" as const : null;
-    const made: Creator | null = id ? { id, type: type ?? "User", name } : name.length >= 3 ? { id: null, type: null, name } : null;
-    if (made && !seen.has(creatorKey(made))) { seen.add(creatorKey(made)); out.creators.push(made); }
+    const id = posId(c["id"]), name = text(c["name"], MAX_NAME);
+    if (!id && name.length < 3) continue;
+    const made: Creator = id ? { id, type: c["type"] === "Group" ? "Group" : "User", name } : { id: null, type: null, name };
+    if (!out.creators.some((x) => creatorKey(x) === creatorKey(made))) out.creators.push(made);
   }
   return out;
 }
 
-const full = (what: string, max: number) => new Error(`${what} is full (${max.toLocaleString("en-US")}). Remove some first.`);
+const full = (what: string, max: number) => new Error(`${what} is full (${number(max)}). Remove some first.`);
 
 /** A new state with one change. Throws with a sentence for the user when the change can't be made; then nothing may be written. */
 export function changeHidden(stored: unknown, op: HiddenOp, now = Date.now()): HiddenState {
@@ -77,8 +84,8 @@ export function changeHidden(stored: unknown, op: HiddenOp, now = Date.now()): H
       return s;
     }
     case "unblockKeyword": s.keywords = s.keywords.filter((k) => k !== cleanKeyword(op.keyword)); return s;
-    case "blockCreator": {
-      const c = readCreator(op.text);
+    case "blockCreator": case "blockAgain": {
+      const c = op.type === "blockAgain" ? op.creator : readCreator(op.text);
       if (!c) throw new Error("Paste a profile or community link, or type the exact name (3 letters or more)");
       if (s.creators.some((x) => creatorKey(x) === creatorKey(c))) return s;
       if (s.creators.length >= MAX_CREATORS) throw full("The creator list", MAX_CREATORS);

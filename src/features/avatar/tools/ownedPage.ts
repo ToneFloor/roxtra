@@ -19,7 +19,7 @@ export const ownedPage = (life: Life, typeId: number, token: string | null): Pro
 export type Emotes = { rows: Emote[]; /** null: that was all. "": not asked yet. */ next: string | null };
 export async function moreEmotes(life: Life, e: Emotes): Promise<void> {
   if (e.next === null) return;
-  const p = await ownedPage(life, EMOTE_ASSET_TYPE, e.next || null);
+  const at = e.next, p = await ownedPage(life, EMOTE_ASSET_TYPE, at || null);
   for (const r of p.rows) if (!e.rows.some((x) => x.assetId === r.id)) e.rows.push({ assetId: r.id, name: r.name || `#${r.id}` });
-  e.next = p.next === e.next ? null : p.next;
+  e.next = p.next === at ? null : p.next;
 }

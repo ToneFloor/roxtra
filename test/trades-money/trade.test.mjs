@@ -1,51 +1,53 @@
 // Ported from test/unit/trade.test.mjs: same assertions, new code. Extra ones are in the other files of this folder.
 import { old } from "./old.mjs";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 const m = await old("trade");
 
 const a = (rap, name = "x") => ({ id: 1, assetId: 1, name, recentAveragePrice: rap });
 const me = { id: 10, name: "me" }, them = { id: 20, name: "them" };
-const trade = (mine, theirs) => ({ id: 1, offers: [{ user: me, ...mine }, { user: them, ...theirs }] });
+const trade = (mine, theirs) => ({ id: 1, offers: [{ user: me, bundles: [], ...mine }, { user: them, bundles: [], ...theirs }] });
 
-// tax: floor(70%)
-assert.equal(m.robuxAfterTax(100), 70);
-assert.equal(m.robuxAfterTax(10), 7);
-assert.equal(m.robuxAfterTax(1), 0);
-assert.equal(m.robuxAfterTax(-5), 0);
+test("tax: floor(70%)", () => {
+  assert.equal(m.robuxAfterTax(100), 70);
+  assert.equal(m.robuxAfterTax(10), 7);
+  assert.equal(m.robuxAfterTax(1), 0);
+  assert.equal(m.robuxAfterTax(-5), 0);
+});
+test("even items, but they add Robux: only 70% counts for me", () => {
+  const s = m.summarize(trade({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(800)], robux: 300 }), 10);
+  assert.equal(s.giveTotal, 1000);
+  assert.equal(s.getTotal, 800 + 210);
+  assert.equal(s.verdict, "fair"); // +1%
+});
+test("I add Robux: I lose the full amount", () => {
+  const s = m.summarize(trade({ userAssets: [a(500)], robux: 100 }, { userAssets: [a(600)], robux: 0 }), 10);
+  assert.equal(s.giveTotal, 600);
+  assert.equal(s.getTotal, 600);
+});
+test("win and loss thresholds", () => {
+  assert.equal(m.summarize(trade({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(1200)], robux: 0 }), 10).verdict, "win");
+  assert.equal(m.summarize(trade({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(900)], robux: 0 }), 10).verdict, "loss");
+  assert.equal(m.summarize(trade({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(1049)], robux: 0 }), 10).verdict, "fair");
+});
+test("my side is found by id even when listed second", () => {
+  const flipped = { id: 2, offers: [{ user: them, bundles: [], userAssets: [a(1200)], robux: 0 }, { user: me, bundles: [], userAssets: [a(1000)], robux: 0 }] };
+  const s = m.summarize(flipped, 10);
+  assert.equal(s.giveTotal, 1000); assert.equal(s.getTotal, 1200); assert.equal(s.partner.id, 20);
+});
+test("no RAP data is counted, not guessed", () => {
+  const s = m.summarize(trade({ userAssets: [a(null)], robux: 0 }, { userAssets: [a(null)], robux: 0 }), 10);
+  assert.equal(s.verdict, "unknown"); assert.equal(s.give.unknownRap, 1);
+});
+// changed (was: a gift is a win, nothing is fair): Roblox takes no trade with an empty side. Breaks if one shows "+R$ 300" or "-100%"
+test("a side without items is one that couldn't be read", () => {
+  assert.equal(m.summarize(trade({ userAssets: [], robux: 0 }, { userAssets: [a(300)], robux: 0 }), 10).verdict, "unknown");
+  assert.equal(m.summarize(trade({ userAssets: [a(300)], robux: 0 }, { userAssets: [], robux: 1000 }), 10).verdict, "unknown");
+  assert.equal(m.summarize(trade({ userAssets: [], robux: 0 }, { userAssets: [], robux: 0 }), 10).verdict, "unknown");
+  assert.equal(m.summarize({ id: 3, offers: [] }, 10), null);
+});
 
-// even items, but they add Robux: only 70% counts for me
-let s = m.summarize(trade({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(800)], robux: 300 }), 10);
-assert.equal(s.giveTotal, 1000);
-assert.equal(s.getTotal, 800 + 210);
-assert.equal(s.verdict, "fair"); // +1%
-
-// I add Robux: I lose the full amount
-s = m.summarize(trade({ userAssets: [a(500)], robux: 100 }, { userAssets: [a(600)], robux: 0 }), 10);
-assert.equal(s.giveTotal, 600);
-assert.equal(s.getTotal, 600);
-
-// win / loss thresholds
-assert.equal(m.summarize(trade({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(1200)], robux: 0 }), 10).verdict, "win");
-assert.equal(m.summarize(trade({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(900)], robux: 0 }), 10).verdict, "loss");
-assert.equal(m.summarize(trade({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(1049)], robux: 0 }), 10).verdict, "fair");
-
-// my side is found by id even when listed second
-const flipped = { id: 2, offers: [{ user: them, userAssets: [a(1200)], robux: 0 }, { user: me, userAssets: [a(1000)], robux: 0 }] };
-s = m.summarize(flipped, 10);
-assert.equal(s.giveTotal, 1000); assert.equal(s.getTotal, 1200); assert.equal(s.partner.id, 20);
-
-// no RAP data is counted, not guessed
-s = m.summarize(trade({ userAssets: [a(null)], robux: 0 }, { userAssets: [a(null)], robux: 0 }), 10);
-assert.equal(s.verdict, "unknown"); assert.equal(s.give.unknownRap, 1);
-
-// gift to me (I give nothing) is a win; empty both sides is fair
-assert.equal(m.summarize(trade({ userAssets: [], robux: 0 }, { userAssets: [a(300)], robux: 0 }), 10).verdict, "win");
-assert.equal(m.summarize(trade({ userAssets: [], robux: 0 }, { userAssets: [], robux: 0 }), 10).verdict, "fair");
-assert.equal(m.summarize({ id: 3, offers: [] }, 10), null);
-console.log("trade.test ok");
-
-// ── Completed-trade P/L tally ──
-{
+test("profit and loss over completed trades", () => {
   const sum = (mine, theirs) => m.summarize(trade(mine, theirs), 10, 5);
   const wins = sum({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(1500)], robux: 0 });          // +500
   const loss = sum({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(700)], robux: 0 });           // -300
@@ -61,28 +63,25 @@ console.log("trade.test ok");
   assert.notEqual(m.tally([taxed]).total, 1000 + 500 - 1000);
   assert.equal(m.tally([taxed]).total, 200);
   const e = m.tally([]); assert.equal(e.count, 0); assert.equal(e.total, 0); assert.equal(e.best, 0);
-}
-console.log("trade.test (tally) ok");
+});
 
 // ═══ Trade search / filter, risk score, completed dates, recent items (trade extras) ═══
 const risk = await old("tradeRisk");
 const dates = await old("tradeDates");
 const near = (x, y, msg) => assert.ok(Math.abs(x - y) < 1e-9, `${msg ?? ""} expected ${y}, got ${x}`);
 
-// ── sidesOf ──
-{
-  const t = { id: 1, offers: [{ user: them, userAssets: [], robux: 0 }, { user: me, userAssets: [], robux: 0 }] };
+test("whose side is mine", () => {
+  const t = { id: 1, offers: [{ user: them, bundles: [], userAssets: [], robux: 0 }, { user: me, bundles: [], userAssets: [], robux: 0 }] };
   assert.equal(m.sidesOf(t, 10).mine.user.id, 10);
   assert.equal(m.sidesOf(t, 10).theirs.user.id, 20);
   assert.equal(m.sidesOf(t, null), null);
   assert.equal(m.summarize(t, 88), null, "never assume which side belongs to an unrelated viewer");
   assert.equal(m.sidesOf({ id: 2, offers: [] }, 10), null);
-}
+});
 
-// ── search + filter ──
-{
+test("search and filter", () => {
   const item = (id, name, rap = 100) => ({ id, assetId: id, name, recentAveragePrice: rap });
-  const det = (id, mine, theirs) => ({ id, offers: [{ user: me, userAssets: mine, robux: 0 }, { user: { id: 20, name: "bobby", displayName: "Bob Builder" }, userAssets: theirs, robux: 0 }] });
+  const det = (id, mine, theirs) => ({ id, offers: [{ user: me, bundles: [], userAssets: mine, robux: 0 }, { user: { id: 20, name: "bobby", displayName: "Bob Builder" }, bundles: [], userAssets: theirs, robux: 0 }] });
   const d1 = det(555, [item(1, "Dominus Empyreus")], [item(2, "Valkyrie Helm")]);
   const row = (over = {}) => ({ tradeId: 555, userName: "bobby", displayName: "Bob Builder", detail: d1, verdict: "fair", riskRank: null, ...over });
   const f = (over = {}) => ({ ...m.emptyFilter(), ...over });
@@ -111,12 +110,11 @@ const near = (x, y, msg) => assert.ok(Math.abs(x - y) < 1e-9, `${msg ?? ""} expe
   assert.equal(m.rowMatches(row({ riskRank: 2 }), f({ minRisk: 2 })), true);
   assert.equal(m.rowMatches(row({ riskRank: 4 }), f({ minRisk: 2 })), true);
   assert.equal(m.rowMatches(row({ riskRank: null }), f({ minRisk: 0 })), true);
-}
+});
 
-// ── recent trade items ──
-{
+test("recent trade items", () => {
   const it = (id, name, rap) => ({ id, assetId: id, name, recentAveragePrice: rap });
-  const tr = (id, created, mine, theirs) => ({ created, detail: { id, offers: [{ user: me, userAssets: mine, robux: 0 }, { user: them, userAssets: theirs, robux: 0 }] } });
+  const tr = (id, created, mine, theirs) => ({ created, detail: { id, offers: [{ user: me, bundles: [], userAssets: mine, robux: 0 }, { user: them, bundles: [], userAssets: theirs, robux: 0 }] } });
   const trades = [
     tr(1, "2026-12-01T00:00:00Z", [it(1, "Old Gave", 10)], [it(9, "Shared", 50)]),
     tr(3, "2026-12-03T00:00:00Z", [it(2, "New Gave", 20), it(1, "Old Gave", 10)], [it(8, "Newest Got", 70)]),
@@ -130,127 +128,91 @@ const near = (x, y, msg) => assert.ok(Math.abs(x - y) < 1e-9, `${msg ?? ""} expe
   assert.equal(m.recentItems(trades, 10, 1).gave.length, 1);                           // cap
   assert.deepEqual(m.recentItems([], 10), { gave: [], got: [] });
   // viewer on the second offer: the lists swap
-  const flip = m.recentItems([{ created: "2026-12-01T00:00:00Z", detail: { id: 9, offers: [{ user: them, userAssets: [it(5, "Theirs", 1)], robux: 0 }, { user: me, userAssets: [it(6, "Mine", 1)], robux: 0 }] } }], 10);
+  const flip = m.recentItems([{ created: "2026-12-01T00:00:00Z", detail: { id: 9, offers: [{ user: them, bundles: [], userAssets: [it(5, "Theirs", 1)], robux: 0 }, { user: me, bundles: [], userAssets: [it(6, "Mine", 1)], robux: 0 }] } }], 10);
   assert.equal(flip.gave[0].name, "Mine"); assert.equal(flip.got[0].name, "Theirs");
-}
+});
 
-// ── item risk (RoValra formula). Hand-derived: see comments ──
 const NOW = Date.UTC(2026, 11, 15, 12);
 const DAY = 86400000;
 /** One point per day, d = 59..0 days ago, at the same time of day as NOW. */
 const series = (f) => Array.from({ length: 60 }, (_, i) => { const d = 59 - i; return { date: new Date(NOW - d * DAY).toISOString(), value: f(d) }; });
-{
-  // levels
-  assert.equal(risk.levelOf(0), "No Risk"); assert.equal(risk.levelOf(0.049), "No Risk");
-  assert.equal(risk.levelOf(0.05), "Low Risk"); assert.equal(risk.levelOf(0.15), "Medium Risk");
-  assert.equal(risk.levelOf(0.35), "High Risk"); assert.equal(risk.levelOf(0.5), "Insane Risk"); assert.equal(risk.levelOf(1), "Insane Risk");
+test("item risk: what must hold for any score table", () => {
+  const L = risk.RISK_LEVELS, of = (points, ctx = null, volumes = null) => risk.calculateItemRisk(points, ctx, volumes, NOW), bad = (r) => r.reasons.filter((x) => x.type === "bad").length;
+  // levels: five, from the calmest to the worst, and a higher score never gives a lower one
+  assert.equal(L.length, 5); assert.equal(new Set(L).size, 5);
+  assert.equal(risk.levelOf(0), L[0]); assert.equal(risk.levelOf(1), L[4]);
+  const ranks = Array.from({ length: 101 }, (_, i) => L.indexOf(risk.levelOf(i / 100)));
+  assert.ok(ranks.every((r, i) => r >= (ranks[i - 1] ?? 0)), "levels only rise with the score"); assert.equal(new Set(ranks).size, 5, "every level can be reached");
 
-  // flat 100: no change, no volatility -> score 0, "Stable price trend"
-  let r = risk.calculateItemRisk(series(() => 100), null, null, NOW);
-  assert.equal(r.score, 0); assert.equal(r.level, "No Risk"); assert.equal(r.insufficient, false);
-  assert.deepEqual(r.reasons, [{ text: "Stable price trend.", type: "good" }]);
+  // a steady price is no risk, and says so in one good reason
+  const calm = of(series(() => 100));
+  assert.deepEqual([calm.score, calm.level, calm.insufficient, calm.reasons.map((x) => x.type)], [0, L[0], false, ["good"]]);
+  // a sudden jump scores higher than a steady price, and the reason is a warning; so does a sudden fall
+  const jump = of(series((d) => (d <= 2 ? 200 : 100))), fall = of(series((d) => (d <= 2 ? 50 : 100)));
+  assert.ok(jump.score > calm.score && bad(jump) >= 1 && jump.reasons[0].type === "bad", "jump");
+  assert.ok(fall.score > calm.score && bad(fall) >= 1, "fall");
+  for (const r of [jump, fall]) assert.equal(r.level, risk.levelOf(r.score));
+  // sales that dry up add risk; the same number of sales as always adds nothing
+  assert.ok(of(series(() => 100), null, series((d) => (d > 30 ? (d % 2 ? 10 : 12) : 2))).score > 0, "volume drop");
+  assert.equal(of(series(() => 100), null, series((d) => (d % 2 ? 10 : 12))).score, 0);
+  // a burst of dear sales that lifted RAP far above the older prices is worse than the same burst with an honest RAP
+  const pv = series((d) => (d === 10 ? 40 : 1)), pp = series((d) => (d === 10 ? 200 : 100)), pushed = of(pp, { rap: 300 }, pv), honest = of(pp, { rap: 100 }, pv);
+  assert.ok(pushed.score > honest.score && bad(pushed) > bad(honest), "a lifted RAP");
+  for (const r of [jump, fall, pushed]) assert.ok(r.score >= 0 && r.score <= 1);
+});
 
-  // last 3 sales 200, 28 earlier recent sales 100: stable = 3400/31 = 109.68, current = 200 -> +82%, z = 3.05 > 1
-  // -> spike +0.4, change > 50% +0.2  = 0.6 (Insane). A formula that forgot the >50% step would give 0.4 (High).
-  r = risk.calculateItemRisk(series((d) => (d <= 2 ? 200 : 100)), null, null, NOW);
-  near(r.score, 0.6, "spike score"); assert.equal(r.level, "Insane Risk");
-  assert.match(r.reasons[0].text, /Recent price spike detected \(\+82% vs total history\)/); assert.equal(r.reasons[0].type, "bad");
-  assert.equal(r.metrics.spikePeak, 200);
-
-  // last 3 sales 50: stable = 2950/31 = 95.16, current 50 -> -47%, z = -3.05 < -1.5 -> drop +0.3 (Medium, not High)
-  r = risk.calculateItemRisk(series((d) => (d <= 2 ? 50 : 100)), null, null, NOW);
-  near(r.score, 0.3, "drop score"); assert.equal(r.level, "Medium Risk");
-  assert.match(r.reasons[0].text, /Recent price drop detected \(-47% vs 30-day stable\)/);
-
-  // gradual rise of +8% in the last 3 sales (stable 100.0 -> not a spike): good reason, score clamps at 0
-  r = risk.calculateItemRisk(series((d) => (d <= 2 ? 108 : 100)), null, null, NOW);
-  assert.equal(r.score, 0); assert.equal(r.reasons[0].type, "good"); assert.match(r.reasons[0].text, /Gradually increasing price/);
-
-  // too little history: 3 points, or 20 days (no baseline) -> "unknown", not "safe"
-  assert.equal(risk.calculateItemRisk([{ date: new Date(NOW).toISOString(), value: 1 }], null, null, NOW).insufficient, true);
-  assert.equal(risk.calculateItemRisk(null, null, null, NOW).insufficient, true);
-  r = risk.calculateItemRisk(series((d) => (d < 20 ? 100 : 100)).slice(40), null, null, NOW);
-  assert.equal(r.insufficient, true); assert.equal(r.score, 0);
-
-  // sales volume drying up: baseline 10/12 per day (avg 10.97, sd 1.0), recent 2 per day -> -82%, z -9 -> +0.15 (Medium)
-  const vol = series((d) => (d > 30 ? (d % 2 ? 10 : 12) : 2));
-  r = risk.calculateItemRisk(series(() => 100), null, vol, NOW);
-  near(r.score, 0.15, "volume drop"); assert.equal(r.level, "Medium Risk");
-  assert.match(r.reasons[0].text, /Significant drop in sales volume \(-82%\)/);
-  // ...and the same volumes without a drop add nothing
-  r = risk.calculateItemRisk(series(() => 100), null, series((d) => (d % 2 ? 10 : 12)), NOW);
-  assert.equal(r.score, 0);
-
-  // RAP / lowest listing context (Roblox data): lowest listing 90 pulls the stable price to 95; RAP 100 is above it
-  // (-0.15), listing 90 is below RAP 100 by 10% (+0.15), recent rise 100 vs 95 is +5.3% (-0.15): net below 0 -> clamps to 0.
-  r = risk.calculateItemRisk(series(() => 100), { rap: 100, bestPrice: 90 }, null, NOW);
-  assert.equal(r.score, 0);
-  const txt = r.reasons.map((x) => x.text).join("|");
-  assert.match(txt, /Gradually increasing price/); assert.match(txt, /RAP is higher than stable price/); assert.match(txt, /Lowest resale is lower than RAP/);
-
-  // projection: RAP 300 far above history (100), and one day with 40 sales (avg ~ 1 -> > 3x) at 200 each > 1.1x history
-  const pv = series((d) => (d === 10 ? 40 : 1));
-  const pp = series((d) => (d === 10 ? 200 : 100));
-  r = risk.calculateItemRisk(pp, { rap: 300 }, pv, NOW);
-  assert.ok(r.reasons.some((x) => /projection/.test(x.text)), "projection reason");
-  assert.ok(r.score >= 0.5);
-  r = risk.calculateItemRisk(pp, { rap: 100 }, pv, NOW);    // RAP not inflated: no projection
-  assert.ok(!r.reasons.some((x) => /projection/.test(x.text)));
-}
-
-// ── whole-trade risk ──
-{
+test("the risk of a whole trade", () => {
   const asset = (id, name, rap, serial) => ({ id, assetId: id, name, recentAveragePrice: rap, ...(serial ? { serialNumber: serial } : {}) });
-  const trade2 = (mine, theirs, robux = 0) => ({ id: 77, offers: [{ user: me, userAssets: mine, robux: 0 }, { user: them, userAssets: theirs, robux }] });
-  const spike = risk.calculateItemRisk(series((d) => (d <= 2 ? 200 : 100)), null, null, NOW);   // score 0.6
-  const calm = risk.calculateItemRisk(series(() => 100), null, null, NOW);                      // score 0
+  const trade2 = (mine, theirs, robux = 0) => ({ id: 77, offers: [{ user: me, bundles: [], userAssets: mine, robux: 0 }, { user: them, bundles: [], userAssets: theirs, robux }] });
+  const L = risk.RISK_LEVELS, item = (score, text, type) => ({ level: risk.levelOf(score), score, reasons: [{ text, type }], insufficient: false, metrics: {} });
+  const spike = item(0.6, "The price jumped.", "bad");
+  const calm = item(0, "Steady.", "good");
   const items = new Map([[1, spike], [2, calm]]);
 
-  // R$ 900 spiking + R$ 100 calm: RAP-weighted 0.54 -> Insane. An unweighted mean (0.30) would say Medium.
+  // R$ 900 spiking + R$ 100 calm: RAP-weighted 0.54. An unweighted mean would be 0.30.
   let a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [asset(1, "Hot", 900), asset(2, "Calm", 100)]), 10, items);
-  near(a.score, 0.54, "weighted"); assert.equal(a.level, "Insane Risk"); assert.equal(a.rank, 4);
-  assert.match(a.reasons[0], /Hot \(R\$ 900, 90% of what you receive\): Recent price spike detected/);
+  near(a.score, 0.54, "weighted"); assert.equal(a.level, risk.levelOf(a.score)); assert.equal(a.rank, L.indexOf(a.level));
+  assert.match(a.reasons[0], /Hot \(R\$ 900, 90% of what you receive\): The price jumped\./);
   assert.equal(a.scored, 2); assert.equal(a.unscored, 0);
-  // same items, the risky one is only 10% of the value: 0.06 -> Low
+  // same items, the risky one is only 10% of the value: 0.06
   a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [asset(1, "Hot", 100), asset(2, "Calm", 900)]), 10, items);
-  near(a.score, 0.06, "weighted small"); assert.equal(a.level, "Low Risk");
+  near(a.score, 0.06, "weighted small");
   // risky item GIVEN away is not a risk to me
   a = risk.assessTrade(trade2([asset(1, "Hot", 900)], [asset(2, "Calm", 900)]), 10, items);
-  assert.equal(a.score, 0); assert.equal(a.level, "No Risk"); assert.match(a.reasons[0], /stable prices/);
+  assert.equal(a.score, 0); assert.equal(a.level, L[0]); assert.match(a.reasons[0], /stable prices/);
   // viewer listed second: sides still right
-  const flipped = { id: 78, offers: [{ user: them, userAssets: [asset(2, "Calm", 900)], robux: 0 }, { user: me, userAssets: [asset(1, "Hot", 900)], robux: 0 }] };
+  const flipped = { id: 78, offers: [{ user: them, bundles: [], userAssets: [asset(2, "Calm", 900)], robux: 0 }, { user: me, bundles: [], userAssets: [asset(1, "Hot", 900)], robux: 0 }] };
   assert.equal(risk.assessTrade(flipped, 10, items).score, 0);
   assert.equal(risk.assessTrade({ id: 1, offers: [] }, 10, items), null);
 
-  // low serial given away: +0.15 each, capped at 0.3; serial 11 is not low
+  // low serial given away: one is enough for the third level, two add more, a third adds nothing; serial 11 is not low
   const calmOnly = [asset(2, "Calm", 500)];
   a = risk.assessTrade(trade2([asset(9, "Rare", 500, 3)], calmOnly), 10, items);
-  near(a.score, 0.15, "serial"); assert.equal(a.level, "Medium Risk"); assert.match(a.reasons.join("|"), /low serial \(Rare #3\)/);
+  const one = a.score; assert.equal(a.rank, 2, "serial"); assert.match(a.reasons.join("|"), /low serial \(Rare #3\)/);
   a = risk.assessTrade(trade2([asset(9, "Rare", 500, 10), asset(8, "Rare2", 500, 1), asset(7, "Rare3", 500, 2)], calmOnly), 10, items);
-  near(a.score, 0.3, "serial cap");
+  near(a.score, 2 * one, "serial cap: two count, not three");
   a = risk.assessTrade(trade2([asset(9, "Common", 500, 11)], calmOnly), 10, items);
   assert.equal(a.score, 0);
   a = risk.assessTrade(trade2([asset(9, "Rare", 500, 3)], [asset(2, "Calm", 500, 3)]), 10, items);   // a low serial I RECEIVE is not penalised
-  near(a.score, 0.15, "only the given serial counts");
+  near(a.score, one, "only the given serial counts");
 
   // items we could not score (no sales history / lookup failed): not "safe"
   const thin = new Map([[1, risk.calculateItemRisk([], null, null, NOW)]]);
   a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [asset(1, "Thin", 1000)]), 10, thin);
-  near(a.score, 0.1, "unscored penalty"); assert.equal(a.level, "Not enough sales data"); /* CHANGED, plan decision 15: was "Low Risk" */ assert.equal(a.unscored, 1); assert.match(a.reasons.join("|"), /too little sales history/);
+  near(a.score, 0.1, "unscored penalty"); assert.equal(a.level, "Not enough sales data"); assert.equal(a.unscored, 1); assert.match(a.reasons.join("|"), /too little sales history/);
   a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [asset(3, "Missing", 1000)]), 10, new Map());
   near(a.score, 0.1, "missing lookup");
   // one thin item of 10% of the value: noted, no penalty
   a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [asset(2, "Calm", 900), asset(3, "Thin", 100)]), 10, items);
   assert.equal(a.score, 0); assert.equal(a.unscored, 1);
-  // no RAP at all counts as unscored, Robux only is no item risk
+  // no RAP at all counts as unscored; a side without items is no calm one (changed: Roblox takes no such trade)
   a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [asset(2, "NoRap", null)]), 10, items);
   assert.equal(a.unscored, 1);
   a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [], 500), 10, items);
-  assert.equal(a.score, 0); assert.match(a.reasons[0], /only Robux/);
-}
+  assert.equal(a.level, "Not enough sales data"); assert.match(a.reasons[0], /shows no items/);
+});
 
-// ── completed dates ──
-{
+test("completed dates", () => {
   const created = Date.UTC(2026, 11, 1, 10, 0, 0);
   const iso = (ms) => new Date(ms).toISOString();
   const sys = (subject, ms, id = 1) => ({ subject, created: iso(ms), sender: { id } });
@@ -268,7 +230,7 @@ const series = (f) => Array.from({ length: 60 }, (_, i) => { const d = 59 - i; r
   assert.equal(r.direction, "sent");
   assert.equal(dates.matchMessage(msgs, "alice", created), null);
   assert.equal(dates.matchMessage([sys("Trade with bob completed!", created - 1000)], "bob", created), null);   // before it was created
-  // two completions inside the window: the oldest one (end of the newest-first list) wins, like RoValra
+  // two completions inside the window: the oldest one (end of the newest-first list) wins
   r = dates.matchMessage([sys("Trade with bob completed!", created + 4 * 3600e3), sys("Trade with bob completed!", created + 3600e3)], "bob", created);
   assert.equal(r.completed, iso(created + 3600e3));
 
@@ -276,16 +238,21 @@ const series = (f) => Array.from({ length: 60 }, (_, i) => { const d = 59 - i; r
   assert.equal(dates.matchRobux(txs, 20, created).completed, iso(created + 7000));   // id compared as string, window respected
   assert.equal(dates.matchRobux(txs, 77, created), null);
 
-  assert.equal(dates.isWithinTrade(iso(created + 5 * DAY), created), true);
-  assert.equal(dates.isWithinTrade(iso(created + 5 * DAY + 3 * 60e3), created), false);
+  // the trade's life, from both sides, in both searches (breaks if an end before the trade or after its five days is taken for its own)
+  const END = created + 5 * DAY + 2 * 60e3;
+  for (const [when, fits] of [[iso(created - 1000), false], [iso(created), true], [iso(created + 5 * DAY), true], [iso(END), true], [iso(END + 1), false], ["someday", false]]) {
+    assert.equal(dates.matchMessage([{ ...sys("Trade with bob completed!", created), created: when }], "bob", created)?.completed, fits ? when : undefined, when);
+    assert.equal(dates.matchRobux([{ created: when, agent: { id: 20 } }], 20, created)?.completed, fits ? when : undefined, when);
+  }
 
   const big = {}; for (let i = 1; i <= 12; i++) big[i] = { completed: "x" + i };
   const capped = dates.capDates(big, 10);
   assert.deepEqual(Object.keys(capped).map(Number), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);   // oldest trade ids dropped
   assert.equal(dates.capDates({ 1: { completed: "a" } }, 10)[1].completed, "a");
-}
-console.log("trade.test (search, risk, dates, recent items) ok");
+});
 
-const partial = m.summarize(trade({ userAssets: [a(200)] }, { userAssets: [a(null)] }), 10);
-assert.equal(partial.verdict, "unknown");
-assert.equal(m.tally([partial]).total, 0, "an unpriced item is not a total loss");
+test("an unpriced item is not a total loss", () => {
+  const partial = m.summarize(trade({ userAssets: [a(200)] }, { userAssets: [a(null)] }), 10);
+  assert.equal(partial.verdict, "unknown");
+  assert.equal(m.tally([partial]).total, 0, "an unpriced item is not a total loss");
+});

@@ -38,10 +38,22 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
   Chrome calls everything covered as soon as Roblox's chat lies over any part of the frame, and Save would never work.
 - Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then the avatar area's writer once the avatar is
   read, then each tool when it is opened and `page/add.ts` with the first press on a card. Draco loads with the
-  first packed mesh, the effects only while "High graphics" is on. `cut.mjs` takes them out of the package and stops the build when the package changes.
+  first packed mesh.
 - No React: the kit does it all.
 
 - Leaving with "Use Roblox's editor" waits for a change that is on its way (`settled` in `page/net.ts`), then reloads the page when anything was sent.
+
+## The 3D engine
+
+Our own since December 2026 (`engine/`, 36 files, about 2,700 lines). three.js draws, everything else is ours. `page/engine.ts` is the only door: no other file of the page touches three.js.
+
+- **Two halves.** A helper thread (`engine/worker.ts`, shipped as `engine-build.js`) reads Roblox's files, stretches the body, fits layered clothes and paints the skin. It has no network and no three.js; the page hands it every file. The page gets a figure as plain data (`kinds.ts`) and only draws and moves it, so it never waits for the heavy part.
+- **What it reads:** mesh files of every version (`mesh.ts`), model files (`rbxm.ts`), animations (`clip.ts`). Files come from whoever made an item: every size and count has a limit in `caps.ts` (about five times the largest honest file), `link.ts` replaces a helper thread that hangs, and a file that never comes is given up after 30 s. A bad file costs one item, which is named, never the figure.
+- **Light and cameras** were fitted on Roblox's own pictures, so ours look the same (`material.ts`, `view.ts`). Layered clothes: `wrap.ts` and `rbf.ts`.
+- **Saved avatars** keep the byte form 0.8.0 wrote (`pack.ts`), so old saves still open.
+- **Assets:** 12 of Roblox's own files, unchanged (`../public/avatar/assets/rbxasset`). Google's Draco decoder is a file of its own.
+- **Tests:** `test/avatar-editor/engine.test.mjs` (files, body, save form), `editor.browser.mjs`, `size.test.mjs`.
+- **Known limits:** two of 24 test bodies stand 4 to 5% too near in Roblox's own picture camera; fire is a little wide; smoke, sparkles, trails and beams were only tried on made-up items.
 
 ## What writes, for a review
 
@@ -96,7 +108,7 @@ Different from 0.8.0:
 
 ## Not known yet
 
-- Measured with `size.test.mjs`: first screen 148 KB (limit 160), 1,264 KB before the avatar shows (0.8.0: 2,860 KB), 2,482 KB with every tool.
+- Measured with `size.test.mjs`: first screen 156 KB (limit 160), 845 KB before the avatar shows with our own engine (1,264 KB with the old package, 2,860 KB in 0.8.0), 1,604 KB with every tool.
 - Whether Roblox takes a rename that carries the outfit's real look (0.8.0 sent an empty one).
 - Reading `meta` of a published look, and the pictures of the head shapes, follow the package's code, not a real answer.
 - The browser's list of loaded resources may show the frame's address to the page. It is of no use without the code.

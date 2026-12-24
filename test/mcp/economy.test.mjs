@@ -262,6 +262,12 @@ test("trades get: both sides from your view, with Rolimons values and RAP, and t
   assert.equal(d.you.userId, ME); assert.equal(d.you.totalValue, 1500); assert.equal(d.them.totalRap, 900);
   assert.deepEqual(d.accept, { give: [I1], get: [I2], robuxGive: 100, robuxGet: 0 });
 });
+test("trades get: a bundle is named as one, and its side has no total value", async () => {
+  // breaks when a bundle's RAP counts as its value: an agent would decide by a number the page refuses to give
+  const [bundle] = offer(9, 0, [I2]).items; bundle.itemTarget = { itemType: "Bundle", targetId: "55" };
+  const { r } = await run("eco.trades", { action: "get", tradeId: 77 }, [["/v2/trades/77", { ...TRADE, participantAOffer: { ...TRADE.participantAOffer, items: [bundle] } }], ROL]);
+  const { them, you } = okData(r); assert.deepEqual([them.items[0].assetId, them.items[0].bundleId, them.totalRap, them.totalValue, you.totalValue], [null, 55, 900, null, 1500]);
+});
 test("trades values reads Rolimons", async () => {
   const d = okData((await run("eco.trades", { action: "values", assetIds: [1029025] }, [ROL])).r);
   assert.deepEqual(d.items[0], { assetId: 1029025, value: 1500, rap: 900, name: "Item" });
@@ -280,6 +286,9 @@ test("trades send: ownership re-read on both sides, then the v2 body", async () 
 test("trades send refuses an item its owner cannot trade and sends nothing", async () => {
   const { r, writes } = await run("eco.trades", { action: "send", userId: 9, give: [I1], get: [I2] }, [["/users/1/tradableItems", tradable(I2)], ["/users/9/tradableItems", tradable(I2)]]);
   assert.equal(r.code, "not_owned"); assert.deepEqual(r.details.missing, [I1]); assert.equal(writes.length, 0);
+  // more items than are read: nobody knows, so it is not said that they don't have it
+  let page = 0; const cut = await run("eco.trades", { action: "send", userId: 9, give: [I1], get: [I2] }, [["/users/1/tradableItems", tradable(I1)], ["/users/9/tradableItems", () => json({ ...tradable(P), nextPageCursor: `c${++page}` })]]);
+  assert.equal(cut.r.code, "lookup_failed"); assert.deepEqual(cut.r.details.missing, [I2]); assert.equal(cut.writes.length, 0);
 });
 test("trades counter: the other user comes from the live trade", async () => {
   const { r, writes } = await run("eco.trades", { action: "counter", tradeId: 77, give: [I1], get: [I2] }, [["/v2/trades/77", TRADE], ["/users/1/tradableItems", tradable(I1)], ["/users/9/tradableItems", tradable(I2)]]);
@@ -460,6 +469,8 @@ test("inventory sell: your copy, Roblox's floor and minPrice checked, then the r
     const x = await run("eco.inventory", { action: "sell", collectibleItemId: C, instanceId: I1, price: 500, minPrice: 300, ...p }, SELL);
     assert.equal(x.r.code, code, JSON.stringify(p)); assert.equal(x.writes.length, 0);
   }
+  let page = 0; const more = () => json({ ...COPIES, nextPageCursor: `c${++page}` }), cut = await run("eco.inventory", { action: "sell", collectibleItemId: C, instanceId: I2, price: 500, minPrice: 300 }, [["resellable-instances", more], ...SELL]);
+  assert.equal(cut.r.code, "lookup_failed", "more copies than are read: nobody knows"); assert.equal(cut.writes.length, 0);
 });
 test("inventory sell refuses when Roblox's floor cannot be read", async () => {
   const x = await run("eco.inventory", { action: "sell", collectibleItemId: C, instanceId: I1, price: 500, minPrice: 300 }, [["get-resale-parameters", {}], ...SELL]);
@@ -483,6 +494,29 @@ test("private server subscription: turning renewal on needs the live price; off 
   assert.equal(r.code, "price_changed"); assert.equal(writes.length, 0);
   ({ r, writes } = await run("eco.private_servers", { action: "subscription", privateServerId: 12, active: false }, [["/vip-servers/12", PS]]));
   okData(r); assert.deepEqual(writes[0].body, { active: false, price: 100 });
+});
+test("private server update: turning a paid one on needs its price, a free one and one that is on already don't", async () => {
+  // breaks when an agent can switch a paid server on without knowing that it costs Robux
+  const on = (ps, more = {}) => run("eco.private_servers", { action: "update", privateServerId: 12, active: true, ...more }, [["/vip-servers/12", (_, o) => json(o?.method === "PATCH" ? {} : { ...PS, ...ps })]]);
+  for (const [ps, more, code, sent] of [[{ active: false }, {}, "bad_request", 0], [{ active: false }, { expectedPrice: 90 }, "price_changed", 0], [{ active: false, subscription: { active: false } }, { expectedPrice: 100 }, "price_unknown", 0],
+    [{ active: false }, { expectedPrice: 100 }, null, 1], [{ active: false, subscription: { ...PS.subscription, price: 0 } }, {}, null, 1], [{ active: true }, {}, null, 1]]) {
+    const { r, writes } = await on(ps, more);
+    if (code) assert.equal(r.code, code); else okData(r);
+    assert.equal(writes.length, sent);
+  }
+  const look = await on({ active: false }, { dryRun: true });
+  assert.equal(okData(look.r).monthlyPrice, 100); assert.equal(look.writes.length, 0);
+});
+test("private server update: a lost answer to turning a paid one on is refused until the live state settles it", async () => {
+  // breaks when turning on goes out without a payment record: an agent sends it again and again
+  const on = { action: "update", privateServerId: 14, active: true, expectedPrice: 100 }, off = { ...PS, active: false };
+  assert.equal((await run("eco.private_servers", on, [["/vip-servers/14", (_, o) => o?.method === "PATCH" ? json({}, 500) : json(off)]])).r.code, "unknown_outcome");
+  const no = await run("eco.private_servers", on, [["/vip-servers/14", off]]);
+  assert.equal(no.r.code, "unknown_outcome"); assert.equal(no.writes.length, 0);
+  const renew = await run("eco.private_servers", { action: "subscription", privateServerId: 14, active: true, expectedPrice: 100 }, [["/vip-servers/14", off]]);
+  assert.equal(renew.r.code, "unknown_outcome", "the other way to pay for the same server"); assert.equal(renew.writes.length, 0);
+  const now = await run("eco.private_servers", on, [["/vip-servers/14", PS]]);
+  assert.equal(okData(now.r).reconciled, true); assert.equal(now.writes.length, 0);
 });
 test("private server create: Roblox's expectedPrice guard and an idempotency key kept in a job; dryRun sends nothing", async () => {
   const p = { action: "create", universeId: 2, name: "Mine", expectedPrice: 100 };
@@ -508,6 +542,14 @@ test("private server renewal: an unclear answer is settled by the live state; an
   assert.equal(okData(c.r).reconciled, true); assert.equal(c.writes.length, 0);
   const x = await run("eco.private_servers", { ...on, active: false }, [["/vip-servers/13", { ...PS, subscription: { active: true } }]]);
   assert.equal(x.r.code, "price_unknown"); assert.equal(x.writes.length, 0);
+});
+test("private server renewal: a server that still shows as expired right after it was renewed is not paid again", async () => { // breaks if only open payments are looked at
+  const on = { action: "subscription", privateServerId: 15, active: true, expectedPrice: 100 }, ask = (active, expired, more) => run("eco.private_servers", { ...on, ...more }, [["/vip-servers/15", { ...PS, subscription: { ...PS.subscription, active, expired } }]]);
+  assert.equal((await ask(false, true)).writes.length, 1);
+  await new Promise((r) => setTimeout(r, 5)); // a call of its own, not one that was reading meanwhile
+  for (const more of [{}, { force: true }]) { const { r, writes } = await ask(true, true, more); assert.deepEqual([r.code, writes.length], ["paid_meanwhile", 0]); }
+  assert.equal((await ask(false, false)).writes.length, 1, "not expired: not affected");
+  later(); assert.equal((await ask(false, true)).writes.length, 1, "10 minutes later it is believed");
 });
 test("private server create answers a 2-step challenge with twoStepCode", async () => {
   let n = 0;
@@ -655,6 +697,25 @@ test("watch: ten items are checked with one request; damaged watches are never o
   const c = await run("eco.watch", { action: "check" }, [["/catalog/items/details", { data: Array.from({ length: 9 }, (_, i) => ({ id: i + 1, itemType: "Asset", price: i === 3 ? 6 : 5 })) }]]);
   assert.equal(c.calls.length, 1); assert.deepEqual(okData(c.r).changed.map((x) => x.watchId), ["w3"]); assert.deepEqual(c.r.data.errors.map((x) => x.watchId), ["w9"]);
   store["eco.watches"] = "damaged"; assert.equal((await run("eco.watch", { action: "add", kind: "trades" }, [["Inbound", { count: 1 }]])).r.ok, false); assert.equal(store["eco.watches"], "damaged"); store["eco.watches"] = [];
+});
+
+// Break: half an answer stored as what was there, so later checks tell changes that never happened.
+test("watch: only half of it could be read: it says why, and what was there stays", async () => {
+  const was = [{ id: "t", kind: "trades", at: 1, last: { count: 2, newest: [1] } }, { id: "a", kind: "asset", targetId: 5, at: 1, last: { status: "Ok", name: "Hat", price: 50, priceStatus: null } }];
+  store["eco.watches"] = structuredClone(was);
+  const { r } = await run("eco.watch", { action: "check" }, [["Inbound/count", { count: 2 }], ["Inbound?", () => json({}, 500)], ["get-asset-details", [{ assetId: 5, status: "Ok", name: "Hat" }]], ["/catalog/items/details", () => json({}, 500)]]);
+  assert.deepEqual([okData(r).changed, r.data.errors.map((x) => x.watchId)], [[], ["t", "a"]]); assert.deepEqual(store["eco.watches"], was); store["eco.watches"] = [];
+});
+
+// Break: a price the catalog left out is stored as none, so two checks tell changes that never happened. Or a real "no price" is kept quiet.
+test("watch: an asset the catalog leaves out keeps its price, and one that really has none any more is told", async () => {
+  let sold = [];
+  const routes = [["get-asset-details", [{ assetId: 5, status: "Ok", name: "Hat" }]], ["/catalog/items/details", () => json({ data: sold })]], changes = async () => okData((await run("eco.watch", { action: "check" }, routes)).r).changed.map((c) => c.changes);
+  store["eco.watches"] = [{ id: "a", kind: "asset", targetId: 5, at: 1, last: { status: "Ok", name: "Hat", price: 50, priceStatus: null } }, { id: "b", kind: "asset", targetId: 5, at: 1, last: { status: "Ok", name: "Hat" } }];
+  assert.deepEqual(await changes(), []); assert.equal(store["eco.watches"][0].last.price, 50);
+  sold = [{ id: 5, itemType: "Asset", price: 50 }]; assert.deepEqual(await changes(), []); assert.equal(store["eco.watches"][1].last.price, 50, "learned, without a word");
+  sold = [{ id: 5, itemType: "Asset", priceStatus: "Off Sale" }]; const off = { price: { from: 50, to: null }, priceStatus: { from: null, to: "Off Sale" } };
+  assert.deepEqual(await changes(), [off, off]); store["eco.watches"] = [];
 });
 
 // ── Node side (scripts/tools/economy.mjs) ──

@@ -8,6 +8,7 @@ assert.deepEqual([pasted(u, u)?.kind, pasted(u, u)?.id, pasted(u, u)?.url], ["gr
 assert.equal(pasted(" www.roblox.com/users/5/profile ", "https://www.roblox.com/users/5/profile")?.id, 5);
 for (const [shown, href] of [["my group", u], ["https://www.roblox.com/users/5/profile", "https://www.roblox.com/users/6/profile"], ["https://www.roblox.com/users/5/profile", "https://evil.com/users/5/profile"],
   ["https://roblox.com.evil.com/users/1/profile", "https://roblox.com.evil.com/users/1/profile"], ["https://www.roblox.com/users/5/profile is me", "https://www.roblox.com/users/5/profile"], ["", u], ["https://www.roblox.com/home", "https://www.roblox.com/home"],
+  ["http://www.roblox.com/users/5/profile", "http://www.roblox.com/users/5/profile"], ["https://devforum.roblox.com/t/credits/1", "https://devforum.roblox.com/t/credits/1"],
   ["https://www.roblox.com/games/1/x?privateServerLinkCode=9", "https://www.roblox.com/games/1/x?privateServerLinkCode=9"]]) assert.equal(pasted(shown, href), null, `${shown} -> ${href}`);
 
 // Breaks if: many links become many requests, a game is looked up by its place id, or a missing answer turns into a name.

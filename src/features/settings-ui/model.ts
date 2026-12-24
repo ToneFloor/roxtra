@@ -1,5 +1,5 @@
 // What the settings page knows about settings: topics, order, nesting, what is active. Pure: no page, no chrome.
-import { robux } from "../../core/format";
+import { many, robux } from "../../core/format";
 import type { SettingDef } from "../../core/settings/types";
 
 export type Value = boolean | string | number;
@@ -96,7 +96,7 @@ export function rangeText(id: string, v: number): string {
     case "peek.delay": return `${(v / 1000).toFixed(2)} s`;
     case "trades.fairBand": case "layout.width": return `${v}%`;
     case "profile.copyOutfitCap": return robux(v);
-    case "avatar.accessoryCap": return `${v} item${v === 1 ? "" : "s"}`;
+    case "avatar.accessoryCap": return many(v, "item");
     case "notify.quietFrom": case "notify.quietTo": return `${String(v).padStart(2, "0")}:00`;
     default: return String(v);
   }

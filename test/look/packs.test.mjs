@@ -60,10 +60,17 @@ test("an update turns the pack into CSS again, once", async () => {
   assert.ok(T.isCurrent(get().css) && get().css.includes("--rx-accent-on:#000000") && !get().css.includes("letter-spacing"), get().css.slice(0, 200));
   assert.deepEqual([get().mode, get().name, Object.keys(get())], ["dark", "Old", ["css", "mode", "name"]]);
   assert.deepEqual(c.storage.local.data["roxtra.themePack"], { pack, source: "import", allowCss: false, revision: "r" }, "the pack itself is not touched");
+  // Breaks if: a pack from before the size of the cleaned pack was checked keeps its old CSS for ever
+  const picture = { url: `data:image/png;base64,${"A".repeat(280_000)}` }, slots = Object.keys(T.IMAGE_SLOTS).slice(0, 4), big = { ...pack, images: Object.fromEntries(slots.map((k) => [k, picture])) };
+  assert.match(T.validatePack(big).errors[0], /larger than 1000 KB/);
+  const large = fakeChrome({ local: { "roxtra.themePack": { pack: big, source: "import", allowCss: false, revision: "r" }, "roxtra.themeCss": { css: "old", mode: "dark", name: "Old" } } });
+  await renew();
+  assert.ok(T.isCurrent(large.storage.local.data["roxtra.themeCss"].css), "too large for a new one, still renewed");
+  globalThis.chrome = c;
   let wrote = 0; c.storage.onChanged.addListener(() => wrote++);
   await renew(); assert.equal(wrote, 0, "only once");
   assert.equal(T.isCurrent("/* ROXTRA theme pack: a (2) */".replace("(2)", "2")), false);
-  assert.ok(!T.isCurrent(T.compilePack(clean({ name: "x (2) */" })).replace(/ \(4\) \*\/\n/, " */\n")), "a name can't pretend");
+  assert.ok(!T.isCurrent(T.compilePack(clean({ name: "x (2) */" })).replace(/ \(5\) \*\/\n/, " */\n")), "a name can't pretend");
 });
 
 test("a theme is only changed on top of the one the user saw", async () => {
@@ -82,7 +89,7 @@ test("a theme is only changed on top of the one the user saw", async () => {
   assert.deepEqual(Object.keys(chrome.storage.local.data), []);
   const old = { pack, source: "import", allowCss: true }; // 0.8.0 before revisions
   fakeChrome({ local: { "roxtra.themePack": old } });
-  await S.wear(old, b);
+  await S.wear(await S.readWorn(), b);
 });
 
 test("Export current look: settings over the pack, and a file that comes back the same", async () => {
@@ -97,6 +104,12 @@ test("Export current look: settings over the pack, and a file that comes back th
   assert.equal(over.file.css, "h2{color:red}"); assert.match(over.note, /Custom CSS was left out/);
   assert.equal(over.file.colors.background, "#101010", "a worn pack wins over AMOLED");
   assert.deepEqual(T.validatePack(over.file).pack, worn);
+  // Breaks if: the file saved here loses its css, or is refused, only once it is imported
+  const half = `h1{color:red}${" ".repeat(T.LIMITS.css / 2)}`, two = exportLook(set({ "adv.customCss": half }), clean({ css: half }));
+  assert.equal(two.file.css, half); assert.match(two.note, /left out: together with the theme's own, css is longer/);
+  const image = (n) => ({ url: `data:image/png;base64,${"A".repeat(n)}` }), [a, b, c, d] = Object.keys(T.IMAGE_SLOTS), full = clean({ images: { [a]: image(290_000), [b]: image(290_000), [c]: image(290_000), [d]: image(110_000) } });
+  const big = exportLook(set({ "adv.customCss": half }), full); assert.match(big.note, /left out: with it, the file is too large/); assert.deepEqual(T.validatePack(big.file).pack, full);
+  assert.match(exportLook(set(), { ...full, images: { ...full.images, [d]: image(200_000) } }).note, /can't be imported again\. The pack is larger/);
 });
 
 test("the panel file for the settings has one door", async () => {

@@ -1,70 +1,71 @@
-// "Looks like bots": bots tend to wear the same avatar, so many near-identical headshots in one place hint at fake players. Only a guess:
-// always word it as "possible". Idea from RoValra's bot detector (GPL-3.0).
+// How many players in one place have nearly the same headshot. Many near twins hint at bots; it is a guess, so whoever shows it says "possible".
 
-export const BOT_SIMILARITY = 5; // of 64 bits: at most this many differ in "the same avatar"
-const WINDOW = 10; // headshots are compared inside groups of this many, about two servers' worth
-const MIN_SAMPLE = 60;
+/** The most of the 64 places in which two codes may differ and still be the same avatar: the usual limit for codes of this kind (Neal Krawetz, "Looks Like It", 2011). Small-picture compression flips a spot or two on each side; two default avatars differ in far more. */
+export const BOT_SIMILARITY = 5;
+const GROUP = 20; // about two servers' worth of heads: enough neighbours to see a farm, too few for chance twins
+const FEWEST = 40; // two groups: below that one circle of friends decides the verdict
+const SOME = 12, LOTS = 35; // percent. A few friends in matching outfits stay under an eighth of the players; at a third and more it is no longer friends
 
-/** Number of differing positions. A missing character counts as different. */
 export function hashDistance(a: string, b: string): number {
-  let d = Math.abs(a.length - b.length);
-  for (let i = Math.min(a.length, b.length); i--;) if (a[i] !== b[i]) d++;
-  return d;
+  let off = 0;
+  for (let i = Math.max(a.length, b.length) - 1; i >= 0; i--) if (a[i] !== b[i]) off++;
+  return off;
 }
+const alike = (a: string, b: string) => hashDistance(a, b) <= BOT_SIMILARITY;
 
-/** 8x8 grey values to 64 bits: 1 = brighter than the average. */
+/** 8 × 8 greys: is this spot brighter than the average? */
 export function aHash(gray: ArrayLike<number>): string {
-  const list = Array.from(gray), mean = list.reduce((n, v) => n + v, 0) / (list.length || 1);
-  return list.map((v) => v > mean ? "1" : "0").join("");
+  const all = Array.from(gray), mean = all.reduce((a, b) => a + b, 0) / all.length;
+  return all.map((g) => g > mean ? "1" : "0").join("");
 }
-/** 9x8 grey values to 64 bits: 1 = darker than the pixel to its right. */
+/** 9 wide, 8 high: is this spot darker than the one to its right? */
 export function dHash(gray: ArrayLike<number>): string {
-  let out = "";
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) out += gray[y * 9 + x]! < gray[y * 9 + x + 1]! ? "1" : "0";
-  return out;
+  let code = "";
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) code += (gray[y * 9 + x] ?? 0) < (gray[y * 9 + x + 1] ?? 0) ? "1" : "0";
+  return code;
 }
 
 export type BotScore = { sampled: number; bots: number; pct: number; level: "none" | "some" | "lots" | "unknown" };
-/** Players with a near twin inside their group of ten. null = the picture failed: left out. Under `min` pictures there is no verdict. */
-export function scoreBots(hashes: readonly (string | null)[], min = MIN_SAMPLE): BotScore {
-  const all = hashes.filter((x): x is string => !!x), sampled = all.length;
-  if (sampled < min) return { sampled, bots: 0, pct: 0, level: "unknown" };
+/** How many of these players have a near twin among their neighbours in the list. Also asked with plain tokens, only to learn if there are enough: that answer comes before any comparing. */
+export function scoreBots(hashes: readonly (string | null)[], min = FEWEST): BotScore {
+  const list = hashes.filter((x): x is string => !!x), sampled = list.length;
+  if (!sampled || sampled < min) return { sampled, bots: 0, pct: 0, level: "unknown" };
   let bots = 0;
-  for (let at = 0; at < sampled; at += WINDOW) {
-    const group = all.slice(at, at + WINDOW);
-    bots += group.filter((a, i) => group.some((b, j) => i !== j && hashDistance(a, b) <= BOT_SIMILARITY)).length;
+  for (let i = 0; i < sampled; i += GROUP) {
+    const group = list.slice(i, i + GROUP);
+    bots += group.filter((a, x) => group.some((b, y) => x !== y && alike(a, b))).length;
   }
   const pct = bots / sampled * 100;
-  return { sampled, bots, pct, level: pct > 20 ? "lots" : pct > 10 ? "some" : "none" };
+  return { sampled, bots, pct, level: pct > LOTS ? "lots" : pct > SOME ? "some" : "none" };
 }
 
-/** Groups of two or more ids that look like the group's first member. Every id is in one group at most. */
+/** Groups that look alike. The first id without a group starts one and takes everybody within the limit of it. */
 export function similarClusters(hashes: readonly { id: number; hash: string | null }[], max = BOT_SIMILARITY): number[][] {
-  let rest = hashes.filter((x): x is { id: number; hash: string } => !!x.hash);
   const out: number[][] = [];
-  while (rest.length) {
-    const first = rest[0]!, group = rest.filter((x) => x === first || hashDistance(first.hash, x.hash) <= max);
-    rest = rest.filter((x) => !group.includes(x));
+  let left = hashes.flatMap(({ id, hash }) => hash ? [{ id, hash }] : []);
+  while (left.length) {
+    const first = left[0]!, near = left.map((x) => hashDistance(first.hash, x.hash) <= max);
+    const group = left.filter((_, i) => near[i]);
     if (group.length > 1) out.push(group.map((x) => x.id));
+    left = left.filter((_, i) => !near[i]);
   }
   return out;
 }
 
-let canvas: CanvasRenderingContext2D | null = null;
-/** A headshot as cols x rows grey values. null when it can't be read (blocked, broken, 8 s). */
+/** A picture as cols × rows greys, row by row. null when it can't be read in time; never rejects. */
 export function grayGrid(url: string, cols: number, rows: number, ms = 8000): Promise<number[] | null> {
   return new Promise((done) => {
-    const img = new Image(), timer = setTimeout(() => done(null), ms), end = (v: number[] | null) => { clearTimeout(timer); done(v); };
-    img.crossOrigin = "anonymous";
+    const img = new Image(), end = (v: number[] | null) => { clearTimeout(late); img.onload = img.onerror = null; done(v); };
+    const late = setTimeout(() => { end(null); img.src = ""; }, ms);
+    img.crossOrigin = "anonymous"; // another host: without this its pixels can't be read
     img.onerror = () => end(null);
     img.onload = () => {
       try {
-        const c = canvas ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-        if (!c) return end(null);
-        c.canvas.width = cols; c.canvas.height = rows; // also clears it
+        const c = new OffscreenCanvas(cols, rows).getContext("2d")!; // a new one each time: headshots are see-through, the last one would shine through
+        c.imageSmoothingQuality = "high";
         c.drawImage(img, 0, 0, cols, rows);
-        const d = c.getImageData(0, 0, cols, rows).data;
-        end(Array.from({ length: cols * rows }, (_, i) => 0.299 * d[i * 4]! + 0.587 * d[i * 4 + 1]! + 0.114 * d[i * 4 + 2]!));
+        const { data } = c.getImageData(0, 0, cols, rows);
+        end(Array.from({ length: cols * rows }, (_, i) => 0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!));
       } catch { end(null); }
     };
     img.src = url;

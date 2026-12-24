@@ -6,7 +6,7 @@ import { reorder } from "../../ui/flow.shared";
 import { toggle } from "../../ui/forms.shared";
 import { iGrip } from "../../ui/icons";
 import { sortable } from "../../ui/list.shared";
-import { toast } from "../../ui/toast.shared";
+import { toast, undoable } from "../../ui/toast.shared";
 import { clean, entries, hasOwn, KEY, listFor, MAX_PER, save, setOwn, type Layout, type List } from "./layout";
 import { homeParts, topParts, type LivePart } from "./layout-parts";
 import { change, load, onChange, opened, sorrySaved } from "./saved";
@@ -62,9 +62,9 @@ export async function editLayout(ctx: Ctx, id: string, anchor: HTMLElement): Pro
 
   const gone = new AbortController();
   const top = group("Top of the page", topParts, homeParts), home = group("Home tab", homeParts, topParts);
-  const undoable = (text: string, before: Layout) => toast({ text, action: { label: "Undo", onPress: () => quiet(store((now) => (hasOwn(before, id) ? setOwn(now, id, listFor(before, id)) : { ...now, global: before.global }))) } });
-  const own = toggle({ label: "Only for this community", onChange: async (on) => { const before = all; await store((now) => setOwn(now, id, on ? listFor(now, id) : null)); if (!on) undoable("This community uses the shared layout again", before); } });
-  const note = h("p"), reset = button({ label: "", kind: "quiet", size: "s", onPress: () => { const before = all; store((now) => put(now, { order: [], hidden: [] })).then(() => undoable("Layout reset", before), () => {}); } });
+  const changed = (text: string, before: Layout) => undoable(text, () => quiet(store((now) => (hasOwn(before, id) ? setOwn(now, id, listFor(before, id)) : { ...now, global: before.global }))));
+  const own = toggle({ label: "Only for this community", onChange: async (on) => { const before = all; await store((now) => setOwn(now, id, on ? listFor(now, id) : null)); if (!on) changed("This community uses the shared layout again", before); } });
+  const note = h("p"), reset = button({ label: "", kind: "quiet", size: "s", onPress: () => { const before = all; store((now) => put(now, { order: [], hidden: [] })).then(() => changed("Layout reset", before), () => {}); } });
   function draw(): void {
     const mine = hasOwn(all, id);
     own.set({ checked: mine });
@@ -76,10 +76,9 @@ export async function editLayout(ctx: Ctx, id: string, anchor: HTMLElement): Pro
   const body = h("div", { class: "rc-le", id: "rx-cl-lay" }, h("h3", null, "Community layout"), h("div", null, own.el, note), h("p", null, "Drag to arrange. Switch off to hide."), top.box, home.box, h("p", null, "Sections Roblox adds later appear below the ones you placed."), h("div", null, reset.el));
   const fit = () => { const a = anchor.getBoundingClientRect(), up = a.top, down = innerHeight - a.bottom; body.style.maxHeight = `${Math.max(120, Math.round(up > down ? up - 54 : down - 38 - CHAT))}px`; }; // the panel's padding (32) and its gaps are in these numbers
   fit();
-  const pop = openPopover(anchor, { label: "Community layout", body, side: "up" }); // away from the chat bar; down only when there is more room, and then the height above keeps clear of it
+  const pop = openPopover(anchor, { label: "Community layout", body, side: "up", signal: ctx.signal }); // away from the chat bar; down only when there is more room, and then the height above keeps clear of it
   for (const type of ["scroll", "resize"]) addEventListener(type, fit, { capture: true, passive: true, signal: gone.signal });
   onChange({ undo: (run) => gone.signal.addEventListener("abort", run, { once: true }) }, null, KEY, (raw) => { all = clean(raw); draw(); });
-  ctx.url(() => { ctx.after(300, () => { if (!gone.signal.aborted) draw(); }); }); // the sections come and go with Roblox's tabs
-  ctx.undo(() => pop.close());
+  ctx.on(navigation, "currententrychange", () => { ctx.after(300, () => { if (!gone.signal.aborted) draw(); }); }, { signal: gone.signal }); // the sections come and go with Roblox's tabs
   void pop.closed.then(() => { gone.abort(); });
 }

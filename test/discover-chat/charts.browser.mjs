@@ -12,10 +12,10 @@ const H = `roxtra.hiddenGames@${ME}`, P = `roxtra.playlists@${ME}`;
 
 await run("charts", { "discover.roulette": false }, async (b, check, step) => {
   await put(b, { [H]: { version: 1, items: { 105: { universeId: 105, name: "Echo", at: 1 } }, keywords: [], creators: [] }, [`roxtra.hiddenGames@${OTHER}`]: { version: 1, items: { 101: { universeId: 101, name: "Alpha", at: 1 } }, keywords: [], creators: [] } });
-  const asked = [], page = await b.page("/charts", doc(body), {
+  const asked = [], routes = {
     "https://games.roblox.com/v1/games/votes*": (q) => { const ids = new URL(q.url()).searchParams.get("universeIds").split(","); asked.push(ids); return { json: { data: ids.map((id) => ({ id: Number(id), upVotes: 995, downVotes: 5 })) } }; },
     "https://games.roblox.com/v1/games?*": { data: [] }, "https://thumbnails.roblox.com/*": { data: [] },
-  });
+  }, page = await b.page("/charts", doc(body), routes);
   const shown = () => page.$$eval("li.game-card", (l) => l.filter((c) => getComputedStyle(c).display !== "none").sort((x, y) => (Number(x.style.order) || 0) - (Number(y.style.order) || 0)).map((c) => c.querySelector(".game-card-name").textContent));
   const same = async (what, want) => { await until(what, async () => JSON.stringify(await shown()) === JSON.stringify(want)).catch(() => {}); const got = await shown(); check(what, JSON.stringify(got) === JSON.stringify(want), got); };
   await same("this account's hidden game is gone, the other account's list does nothing", ["Alpha", "Bravo", "Casino Night", "Delta"]);
@@ -34,13 +34,25 @@ await run("charts", { "discover.roulette": false }, async (b, check, step) => {
     await until("inside", () => bar.evaluate((e) => e.parentElement.matches(".filter-items-container"))); const [ours, theirs] = [await bar.getByRole("button", { name: /^Sort/ }).boundingBox(), await page.locator("#pc").boundingBox()];
     check("on one line with Roblox's filter, behind it", ours.y === theirs.y && ours.height === theirs.height && ours.x > theirs.x + theirs.width - 1, [ours, theirs]);
   });
+  // breaks when Roblox's full lists ("Top Trending") are not known: no tools, hidden games back, an empty first place after sorting, or cards that jump when the tools come
+  await step("a full list", async () => {
+    const cell = (g) => card(g).replace(/^<li[^>]*><div class="/, '<div class="grid-item-container ').replace(/<\/li>$/, ""), q = await b.page("/charts/top-trending", doc(`<div id="content"><h1>Trending</h1><div class="game-sort-detail-container"><div class="game-grid" style="display:grid;grid-template-columns:repeat(4,150px);gap:12px">${GAMES.map(cell).join("")}<div class="grid-item-container game-card-container invisible"></div></div></div></div>`), routes);
+    const cells = () => q.$$eval(".game-grid>*", (l) => l.filter((c) => getComputedStyle(c).display !== "none").sort((x, y) => getComputedStyle(x).order - getComputedStyle(y).order).map((c) => c.querySelector(".game-card-name")?.textContent ?? "unseen").join());
+    await q.locator("[data-rx-tools]").getByRole("button", { name: /^Sort/ }).waitFor();
+    check("the hidden game is gone there too", await cells() === "Alpha,Bravo,Casino Night,Delta,unseen", await cells());
+    const [there, before] = await q.evaluate(() => { const g = document.querySelector(".game-grid"), top = () => g.firstElementChild.getBoundingClientRect().top, bar = document.querySelector("[data-rx-tools]"), a = top(); bar.remove(); const z = top(); g.before(bar); return [a, z]; });
+    check("the room of our tools is there before them", there === before, [there, before]);
+    await q.getByRole("button", { name: /^Sort/ }).click(); await press(q.getByRole("option", { name: "Most players" })); await until("sorted", async () => (await cells()).startsWith("Bravo")).catch(() => {});
+    check("sorted, and Roblox's unseen card stays last", await cells() === "Bravo,Delta,Alpha,Casino Night,unseen", await cells());
+    await q.locator('.game-card-container:has([title="Alpha"])').hover(); await q.getByRole("button", { name: "Hide Alpha" }).waitFor(); check("the card has its X", true); await q.close();
+  });
   await step("sort", async () => {
     await bar.getByRole("button", { name: /^Sort/ }).click(); await press(page.getByRole("option", { name: "Most players" }));
     await same("most players first", ["Bravo", "Delta", "Alpha", "Casino Night"]);
     check("Roblox's own order in the page is untouched", (await page.$$eval("li.game-card .game-card-name", (l) => l.map((e) => e.textContent))).join() === GAMES.map((g) => g[0]).join());
   });
   await step("filter", async () => {
-    await bar.getByRole("button", { name: /^Filter/ }).click(); await page.getByLabel("Players, at least").fill("400");
+    await bar.getByRole("button", { name: /^Filter/ }).click(); await page.getByLabel("Min players").fill("400");
     await same("at least 400 players", ["Bravo", "Delta", "Alpha"]);
     await press(page.getByRole("button", { name: "Clear" })); await page.keyboard.press("Escape"); await same("Clear shows them again", ["Bravo", "Delta", "Alpha", "Casino Night"]);
   });
@@ -66,6 +78,16 @@ await run("charts", { "discover.roulette": false }, async (b, check, step) => {
     await page.keyboard.press("Escape"); await blocks.waitFor({ state: "detached" });
   });
   await step("playlists", async () => {
+    // the keyboard. Breaks if the plus goes away under its own popover: Escape then has nothing to give the focus back to
+    const pop = page.getByRole("dialog", { name: "Add to playlist" }), add = (game) => page.getByRole("button", { name: `Add ${game} to a playlist` }), got = [];
+    await point("Add Alpha to a playlist"); await add("Alpha").focus(); await page.mouse.move(5, 5);
+    const tab = async () => { for (let i = 0; i < 6 && !await add("Bravo").count(); i++) await page.keyboard.press("Tab"); }; // the card's other buttons, like Play, come in between
+    for (const [game, next, go] of [["Alpha", "Bravo", tab], ["Bravo", "Delta", () => page.locator('li:has([title="Delta"])').hover()]]) {
+      await whole(add(game)); await add(game).press("Enter"); await whole(pop); got.push(await add(game).count());
+      await page.keyboard.press("Escape"); await pop.waitFor({ state: "detached" }); got.push(await page.evaluate(() => document.activeElement.getAttribute("aria-label")));
+      await go(); await add(next).waitFor({ timeout: 4000 }).catch(() => {}); got.push(`${await add(game).count()}${await add(next).count()}`);
+    }
+    check("the plus stays under its popover and gets the focus back; Tab and the pointer still take it to another card", got.join() === "1,Add Alpha to a playlist,01,1,Add Bravo to a playlist,01", got);
     // playlists
     await (await point("Add Alpha to a playlist")).click();
     await press(page.getByRole("button", { name: "New playlist" })); const title = page.getByPlaceholder("Name, then Enter"); await whole(title); await title.fill("Evening"); await page.keyboard.press("Enter");

@@ -1,234 +1,409 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
-// The Copy outfit window: every item of a look with what it costs and whether you own it. Buying goes through the one payment gate and wearing
-// through the avatar area; both ask first. Everything is in a closed root, and only real presses count (the kit checks).
+// The Copy outfit window: what every item of a look costs, what you own of it, and wearing or buying it. Thinking: lines.ts, asking: load.ts, paying: run.ts.
 import { h, type Ctx } from "../../../core";
-import { freshViewer, whoIs } from "../../../core/net";
+import { again, back, passes } from "../../../core/again";
+import { many, robux } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
-import { button, enter, icon, mask } from "../../../ui";
+import { ApiError, freshViewer, read, whoIs } from "../../../core/net";
+import { button, enter, icon, mask, type ButtonState, type Handle } from "../../../ui";
 import { failed, rollingNumber, skeleton } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iCheck } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { colorList, offerLook } from "../../avatar/public";
-import { payments } from "../../catalog-buying/public";
+import { payments, type BuyLine, type LineState, type PageKind } from "../../catalog-buying/public";
 import { plusQuote, plusTier, type Tier } from "../../trades-money/public";
+import { parseWorn, wornRuns } from "../looks";
 import type { CopyTarget } from "../public";
-import { BUNDLE_TYPES, buyPlan, GROUPS, overCap, ownedLook, planRobux, totals, type Line } from "./lines";
-import { balance as readBalance, lines as loadLines, wanted, wearing, type Wanted } from "./load";
+import { wornUrl } from "../urls";
+import { BUNDLE_TYPES, buyPlan, GROUPS, overCap, ownedLook, planRobux, totals, type Group, type Line, type PlusFn, type Status } from "./lines";
+import { balance, lines as readLines, wanted, wearing, type Wanted } from "./load";
 import { buyRun, type Ended } from "./run";
 import { CSS } from "./style";
 
-const R = (n: number) => n === 0 ? "Free" : `R$ ${n.toLocaleString("en-US")}`;
-const many = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const names = (list: readonly { name: string }[]) => list.map((x) => x.name).join(", ");
+const NAME = "profile.copyOutfit", GREY_ROWS = 8, NAMED = 3, SUGGESTED = 60, END_MS = 12_000;
+const NONE: ReadonlySet<string> = new Set(), EMOTE = 61;
+/** States after which nothing more happens to a line. */
+const OVER: ReadonlySet<string> = new Set(["bought", "skipped", "failed", "notsent", "unknown"]);
 
-let now: Panel | null = null;
-export function openCopy(ctx: Ctx, t: CopyTarget): void {
-  if (now?.busy()) toast({ text: now.open ? "One purchase at a time. Wait for this one to end." : "The last purchase is still ending. Try again in a moment." });
-  else if (!now?.open) { const p = now = panel(ctx, t); ctx.undo(p.close); }
+const PLAIN: Readonly<Record<Exclude<Status, "onsale" | "limited">, string>> = { owned: "Owned", free: "Free", offsale: "Off sale", unavailable: "Not available", inbundle: "In a bundle below", unknown: "Price unknown" };
+const money = (n: number): string => n ? robux(n) : "Free";
+const names = (all: readonly { name: string }[]): string => all.map((x) => x.name).join(", ");
+/** An error's own words when they are a sentence for people, not a line for programmers. */
+const words = (e: unknown): string => e instanceof Error && e.message.length < 200 && /^[A-Z][^{}<>]* [^{}<>]*[.!?]$/.test(e.message) ? e.message : "Roblox gave no answer. Try again.";
+/** How this line could be bought, if at all. */
+const offer = (l: Line): BuyLine | undefined => buyPlan([l], NONE, new Set([l.key]))[0];
+/** The way this line would be bought now. Another way has another payment record, which has to be read first. */
+const way = (l: Line): string => [l.key, l.status === "limited", l.item].join(" ");
+/** Wearing never touches emotes. */
+const wearable = (l: Line): boolean => l.kind === "Asset" && l.typeId !== EMOTE;
+/** Exactly these children in this order. What stays is not moved, so it keeps the focus. */
+function fill(box: Element, kids: readonly Element[]): void {
+  for (const old of [...box.children]) if (!kids.includes(old)) old.remove();
+  kids.forEach((k, i) => { if (box.children[i] !== k) box.insertBefore(k, box.children[i] ?? null); });
 }
 
-type Panel = { readonly open: boolean; busy(): boolean; close(): void };
-type Row = { el: HTMLElement; chip: HTMLElement; tick: HTMLElement; said: string };
+type Row = { el: HTMLElement; link: HTMLElement; name: HTMLElement; tick: HTMLElement; small: HTMLElement; st: HTMLElement; kind: "" | "shop" | "limited" };
+let shown = false, paying = false; // one window and one purchase a page
 
-function panel(page: Ctx, t: CopyTarget): Panel {
-  const view = new AbortController(), ctx: Ctx = { ...page, signal: AbortSignal.any([page.signal, view.signal]) }; // closing cancels every read, never a payment
-  let me: number | null = null, want: Wanted | null = null, all: Line[] = [], cash: number | null = null, tier: Tier | null = null;
-  let checking = true, open = true, doing: "buy" | "wear" | null = null, stop: AbortController | null = null;
-  const left = new Set<string>(), resale = new Set<string>(), rows = new Map<string, Row>();
-  const ends = new Map<string, [state: string, text: string]>(); // how the last run ended for each line, until the next run
+export function openCopy(ctx: Ctx, target: CopyTarget): void {
+  if (paying) { toast({ text: "Your last purchase is still ending. Wait a moment, then open this again." }); return; }
+  if (shown || ctx.signal.aborted) return;
 
-  // ── the window ──
-  const list = h("div", { class: "cp-list" }, skeleton("text", { count: 8, height: 40 })), pic = h("img", { class: "cp-pic", alt: "" }), look = h("p", { class: "cp-look" }), sizes = h("p", { class: "cp-hint", "data-rx": "co-sizes" });
-  const what = h("p", { class: "cp-what" }, "Loading the outfit…"), sums = h("dl", { class: "cp-sum", "data-rx": "co-totals", hidden: true });
-  const cant = h("p", { class: "cp-hint", "data-rx": "co-cant" }), hint = h("p", { class: "cp-hint" }), said = h("p", { class: "cp-said", role: "status" });
-  const wear = button({ label: "Wear what I own", disabled: true, onPress: () => void act("wear", tryOn) });
-  const both = button({ label: "Buy, then wear", disabled: true, onPress: () => void act("buy", () => buy(true)) });
-  const pay = button({ label: "Buy missing", kind: "primary", disabled: true, onPress: () => void act("buy", () => buy(false)) });
-  const halt = button({ label: "Stop", onPress: () => { stop?.abort(); halt.set({ label: "Stopping after this item", disabled: true }); } });
-  for (const [b, name] of [[wear, "co-wear"], [both, "co-buywear"], [pay, "co-buy"], [halt, "co-stop"]] as const) b.el.setAttribute("data-rx", name);
-  halt.el.hidden = true;
-  const name = textField({ label: "Name of the new outfit", hideLabel: true, maxLength: 100 }), save = checkbox({ label: "Also save as a new outfit", checked: false, onChange: (on) => { name.el.hidden = !on; if (on) void enter(name.el, { from: "up" }); } });
-  save.el.setAttribute("data-rx", "co-save"); name.el.setAttribute("data-rx", "co-save-name"); name.el.hidden = true;
-  const keep = h("div", { class: "cp-save", hidden: true }, save.el, name.el);
-  const win = openDialog({
-    title: "Copy outfit", size: "l", closed: true, css: CSS, actions: [halt.el, wear.el, both.el, pay.el],
-    body: h("div", { class: "cp" }, h("div", { class: "cp-side" }, pic, what, look, sizes, sums, cant, hint, keep, said), list),
-    onClose() {
-      open = false; view.abort();
-      if (!stop) return;
-      stop.abort(); // the item being bought right now can't be called back; nothing after it is sent
-      last = toast({ text: "Stopping after this item", ms: 0 });
-    },
-  });
-  win.el.setAttribute("data-rx", "copy-window");
-  let last: ReturnType<typeof toast> | null = null;
+  const life = new AbortController(), view: Ctx = { ...ctx, signal: life.signal }, closed = () => life.signal.aborted;
+  let me: number | null | undefined, want: Wanted | null = null, starting = false;
+  let raw: Line[] = [], lines: Line[] = [], drawn = false, ready = false, stale = false; // ready: ownership was asked. stale: prices are being read again
+  let cash: number | null | undefined, tier: Tier | null = null, noRecord = false;
+  let had = new Map<string, unknown>(), asking: AbortController | null = null, late = false; // late: an answer came while the list was fixed
+  const skip = new Set<string>(), resale = new Set<string>(), mine = new Set<string>(), locked = new Set<string>(), cleared = new Set<string>(); // cleared: ways, not keys
+  const from = new Map<string, string>(); // part: the bundle that brings it, one that is locked or that Roblox says is yours
+  const ends = new Map<string, { state: LineState; text: string }>();
+  let busy: Handle<ButtonState> | null = null; // the pressed button, from the press to the end
+  let stop: AbortController | null = null, stopping: ReturnType<typeof toast> | null = null, untold: Ended | null = null;
 
-  // ── one line per item ──
-  function status(l: Line): [state: string, text: string] {
-    if (l.locked) return ["unknown", "Check your inventory"];
-    const end = ends.get(l.key);
-    if (end) return end;
-    if (l.status === "owned") return ["owned", "You own it"];
-    const q = l.status === "onsale" && tier ? plusQuote({ price: l.price, tier }) : null;
-    const price = { free: "Free", onsale: R(l.price ?? 0) + (q ? ` · ${tier?.assumed ? "~" : ""}${R(q.plus)} Plus` : ""), limited: l.price ? `Resale ${R(l.price)}` : "Limited, no listing",
-      offsale: "Off sale", unavailable: "Not available", inbundle: "In the bundle below", unknown: "Price unknown" }[l.status];
-    return [l.status, me && !checking && l.owned === null ? `${price} · can't tell if you own it` : price];
-  }
-  function row(l: Line): Row {
-    const img = h("img", { alt: "", loading: "lazy" }), tick = h("span", { class: "cp-tick" }), chip = h("span", { class: "rx-co-st" });
-    void thumb(ctx, l.kind === "Asset" ? "assets" : "bundles/thumbnails", l.id).then((u) => { if (u) img.src = u; }, () => {});
-    return { tick, chip, said: "", el: h("li", { class: "rx-co-row", "data-key": l.key }, tick, img,
-      h("a", { href: `https://www.roblox.com/${l.kind === "Bundle" ? "bundles" : "catalog"}/${l.id}`, target: "_blank", rel: "noopener", title: l.name }, l.name, l.covers ? h("small", null, `Bundle with ${many(l.covers, "part")} of this look`) : null), chip) };
-  }
-  function say(key: string, state: string, text: string): void {
-    const r = rows.get(key);
-    if (!r || r.said === state + text) return;
-    const first = !r.said;
-    r.said = state + text; r.chip.dataset["s"] = state;
-    r.chip.replaceChildren(...(state === "owned" || state === "bought" ? [icon(iCheck, 16)] : []), text);
-    if (!first) void enter(r.chip, { from: "scale" });
-  }
-  /** A box where there is something to choose: shop items start ticked, a Limited never does. */
-  function choice(l: Line): void {
-    const r = rows.get(l.key), shop = buyPlan([l], new Set(), new Set()).length > 0, can = shop || buyPlan([l], new Set(), new Set([l.key])).length > 0;
-    if (!r || can === r.tick.hasChildNodes()) return;
-    if (!can) { r.tick.replaceChildren(); left.delete(l.key); resale.delete(l.key); return; }
-    const box = checkbox({ label: shop ? `Buy ${l.name}` : `Buy ${l.name} from the cheapest reseller`, hideLabel: true, checked: shop, onChange: (on) => {
-      if (doing) return Promise.reject(new Error("busy")); // the list is fixed while it is being bought
-      if (shop) { if (on) left.delete(l.key); else left.add(l.key); } else if (on) resale.add(l.key); else resale.delete(l.key);
-      count();
-    } });
-    r.tick.append(box.el); void enter(box.el, { from: "scale" });
-  }
-  function draw(): void {
-    list.replaceChildren(...GROUPS.flatMap((g) => {
-      const mine = all.filter((l) => l.group === g);
-      return mine.length ? [h("h3", null, g, h("small", null, String(mine.length))), h("ul", { "data-rx": "co-items" }, mine.map((l) => { let r = rows.get(l.key); if (!r) rows.set(l.key, r = row(l)); return r.el; }))] : [];
-    }));
-    paint();
-  }
-  function paint(): void { for (const l of all) { say(l.key, ...status(l)); choice(l); } count(); }
+  // ── the parts of the window ──
+  const pic = h("img", { class: "cp-pic", alt: "" }), what = h("p", { class: "cp-what" }), looks = h("div", { class: "cp-look" }), sizes = h("p", { class: "cp-hint", "data-rx": "co-sizes" });
+  const hint = (mark?: string) => h("p", { class: "cp-hint", ...(mark ? { "data-rx": mark } : {}) });
+  const cant = hint("co-cant"), leaves = hint(), unsure = hint(), login = hint(), record = hint();
+  const total = (key: string, label: string) => { const dd = h("dd", { "data-sum": key }), el = h("div", { hidden: true }, h("dt", null, label), dd); return { el, dd, say(text: string | null) { el.hidden = text === null; if (text !== null && dd.textContent !== text) dd.textContent = text; } }; };
+  const own = total("own", "You own"), sumRow = total("buy", "Chosen to buy"), limited = total("resale", "Limiteds, resale only"), plus = total("plus", "With Plus"), purse = total("cash", "Your balance"), after = total("after", "Balance after");
+  mask(purse.dd, "robux"); mask(after.dd, "robux");
+  const sums = h("dl", { class: "cp-sum", "data-rx": "co-totals", hidden: true }, [own, sumRow, limited, plus, purse, after].map((t) => t.el));
+  let roll: ReturnType<typeof rollingNumber> | null = null;
 
-  // ── what it adds up to ──
-  const part = (label: string, value: HTMLElement) => { const at = h("div", null, h("dt", null, label), h("dd", null, value)); sums.append(at); return at; };
-  const n = { own: h("span"), cost: rollingNumber(0, (v) => `R$ ${v.toLocaleString("en-US")}`), resale: h("span"), plus: h("span"), cash: h("span"), after: h("span") };
-  part("You own", n.own); part("Chosen to buy", n.cost.el);
-  const atResale = part("Limiteds, only by resale", n.resale), atPlus = part("With Plus", n.plus), atCash = part("Your balance", mask(n.cash, "robux")), atAfter = part("Balance after", mask(n.after, "robux"));
-  const plan = () => buyPlan(all, left, resale);
-  /** Items no money buys here. */
-  const never = () => { const no = totals(all, null).cantBuy.filter((l) => l.status !== "unknown"); return no.length ? `Can't be bought (${no.length}): ${names(no)}` : ""; };
-  function count(): void {
-    const buying = plan(), sum = planRobux(buying), shop = totals(all.filter((l) => !left.has(l.key)), cash, (price) => { const q = tier && plusQuote({ price, tier }); return q ? { plus: q.plus, assumed: tier?.assumed ?? false } : null; });
-    const sure = !!me && !checking; keep.hidden = !sure;
-    const parts = all.filter((l) => l.kind === "Asset"), blind = parts.filter((l) => l.owned === null), rest = cash === null ? null : cash - sum;
-    n.own.textContent = sure ? `${parts.filter((l) => l.status === "owned").length} of ${parts.length}${blind.length ? "+" : ""}` : me ? "Checking…" : "Log in to see";
-    n.cost.set({ value: sum });
-    n.plus.textContent = shop.plusRobux === null ? "" : `${shop.plusAssumed ? "~" : ""}${R(shop.plusRobux + sum - shop.missingRobux)}`; atPlus.hidden = shop.plusRobux === null; atPlus.querySelector("dt")!.textContent = shop.plusAssumed ? "With Plus (estimate)" : "With Plus";
-    n.resale.textContent = String(shop.limiteds.length); atResale.hidden = !sure || !shop.limiteds.length;
-    cant.textContent = sure ? never() : "";
-    n.cash.textContent = cash === null ? "Can't be read" : `R$ ${cash.toLocaleString("en-US")}`; atCash.hidden = !sure;
-    n.after.textContent = rest === null ? "" : rest >= 0 ? `R$ ${rest.toLocaleString("en-US")}` : `R$ ${(-rest).toLocaleString("en-US")} short`; n.after.classList.toggle("cp-bad", rest !== null && rest < 0); atAfter.hidden = !sure || rest === null || !buying.length;
-    const buyable = sure && !doing && buying.length > 0 && rest !== null && rest >= 0, own = new Set(parts.filter((l) => l.status === "owned").map((l) => l.id));
-    pay.set({ label: buying.length ? `Buy ${buying.length} for ${R(sum)}` : "Buy missing", disabled: !buyable });
-    both.set({ disabled: !buyable });
-    wear.set({ disabled: !sure || !!doing || !!blind.length || !own.size });
-    const out = want && sure ? ownedLook(want.look, own, { ...want.look, assets: [] }).left : [], slots = out.filter((a) => BUNDLE_TYPES.has(a.assetType.id));
-    hint.textContent = !me && !checking ? "Log in to Roblox to see what you own, and to wear or buy it." : !sure ? ""
-      : blind.length ? `ROXTRA can't tell if you own ${names(blind.slice(0, 3))}${blind.length > 3 ? " and more" : ""}, so it won't buy or wear them. Close this and try again in a minute.`
-      : out.length ? `Wearing it leaves out ${names(out)}.${slots.length ? " Your own body parts, head and animations stay where theirs are missing." : ""}` : "";
+  let saving = false;
+  const field = textField({ label: "Outfit name", maxLength: 100, onInput: () => field.set({ error: null }) });
+  field.input.dataset["rx"] = "co-save-name"; field.el.hidden = true;
+  const save = checkbox({ label: "Save as an outfit", onChange: (on) => { saving = on; field.el.hidden = !on; if (on) void enter(field.el, { from: "up" }); } });
+  save.el.dataset["rx"] = "co-save";
+  const saveBox = h("div", { class: "cp-save", hidden: true }, save.el, field.el);
+
+  const list = h("div", { class: "cp-list" }), said = h("p", { class: "cp-said", role: "status" });
+  const act = (mark: string, b: Handle<ButtonState>) => { b.el.dataset["rx"] = mark; return b; };
+  const stopB = act("co-stop", button({ label: "Stop", onPress: () => { stop?.abort(); stopB.set({ label: "Finishing this item", disabled: true }); } }));
+  const wearB = act("co-wear", button({ label: "Wear what I own", disabled: true, onPress: () => void once(wearB, wear) }));
+  const bothB = act("co-buywear", button({ label: "Buy, then wear", disabled: true, onPress: () => void once(bothB, () => buy(true)) }));
+  const buyB = act("co-buy", button({ label: "Buy missing", kind: "primary", disabled: true, onPress: () => void once(buyB, () => buy(false)) }));
+  stopB.el.hidden = true;
+
+  const tell = (text: string, bad = false): void => { said.textContent = text; said.classList.toggle("cp-bad", bad); };
+
+  // ── drawing ──
+  const plusOf: PlusFn = (price) => {
+    if (!tier) return null;
+    const quote = plusQuote({ price, tier });
+    return quote && { plus: quote.plus, assumed: tier.assumed };
+  };
+  const plan = () => buyPlan(lines, skip, resale);
+  // Only the lines of this moment say what a bundle brings: built again, they may not need it any more. So its parts are noted one by one.
+  const partsOf = (bundle: string): string[] => raw.filter((l) => l.via === bundle || from.get(l.key) === bundle).map((l) => l.key);
+  const got = (key: string): void => { for (const k of [key, ...partsOf(key)]) { mine.add(k); had.set(k, true); } };
+  const keep = (bundle: string): void => { for (const k of partsOf(bundle)) from.set(k, bundle); };
+  const lock = (key: string): void => { locked.add(key); keep(key); };
+  /** New lines in. A bundle that is yours or locked stays in the list, also when no part needs it any more. Only a bundle that was just paid makes its parts yours:
+   *  Roblox can say yes to a bundle and no to a part of it, and refuses a look with a part you lack. */
+  function take(fresh: readonly Line[]): void {
+    const now = new Set(fresh.map((l) => l.key));
+    raw = [...fresh, ...raw.filter((l) => l.kind === "Bundle" && !now.has(l.key) && (l.owned || mine.has(l.key) || locked.has(l.key)))];
+    for (const l of fresh) if (l.kind === "Bundle") { if (mine.has(l.key)) got(l.key); if (l.owned || locked.has(l.key)) keep(l.key); }
+  }
+  /** What Roblox said, and over it what we know better: its own answers are behind for minutes after a purchase. */
+  function dress(l: Line): Line {
+    if (locked.has(l.key)) return { ...l, locked: true };
+    if (l.owned) return l;
+    if (mine.has(l.key)) return { ...l, status: "owned", owned: true };
+    const via = from.get(l.key);
+    if (via) { const part: Line = { ...l, status: "inbundle", price: null, via }; delete part.item; return part; }
+    // another bundle would bring such a part a second time
+    return l.owned === false && raw.some((part) => part.via === l.key && from.has(part.key)) ? { ...l, owned: null } : l;
   }
 
-  // ── wearing and buying ──
-  async function act(kind: "buy" | "wear", run: () => Promise<void>): Promise<void> {
-    if (doing || !open) return;
-    doing = kind; said.textContent = ""; said.classList.remove("cp-bad"); count();
-    try { await run(); } catch (e) { if (open) tell(e instanceof Error && e.message.length < 200 && e.message.includes(" ") ? e.message : "Roblox did not answer. Try again in a minute.", true); }
-    doing = null; if (open) count();
+  function costs({ status, price }: Line): string {
+    if (status === "limited") return price === null ? "Limited, nobody sells one" : `Limited, ${robux(price)} resale`;
+    if (status !== "onsale") return PLAIN[status];
+    const cheaper = price === null ? null : plusOf(price);
+    return robux(price) + (cheaper ? `, ${cheaper.assumed ? "about " : ""}${robux(cheaper.plus)} with Plus` : "");
   }
-  function tell(text: string, bad = false): void { said.textContent = text; said.classList.toggle("cp-bad", bad); void enter(said, { from: "up" }); }
-
-  async function tryOn(): Promise<void> {
-    if (!want) return;
-    if (await freshViewer(ctx) !== me) throw new Error("Your Roblox account changed. Nothing was changed. Close this and open it again.");
-    const own = new Set(all.filter((l) => l.kind === "Asset" && l.status === "owned").map((l) => l.id)), { look: next, left: out, kept } = ownedLook(want.look, own, await wearing(ctx));
-    const note = [out.length && `Left out, you don't own them (${out.length}): ${names(out)}.`, kept.length && `Kept from your avatar for those slots: ${names(kept)}.`].filter(Boolean).join(" ");
-    let saved: { ok: boolean; text: string } | null = null as { ok: boolean; text: string } | null;
-    const end = await offerLook(page, next, { title: "Wear what you own of this look?", ...(note ? { note } : {}), ...(name.el.hidden ? {} : { saveAs: name.input.value, onSaved: (ok: boolean, text: string) => { saved = { ok, text }; } }) });
-    if (!open || end.state === "cancelled") return;
-    if (end.state !== "done") return tell(end.text, true);
-    tell(["Done. Your avatar now wears what you own of this look.", saved?.text].filter(Boolean).join(" "), saved?.ok === false);
+  function state(l: Line): [state: string, text: string] {
+    const end = l.locked ? { state: "unknown", text: "Check your inventory" } : ends.get(l.key);
+    if (end) return [end.state, end.text];
+    return [l.status, costs(l) + (me && ready && l.owned === null ? ", can't tell if you own it" : "")];
   }
 
-  /** These are yours now, and so is what came in a bundle. */
-  const owned = (list: Line[], got: ReadonlySet<string>): Line[] => list.map((l) => got.has(l.key) || (l.via && got.has(l.via)) ? { ...l, owned: true, status: "owned" } : l);
-  async function buy(thenWear: boolean): Promise<void> {
-    const buying = plan(), sum = planRobux(buying), who = me;
-    if (!who || cash === null) return;
-    const line = (a: string, b: HTMLElement | string) => h("div", null, h("dt", null, a), h("dd", null, b));
-    const list = (some: typeof buying, name: string) => h("ul", { "data-rx": name, style: { listStyle: "none", margin: "12px 0", padding: "0" } }, some.map((l) => h("li", { style: { display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" } }, h("span", null, l.name), h("b", { style: { whiteSpace: "nowrap" } }, R(l.expected)))));
-    const shop = buying.filter((l) => !l.resale), limited = buying.filter((l) => l.resale);
-    if (!await confirm({ title: `Buy ${many(buying.length, "item")}?`, confirm: `Buy ${buying.length} for ${R(sum)}`, body: [
-      shop.length ? list(shop, "co-pick") : null, limited.length ? [h("p", null, "Limiteds, from the cheapest reseller:"), list(limited, "co-pick-limited")] : null,
-      never() ? h("p", null, `${never()}.`) : null,
-      h("dl", { style: { margin: "12px 0" } }, line("Balance after: ", mask(h("b", null, `R$ ${(cash - sum).toLocaleString("en-US")}`), "robux"))),
-      h("p", null, "They are bought one by one. ROXTRA checks each price again first, and stops at the first problem."),
-    ] }) || !open) return;
-    const why = overCap(buying, page.get("profile.copyOutfitCap"));
-    if (why.length && (!await confirm({ title: "That is a big purchase", danger: true, confirm: `Yes, buy ${buying.length} for ${R(sum)}`, body: `${why.join(", and ")}.` }) || !open)) return;
-
-    stop = new AbortController();
-    running(true); ends.clear();
-    let end: Ended;
-    try { end = await buyRun(page, buying, { viewer: who, signal: stop.signal, say: (key, state, text) => { ends.set(key, [state, text]); say(key, state, text); } }); }
-    finally { stop = null; running(false); }
-    const got = new Set([...end.bought, ...end.skipped]);
-    all = owned(all, got).map((l) => l.key === end.unknown ? { ...l, locked: true } : l);
-    if (end.bought.length || end.unknown) window.dispatchEvent(new Event("navigation-update-user-currency")); // Roblox's top bar reads the balance again
-    if (!open) { last?.close(); toast({ text: end.text, kind: end.bad ? "bad" : "info", ms: 10_000 }); return; }
-    cash = await readBalance(ctx, who);
-    if (!open) return;
-    paint(); tell(end.text, end.bad);
-    if (thenWear && !end.failed && !end.unknown && !end.stoppedByUser && !end.notSent.length) await tryOn();
+  const rowOf = new Map<string, Row>(), groupOf = new Map<Group, { head: HTMLElement; count: HTMLElement; ul: HTMLElement }>();
+  function makeRow({ key, kind, id }: Line): Row {
+    const [page, pics] = kind === "Bundle" ? ["bundles", "bundles/thumbnails"] as const : ["catalog", "assets"] as const;
+    const face = h("img", { loading: "lazy", alt: "" }), link = h("a", { target: "_blank", rel: "noopener", href: `https://www.roblox.com/${page}/${id}` });
+    const r: Row = { kind: "", el: h("li", { "data-key": key, class: "rx-co-row" }), link, name: h("span"), small: h("small"), tick: h("span", { class: "cp-tick" }), st: h("span", { class: "rx-co-st" }) };
+    link.append(r.name, r.small); r.el.append(r.tick, face, link, r.st);
+    void thumb(view, pics, id).then((src) => { if (src) face.src = src; }, () => {}); // decoration; its room is kept
+    return r;
   }
-  function running(on: boolean): void {
-    if (!open) return;
-    halt.set({ label: "Stop", disabled: false });
-    halt.el.hidden = !on; for (const b of [wear, both, pay]) b.el.hidden = on;
-    for (const b of on ? [halt] : [wear, both, pay]) void enter(b.el, { from: "fade" });
+  function drawBox(l: Line, r: Row): void {
+    const o = me && ready ? offer(l) : undefined, kind = !o ? "" : o.resale ? "limited" : "shop", key = l.key;
+    if (kind === r.kind) return;
+    // another kind of offer than the one that was ticked: a Limited starts unticked, and what was not ticked stays so
+    if (r.kind === "limited" && !resale.has(key)) skip.add(key);
+    resale.delete(key); r.kind = kind;
+    r.tick.replaceChildren(...(kind ? [checkbox({ label: kind === "limited" ? `Buy ${l.name} from a reseller` : `Buy ${l.name}`, hideLabel: true, checked: kind === "shop" && !skip.has(key), onChange: (on) => {
+      if (busy) return Promise.reject(new Error("The list is fixed")); // the box jumps back
+      if (on) skip.delete(key); else skip.add(key);
+      if (on && kind === "limited") resale.add(key); else resale.delete(key);
+      paint();
+    } }).el] : []));
+  }
+  function drawRow(l: Line): HTMLElement {
+    let r = rowOf.get(l.key);
+    const isNew = !r;
+    if (!r) rowOf.set(l.key, r = makeRow(l));
+    drawBox(l, r);
+    const brings = l.covers ? `Brings ${many(l.covers, "part")} of this look` : "", [s, text] = state(l), st = r.st;
+    if (r.name.textContent !== l.name) r.name.textContent = r.link.title = l.name; // the catalog's name can come later; a long one is cut, so it is the title too
+    if (r.small.textContent !== brings) r.small.textContent = brings;
+    if (st.dataset["s"] !== s || st.textContent !== text) {
+      st.dataset["s"] = s; st.replaceChildren(...(s === "owned" || s === "bought" ? [icon(iCheck, 16)] : []), text);
+      if (!isNew) void enter(st, { from: "fade" });
+    }
+    return r.el;
+  }
+  function drawList(): void {
+    const kids: HTMLElement[] = [];
+    for (const g of GROUPS) {
+      const of = lines.filter((l) => l.group === g);
+      if (!of.length) continue;
+      let box = groupOf.get(g);
+      if (!box) { const count = h("small"); groupOf.set(g, box = { count, head: h("h3", null, g, count), ul: h("ul", { "data-rx": "co-items", "aria-label": g }) }); }
+      box.count.textContent = String(of.length);
+      fill(box.ul, of.map(drawRow));
+      kids.push(box.head, box.ul);
+    }
+    fill(list, kids);
+  }
+
+  /** For sale, but its earlier payments were not read yet. */
+  const unread = (l: Line): boolean => !!offer(l) && !cleared.has(way(l));
+  /** Its record is still to be read. For a bundle always, whatever Roblox says of it: just paid, its parts are yours too. */
+  const unchecked = (l: Line): boolean => unread(l) || l.kind === "Bundle" && !mine.has(l.key) && !cleared.has(way(l));
+  /** Roblox says no to parts of a bundle that may be paid for: worn now, the look would lack them. */
+  const partsOpen = (): boolean => lines.some((b) => b.kind === "Bundle" && unchecked(b) && lines.some((l) => l.via === b.key && l.owned === false && wearable(l)));
+  const chosenOk = (p: readonly BuyLine[]): boolean => !!me && ready && !stale && !!p.length && typeof cash === "number" && cash >= planRobux(p) && !lines.some(unread);
+  /** `soon`: keys that will be yours by then. */
+  const canWear = (soon = NONE): boolean => {
+    const all = lines.filter(wearable), will = (l: Line) => l.owned === true || soon.has(l.key) || (!!l.via && soon.has(l.via));
+    return !!me && ready && !partsOpen() && all.some(will) && all.every((l) => l.owned !== null || will(l));
+  };
+
+  function paint(): void {
+    if (closed() || !drawn) return;
+    lines = raw.map(dress);
+    drawList(); // first: a box that is made anew can change what is chosen
+    const known = !!me && ready, all = totals(lines, null), p = plan(), sum = planRobux(p), keys = new Set(p.map((l) => l.key));
+    const vague = lines.filter((l) => l.owned === null), left = lines.filter((l) => wearable(l) && l.owned === false);
+    const shop = totals(lines.filter((l) => keys.has(l.key)), null, plusOf), ownPlus = shop.plusRobux; // Plus takes nothing off resales
+    sums.hidden = false;
+    own.say(!me ? "Log in to see" : !ready ? "Checking…" : `${all.owned}${vague.some((l) => l.kind === "Asset") ? "+" : ""} of ${all.items}`);
+    sumRow.el.hidden = !known;
+    if (known) { if (roll) roll.set({ value: sum }); else sumRow.dd.append((roll = rollingNumber(sum, robux)).el); }
+    limited.say(known && all.limiteds.length ? String(all.limiteds.length) : null);
+    plus.say(known && ownPlus !== null ? `${shop.plusAssumed ? "About " : ""}${robux(ownPlus + sum - shop.missingRobux)}` : null);
+    purse.say(!known ? null : cash === undefined ? "Reading…" : cash === null ? "Couldn't be read, asking again" : robux(cash));
+    const rest = known && p.length && typeof cash === "number" ? cash - sum : null;
+    after.say(rest === null ? null : rest < 0 ? `${robux(-rest)} missing` : robux(rest)); after.dd.classList.toggle("cp-bad", rest !== null && rest < 0);
+
+    // before bundles were looked up, and signed out they never are, a part that comes with one would be named here
+    const gone = all.cantBuy.filter((l) => l.status !== "unknown");
+    cant.textContent = known && gone.length ? `${many(gone.length, "item")} can't be bought: ${names(gone)}.` : "";
+    leaves.textContent = left.length && canWear() ? `Not yours, so not put on: ${names(left)}.${left.some((l) => BUNDLE_TYPES.has(l.typeId)) ? " For a missing body part, head or animation, you keep the one you wear today." : ""}` : "";
+    unsure.textContent = known && vague.length ? `Roblox didn't say if you own ${names(vague.slice(0, NAMED))}${vague.length > NAMED ? " and more" : ""}. Until it does, ${vague.some(wearable) ? "you can't buy what is unclear or wear this look" : "you can't buy what is unclear"}.` : "";
+    login.textContent = me ? "" : "You are logged out. After logging in to Roblox, this window shows what is yours and lets you wear or buy it.";
+    const off = known && noRecord ? [lines.some(unread) ? "Buying" : "", partsOpen() ? "Wearing" : ""].filter(Boolean) : [];
+    record.textContent = off.length ? `${off.length > 1 ? "Buying and wearing are" : `${off[0]} is`} off: your earlier payments couldn't be checked. ROXTRA asks again by itself.` : "";
+    saveBox.hidden = !known;
+
+    const buying = !!stop, pay = chosenOk(p);
+    for (const [b, can] of [[wearB, canWear()], [bothB, pay && canWear(keys)], [buyB, pay]] as const) { b.el.hidden = buying; b.set({ busy: busy === b, disabled: busy ? busy !== b : !can }); }
+    buyB.set({ label: known && p.length ? `Buy missing: ${many(p.length, "item")}, ${money(sum)}` : "Buy missing" });
+    stopB.el.hidden = !buying;
   }
 
   // ── loading ──
-  async function load(): Promise<void> {
-    me = await whoIs(ctx);
-    want = await wanted(ctx, t);
-    what.textContent = want.title; name.set({ value: want.title.replace(/^What (.+) wears now$/, "$1's look").replace(/^What they wear now$/, "Copied look").slice(0, 60) });
-    void want.picture.then((u) => { if (u) { pic.src = u; void enter(pic, { from: "fade" }); } }, () => {});
-    look.replaceChildren(want.look.type ?? "", ...(want.look.colors ? colorList(want.look.colors) : []).map((c) => h("i", { role: "img", "aria-label": `${c.label} ${c.hex}`, title: `${c.label} ${c.hex}`, style: { background: c.hex } })));
-    const s = want.look.scales, pct = (v: number) => `${Math.round(v * 100)}%`;
-    sizes.textContent = s ? `Height ${pct(s.height)} · Width ${pct(s.width)} · Head ${pct(s.head)} · Proportions ${pct(s.proportion)} · Body type ${pct(s.bodyType)}` : "";
-    if (!want.items.length) { list.replaceChildren(h("p", null, "This look has no items.")); checking = false; return count(); }
-    const money = Promise.all([me ? readBalance(ctx, me) : null, page.get("buy.plusPrice") ? plusTier(ctx).catch(() => null) : null]);
-    sums.hidden = false;
-    await loadLines(ctx, want.items, me, (l, more) => { all = l; checking = more; draw(); });
-    [cash, tier] = await money;
-    paint();
-    if (me) await locks(me);
+  async function start(): Promise<void> {
+    if (starting || want || closed()) return;
+    starting = true;
+    list.replaceChildren(h("p", { class: "cp-hint", role: "status" }, "Loading this look…"), skeleton("box", { height: 44, count: GREY_ROWS }));
+    try {
+      if (me === undefined) me = await whoIs(view);
+      const got = await wanted(view, target, me);
+      if (closed()) return;
+      want = got;
+    } catch (e) {
+      if (closed()) return;
+      list.replaceChildren(failed(words(e), e, () => void start()));
+      if (passes(e)) back(() => void start(), life.signal);
+      return;
+    } finally { starting = false; }
+    intro(want);
+    if (!want.items.length) { list.replaceChildren(h("p", null, "There is nothing to copy: the look is empty.")); return; }
+    if (ctx.get("buy.plusPrice")) void plusTier(view).then((t) => { tier = t; if (!busy) paint(); }, () => {}); // no tier: no row about Plus
+    ask();
   }
-  /** Items with a payment that never got a clear answer are not offered again, and those bought a moment ago count as owned. The gate checks this too, right before it pays. */
-  async function locks(who: number): Promise<void> {
-    const gate = await payments(page), held = new Set<string>(), got = new Set<string>();
-    for (const l of all) if (buyPlan([l], new Set(), new Set()).length) {
-      if (await gate.open(who, "buy", l.key)) held.add(l.key); else if (await gate.paid(who, "buy", l.key)) got.add(l.key);
+  function intro({ title, look, picture }: Wanted): void {
+    what.textContent = title;
+    picture.then((src) => { if (src && !closed()) pic.src = src; }, () => {});
+    if (look.type) looks.append(h("span", null, look.type));
+    for (const { label, hex } of look.colors ? colorList(look.colors) : []) {
+      const dot = h("i", { role: "img", title: `${label} ${hex}`, "aria-label": `${label} ${hex}` });
+      dot.style.background = hex; looks.append(dot);
     }
-    if (open && held.size + got.size && !doing) { all = owned(all, got).map((l) => held.has(l.key) ? { ...l, locked: true } : l); paint(); }
+    const s = look.scales, part = (label: string, v: number | undefined) => typeof v === "number" ? [`${label} ${Math.round(v * 100)}%`] : [];
+    sizes.textContent = s ? [part("Height", s.height), part("Width", s.width), part("Head", s.head), part("Proportions", s.proportion), part("Body type", s.bodyType)].flat().join(" · ") : "";
+    const who = /^What (.+) wears now$/.exec(title)?.[1];
+    field.set({ value: [...(target.outfit ? title : who ? `Look of ${who}` : "Copied look")].slice(0, SUGGESTED).join("") });
   }
-  const begin = () => void load().catch((e) => {
-    if (!open || all.length) return;
-    what.textContent = "";
-    list.replaceChildren(failed("Couldn't load this outfit.", e, () => { list.replaceChildren(skeleton("text", { count: 8, height: 40 })); begin(); }));
-  });
-  begin();
-  return { get open() { return open; }, busy: () => doing === "buy", close: win.close };
+
+  /** Asks for whatever is missing. One at a time: a newer one ends the older, so an old answer never comes after a new one. */
+  function ask(reprice = false): void {
+    if (!want || closed()) return;
+    const { items } = want;
+    if (reprice) stale = true;
+    had = new Map([...had].filter(([k]) => !(reprice && k.startsWith("prices")))); // a new store: an answer to the older asking lands in the old one
+    late = false; asking?.abort(); asking = new AbortController();
+    const store = had, v: Ctx = { ...ctx, signal: AbortSignal.any([life.signal, asking.signal]) }, dead = () => v.signal.aborted;
+    const fixed = () => { if (busy) late = true; return !!busy; };
+    void again(v, NAME, async () => {
+      const uid = me, till = uid && typeof cash !== "number" ? balance(v, uid).then((n) => { if (dead() || fixed()) return; cash = n; untold = null; paint(); }) : null;
+      const lost = await readLines(v, items, uid ?? null, (l, checking) => {
+        if (dead() || (checking && ready) || fixed()) return;
+        take(l);
+        drawn = true;
+        if (!checking) { ready = true; stale = false; }
+        paint();
+      }, store);
+      if (uid && !dead() && !late) await look(v, uid, dead, fixed);
+      await till;
+      if (dead() || late) return; // late: asked again once the list is free
+      // first, because a clear no about another answer would end the asking
+      if (uid && (typeof cash !== "number" || noRecord)) throw new ApiError(0, "No answer about the balance or earlier payments");
+      if (lost) throw lost;
+    });
+  }
+  /** Earlier payments for what could be bought. Nothing is for sale here before this was read. */
+  async function look(v: Ctx, uid: number, dead: () => boolean, fixed: () => boolean): Promise<void> {
+    const open = lines.filter(unchecked);
+    try {
+      const gate = open.length ? await payments(v) : null;
+      const found = gate ? await Promise.all(open.map(async (l) => {
+        const as: [PageKind, string][] = [["buy", l.key]];
+        if (l.item) as.push(["buy_resale", l.item]);
+        const all = await Promise.all(as.map(async ([kind, of]) => ({ open: await gate.open(uid, kind, of), paid: await gate.paid(uid, kind, of) })));
+        return { key: l.key, way: way(l), open: !l.owned && all.some((x) => x.open), paid: all.some((x) => x.paid) };
+      })) : [];
+      if (dead() || fixed()) return;
+      for (const f of found) { cleared.add(f.way); if (f.open) lock(f.key); else if (f.paid) got(f.key); }
+      noRecord = false;
+    } catch { if (dead() || fixed()) return; noRecord = true; }
+    paint();
+  }
+
+  // ── what the buttons do ──
+  /** One press at a time. The list is fixed until it is over. */
+  async function once(b: Handle<ButtonState>, job: () => Promise<void>): Promise<void> {
+    if (busy || closed()) return;
+    busy = b; paint();
+    try { await job(); } catch (e) { if (!closed()) tell(words(e), true); }
+    busy = null; paint();
+    if (late) ask();
+  }
+
+  async function buy(thenWear: boolean): Promise<void> {
+    const p = plan(), uid = me;
+    if (!uid || !chosenOk(p)) return;
+    tell("");
+    if (!await agreed(p) || closed()) return;
+    const end = await pay(p, uid);
+    if (closed()) {
+      stopping?.close(); stopping = null;
+      toast({ text: `${end.text}${thenWear ? " Your avatar stays as it was." : ""}`, kind: end.bad ? "bad" : "info", ms: END_MS });
+      return;
+    }
+    untold = end; tell(end.text, end.bad);
+    ask(!!end.failed);
+    const short = end.bad || end.stoppedByUser || [end.failed, end.unknown, ...end.notSent].some(Boolean);
+    if (thenWear && !short) await wear();
+  }
+  /** Shows exactly `p`. A second question when it is a big one. */
+  async function agreed(p: readonly BuyLine[]): Promise<boolean> {
+    const sum = planRobux(p), yes = `${sum ? "Buy" : "Get"} ${many(p.length, "item")} for ${sum ? robux(sum) : "free"}`, resold = p.filter((l) => l.resale), shop = p.filter((l) => !l.resale);
+    const ul = (mark: string, of: readonly BuyLine[]) => h("ul", { "data-rx": mark }, of.map((l) => h("li", null, `${l.name} `, h("b", null, money(l.expected)))));
+    const gone = totals(lines, null).cantBuy.filter((l) => l.status !== "unknown");
+    const first = await confirm({ title: "Buy what is missing?", confirm: yes, signal: life.signal, body: h("div", null,
+      shop.length ? ul("co-pick", shop) : null,
+      resold.length ? [h("p", null, "Limited items. Each comes from its cheapest reseller:"), ul("co-pick-limited", resold)] : null,
+      gone.length ? h("p", null, `Can't be bought: ${names(gone)}.`) : null,
+      h("p", null, "Balance after: ", mask(h("b", null, robux((cash ?? 0) - sum)), "robux")),
+      h("p", null, "Items are bought one by one. Each is checked again first, and buying stops at the first problem.")) });
+    if (!first || closed()) return false;
+    const why = overCap(p, ctx.get("profile.copyOutfitCap"));
+    return !why.length || confirm({ title: "Buy this much at once?", danger: true, confirm: yes, signal: life.signal, body: h("div", { "data-rx": "co-big" }, why.map((w) => h("p", null, w))) });
+  }
+  /** Never rejects: every end is told, also an error in the middle. */
+  async function pay(p: readonly BuyLine[], uid: number): Promise<Ended> {
+    const halt = stop = new AbortController();
+    paying = true; ends.clear(); stopB.set({ label: "Stop", disabled: false }); paint();
+    let end: Ended;
+    try {
+      end = await buyRun(ctx, p, { viewer: uid, signal: halt.signal, say(key, state, text) { ends.set(key, { state, text }); paint(); } });
+    } catch (e) {
+      const at = (s: string) => p.filter((l) => ends.get(l.key)?.state === s).map((l) => l.key), bought = at("bought");
+      const unclear = p.find((l) => { const s = ends.get(l.key)?.state; return s === "unknown" || (s && !OVER.has(s)); })?.key ?? null;
+      end = { bought, skipped: at("skipped"), failed: at("failed")[0] ?? null, unknown: unclear, notSent: p.filter((l) => !ends.has(l.key)).map((l) => l.key), reason: null, stoppedByUser: halt.signal.aborted, bad: true,
+        text: unclear ? `Bought ${bought.length} of ${p.length}. Then something went wrong, and it isn't clear if one more was bought. Look at your inventory.` : bought.length ? `Bought ${bought.length} of ${p.length}. Then something went wrong.` : `Nothing was bought. ${words(e)}` };
+    }
+    paying = false; stop = null;
+    for (const k of [...end.bought, ...end.skipped]) got(k);
+    if (end.unknown) lock(end.unknown);
+    cash = undefined;
+    if (end.bought.length || end.unknown) window.dispatchEvent(new CustomEvent("navigation-update-user-currency")); // Roblox's top bar reads the balance again
+    paint();
+    return end;
+  }
+
+  async function wear(): Promise<void> {
+    const uid = me;
+    if (!want || !uid || !canWear()) return;
+    if (busy === wearB) tell(""); // after buying, what was bought stays until there is more to say
+    const name = saving ? field.input.value.trim() : null;
+    if (name === "") { field.set({ error: "Type a name to save it under." }); field.input.focus(); return; }
+    const who = await freshViewer(view).catch(() => undefined);
+    if (closed()) return;
+    if (who === undefined) { tell("Couldn't check who is logged in. Nothing was changed.", true); return; }
+    if (who !== uid) { tell(who === null ? "You are logged out of Roblox. Nothing was changed." : "Another account is logged in now. Nothing was changed. Reload the page.", true); return; }
+    const now = await wearing(view);
+    if (closed()) return;
+    const { look: next, left, kept } = ownedLook(want.look, new Set(lines.filter((l) => l.kind === "Asset" && l.owned === true).map((l) => l.id)), now);
+    const note = [left.length ? `Left out, because you don't own it: ${names(left)}.` : "", kept.length ? `Stays from your avatar: ${names(kept)}.` : ""].filter(Boolean).join(" ");
+    const saved: { ok: boolean; text: string }[] = [];
+    const r = await offerLook(view, next, { title: "Put on the items you have?", ...(note ? { note } : {}), ...(name === null ? {} : { saveAs: name, onSaved: (ok: boolean, text: string) => { saved.push({ ok, text }); } }) });
+    const also = saved[0], text = [r.text, also?.text].filter(Boolean).join(" "), bad = r.state === "refused" || r.state === "unknown" || also?.ok === false;
+    if (r.state === "cancelled" && !text) return;
+    if (!closed()) tell(text, bad); else if (text) toast({ text, kind: bad ? "bad" : "info", ms: END_MS }); // agreed to, then closed
+    void refreshWorn(uid);
+  }
+
+  /** Currently Wearing reads the same address: the new answer replaces the kept one, then it draws. */
+  async function refreshWorn(uid: number): Promise<void> {
+    try { await read(ctx, wornUrl(uid), { maxAge: 0, parse: parseWorn }); } catch { return; }
+    wornRuns.forEach((run) => run());
+  }
+
+  const d = openDialog({ title: "Copy outfit", size: "l", closed: true, css: CSS, signal: ctx.signal, actions: [said, stopB.el, wearB.el, bothB.el, buyB.el],
+    body: h("div", { class: "cp" }, h("div", { class: "cp-side" }, pic, what, looks, sizes, sums, cant, leaves, unsure, login, record, saveBox), list),
+    onClose() {
+      shown = false; life.abort(); stop?.abort();
+      if (stop) stopping = toast({ text: "Copy outfit is stopping. An item that is on its way still ends.", ms: 0 });
+      else if (untold) toast({ text: untold.text, kind: untold.bad ? "bad" : "info", ms: END_MS }); // it had only just been said
+    } });
+  shown = true;
+  d.el.dataset["rx"] = "copy-window";
+  void start();
 }

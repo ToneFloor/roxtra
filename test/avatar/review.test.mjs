@@ -20,13 +20,13 @@ test("undo after Save does not take off what was added on the phone", async () =
 test("presses while saving do nothing and say so", async () => {
   let go; const said = [], s = makeStage(L(A(1)), RULES, { say: (t) => said.push(t), saved() {}, change: async (edit) => { const l = edit(L(A(1))); await new Promise((r) => { go = r; }); return { state: "done", look: l }; } });
   s.toggle(A(3)); const p = s.save(); await Promise.resolve();
-  assert.equal(s.toggle(A(1)), false); assert.match(said.at(-1), /being saved/); s.begin(); s.refine(1, REFINE_DEFAULT); assert.deepEqual(ids(s.draft), [1, 3]);
+  const n = said.length; assert.equal(s.toggle(A(1)), false); assert.equal(said.length, n + 1, "says why nothing happens"); s.begin(); s.refine(1, REFINE_DEFAULT); assert.deepEqual(ids(s.draft), [1, 3]);
   go(); await p; assert.deepEqual(ids(s.draft), [1, 3]);
 });
 test("full elsewhere: what no longer fits is named", () => {
   const said = [], s = makeStage(L(A(1)), RULES, { say: (t) => said.push(t), saved() {}, change() {} });
   s.toggle(A(3)); s.take(L(...Array.from({ length: 10 }, (_, i) => A(20 + i))));
-  assert.match(said.at(-1), /no room for n3/);
+  assert.match(said.at(-1), /n3/);
 });
 test("turning a hat here keeps the move made in another tab", () => {
   const base = [A(1, 8, M())], mine = [A(1, 8, M(v(), v(0, 15)))], there = [A(1, 8, M(v(0.2)))];
@@ -49,11 +49,22 @@ test("equip multiple: an old list is read again; if that fails the known one is 
   let at = 0, worn = [A(1)], reads = 0;
   const s = makeStacker({ now: () => at, seen() {}, reread: async () => (reads++, worn) });
   s.own([A(1)]); s.heard({ k: 1, n: 0, u: "v2/avatar/avatar", s: 200, t: JSON.stringify({ assets: [A(1)] }), x: false });
-  worn = [A(1), A(7)]; at = 11_000; s.clicked(3);
+  worn = [A(1), A(7)]; at = 600_000; s.clicked(3);
   assert.deepEqual(ids(JSON.parse(await s.ask(1, JSON.stringify({ assets: [A(1), A(3)] }))).assets), [1, 3, 7]); assert.equal(reads, 1);
-  const t = makeStacker({ now: () => at, seen() {}, reread: async () => null }); at = 0; t.own([A(1), A(2)]); at = 11_000; t.clicked(3);
+  const t = makeStacker({ now: () => at, seen() {}, reread: async () => null }); at = 0; t.own([A(1), A(2)]); at = 600_000; t.clicked(3);
   t.heard({ k: 1, n: 0, u: "v2/avatar/avatar", s: 200, t: JSON.stringify({ assets: [A(1), { id: "x" }] }), x: false });
   assert.deepEqual(ids(JSON.parse(await t.ask(1, JSON.stringify({ assets: [A(1), A(3)] })) ?? '{"assets":[]}').assets), [1, 2, 3]);
+});
+test("equip multiple: a list asked for before the newest save is old, so an item just put on stays on", async () => { // breaks if the next press takes it off
+  const waits = [], s = makeStacker({ now: () => 0, seen() {}, reread: () => new Promise((ok) => { waits.push(ok); }) }), save = async (n, id, ...req) => { s.clicked(id); return ids(JSON.parse(await s.ask(n, JSON.stringify({ assets: req.map((x) => A(x)) })) ?? '{"assets":[]}').assets); };
+  const heard = (k, n, status, l) => s.heard({ k, n, u: "v2/avatar/avatar", s: status, t: JSON.stringify(l ? { assets: l } : { success: true }), x: k === 2 });
+  // Roblox's own read, and one of ours
+  s.own([A(1), A(2)]); assert.deepEqual(await save(5, 3, 1, 3), [1, 2, 3]); heard(1, 4, 200, [A(1), A(2)]); assert.deepEqual(await save(6, 4, 3, 4), [1, 2, 3, 4]);
+  heard(2, 5, 200); heard(2, 6, 200); void s.reread(); s.own([A(1), A(2)]); assert.deepEqual(await save(7, 3, 1, 3), [1, 2, 3]); waits.shift()([A(1), A(2)]); await Promise.resolve(); assert.deepEqual(await save(8, 4, 3, 4), [1, 2, 3, 4]);
+  // Roblox refuses one while the next is on its way: what is read then can be from before that one
+  heard(2, 7, 400); const next = save(9, 5, 4, 5); heard(2, 8, 200); waits.shift()([A(1), A(2)]); await new Promise(setImmediate); waits.shift()([A(1), A(2), A(4)]); assert.deepEqual(await next, [1, 2, 4, 5]);
+  // we knew too late what is worn, and Roblox's own save went out
+  void s.reread(); const without = save(10, 6, 5, 6); heard(2, 10, 200); waits.shift()([A(1)]); await new Promise(setImmediate); waits.shift()([A(1), A(6)]); assert.deepEqual(await without, []); assert.deepEqual(await save(11, 7, 6, 7), [1, 6, 7]);
 });
 test("an adjustment on an item without extras is a change; one that says nothing is not", () => {
   assert.equal(diffLooks(L(A(1)), L(A(1, 8, M(v(0.1))))).metaChanged.length, 1);

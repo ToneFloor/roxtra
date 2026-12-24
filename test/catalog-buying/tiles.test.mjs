@@ -1,23 +1,12 @@
-// 0.8.0's checks (test/unit/tiles.test.mjs), unchanged. Not here: cfgKey (features restart by themselves) and hiddenTileCss, which is replaced by
+// 0.8.0's checks (test/unit/tiles.test.mjs). Not here: which buttons are on (each feature's own `on`), cfgKey (features restart by themselves) and hiddenTileCss, which is replaced by
 // marking tiles; what it proved (newest first and the cap are gone with it, bad ids, "5 never hides 55") is in "hidden tiles" below.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakeChrome, fakePage, later, load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, later, load } from "../kit.mjs";
 globalThis.innerHeight = 900;
 const m = await load("features/catalog-buying/tiles/logic.ts");
 
 test("0.8.0's checks", () => {
-// ── settings: master switch gates every button; nothing on = off ──
-const all = Object.fromEntries(Object.values(m.TILE_KEYS).map((k) => [k, true]));
-assert.deepEqual(m.tileCfg(all), { on: true, playlist: true, hide: true, random: true, play: true, info: true, servers: true, friends: true });
-const off = m.tileCfg({ ...all, "discover.tileButtons": false });
-assert.ok(Object.values(off).every((v) => v === false), "master off turns every button off");
-assert.equal(m.tileCfg({ "discover.tileButtons": true }).on, false, "master on with no button on behaves as off");
-assert.equal(m.tileCfg({}).on, false);
-const noPlay = m.tileCfg({ ...all, "discover.tilePlay": false });
-assert.equal(noPlay.play, false); assert.equal(noPlay.on, true);
-assert.equal(m.tileCfg({ ...all, "discover.tileHide": "yes" }).hide, false, "only a real true turns a button on");
-
 // ── ids from the tile link (both live markups, see docs/port/specs/live-selectors.md) ──
 // logged out /charts: href carries placeId + universeId, the link id is the universe
 const classic = "https://www.roblox.com/games/16116270224/Dandys-World?appliedFilters=device%253Dcomputer&placeId=16116270224&playContext=gamesPage&position=0&universeId=5569032992";
@@ -47,9 +36,11 @@ assert.deepEqual(m.friendsInGame(pres, { placeId: 11, universeId: 0 }).map((p) =
 assert.deepEqual(m.friendsInGame(pres, { placeId: 0, universeId: 0 }), [], "unknown game matches nobody (0 never equals a hidden id)");
 assert.deepEqual(m.friendsInGame(new Map([[3, pres[1]]]).values(), { placeId: 10, universeId: 0 }).map((p) => p.userId), [3], "takes any iterable (the shared Map)");
 
-assert.deepEqual(m.stackOf([1, 2, 3, 4, 5]), { shown: [1, 2, 3], more: 2 });
+const crowd = Array.from({ length: 50 }, (_, i) => i + 1), cut = m.stackOf(crowd);
+assert.ok(cut.shown.length > 1 && cut.more > 0); assert.deepEqual(cut, { shown: crowd.slice(0, cut.shown.length), more: crowd.length - cut.shown.length });
+assert.deepEqual(m.stackOf([1, 2, 3], 2), { shown: [1, 2], more: 1 });
 assert.deepEqual(m.stackOf([1]), { shown: [1], more: 0 });
-assert.deepEqual(m.stackOf([], 3), { shown: [], more: 0 });
+assert.deepEqual(m.stackOf([]), { shown: [], more: 0 });
 
 assert.equal(m.isStale(undefined, 1000), true);
 assert.equal(m.isStale(1000, 1000 + m.PRESENCE_STALE_MS), false);
@@ -58,15 +49,6 @@ assert.equal(m.isStale(1000, 1001 + m.PRESENCE_STALE_MS), true);
 // ── links and counts ──
 assert.equal(m.serversUrl(920587237), "https://www.roblox.com/games/920587237/#!/game-instances");
 assert.equal(m.startUrl, undefined, "Play launches through shared/launch.ts joinGame (robloxlaunch.test.mjs)");
-assert.equal(m.shortCount(0), "0");
-assert.equal(m.shortCount(999), "999");
-assert.equal(m.shortCount(1234), "1.2K");
-assert.equal(m.shortCount(99999), "99.9K");
-assert.equal(m.shortCount(123456), "123K");
-assert.equal(m.shortCount(2_500_000), "2.5M");
-assert.equal(m.shortCount(7_100_000_000), "7.1B");
-assert.equal(m.shortCount(null), "-");
-assert.equal(m.shortCount(-1), "-");
 });
 
 test("Hide and Undo: the last press is what is stored, one save at a time", async () => {
@@ -95,4 +77,17 @@ test("hidden tiles", async () => {
   await H.setGone({ universeId: 5, name: "A" }, false, glide); assert.deepEqual(gone(), [false, false, false]); assert.deepEqual((await H.hiddenList()).items, {});
   c.storage.local.set = async () => { throw new Error("full"); };
   await assert.rejects(H.setGone({ universeId: 5, name: "A" }, true, glide)); assert.deepEqual(gone(), [false, false, false], "not saved: the tile is back");
+});
+
+test("a game's missing id: a 429 ends the lookup at once, and only the next press or hover asks again", { timeout: 20_000 }, async () => {
+  fakeChrome(); fakePage();
+  const O = await load("features/catalog-buying/tiles/overlay.shared.ts"), ctx = { signal: new AbortController().signal };
+  let answer; const asked = fakeRoblox(() => answer);
+  for (const [game, headers] of [[{ placeId: 7, universeId: 0, name: "" }, undefined], [{ placeId: 0, universeId: 8, name: "" }, { "retry-after": "1" }]]) {
+    asked.length = 0; answer = { status: 429, headers };
+    const from = Date.now(); assert.deepEqual(await O.complete(ctx, game), game); assert.ok(Date.now() - from < 500); // breaks without retry: false
+    await later(2100); assert.equal(asked.length, 1, "nothing goes out by itself");
+    answer = { json: { universeId: 9, data: [{ id: 8, rootPlaceId: 9 }] } };
+    const full = await O.complete(ctx, game); assert.deepEqual([full.placeId, full.universeId], [game.placeId || 9, game.universeId || 9]); assert.equal(asked.length, 2);
+  }
 });

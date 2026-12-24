@@ -2,7 +2,7 @@
 // communities). Only read-only requests are made. Section "mock" stubs 429s and local storage.
 // Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-powersearch.mjs
 import { openLive, launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepQuery, searchBox, until, partsOf } from "./catalog-buying/world.mjs";
+import { closeWelcome, confirmOf, deepQuery, searchBox, settled, until, partsOf } from "./catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -26,7 +26,7 @@ try {
   await closeWelcome(ctx);
   await ctx.addInitScript(deepQuery);
   const page = await ctx.newPage(); const errs = [];
-  const box = searchBox(page), shut = async () => { await page.keyboard.press("Escape"); await box.gone().catch(() => {}); }; // it fades out: wait for that before the next look
+  const box = searchBox(page), shut = async () => { await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await box.gone().catch(() => {}); }; // the first empties the box. It fades out: wait for that before the next look
   const clip = async (want) => { let t = ""; await until("the copied text", async () => (t = await page.evaluate(() => navigator.clipboard.readText())) === want, 2000).catch(() => {}); return t; };
   await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m); }));
   page.on("pageerror", (e) => { if (!/^Response from https:\/\/apis\.roblox\.com\/rotating-client-service\//.test(e.message)) errs.push(e.message); }); // that one is Roblox's own page being told "too many" by Roblox
@@ -110,14 +110,14 @@ try {
   });
   await part("people", async () => {
   // ── users: exact lookup first, one request per source ───────────────────────
-  await ask("builderman", () => ["Users", "Games", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)));
+  await ask("builderman", () => ["People", "Games", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)));
   await page.waitForTimeout(1500); // thumbnails
   c = countSince(from);
   check("typing fast sent each source exactly once (debounced)", c.exact === 1 && c.users === 1 && c.games === 1 && c.items === 1 && c.groups === 1, JSON.stringify(c));
   check("the exact lookup is the only POST", reqs.slice(from).filter((r) => r.m === "POST" && !lost(r)).length === 1 && reqs.slice(from).every((r) => r.m !== "POST" || r.s === "exact"));
   r = await rows(), hd = await headers();
-  check("exact user is the first row of the first group (Users)", hd[0] === "Users" && /^builderman/i.test(r[0].t) && /exact match/.test(r[0].s), JSON.stringify(r[0]));
-  check("results grouped: users, experiences, marketplace, communities all present", ["Users", "Games", "Marketplace", "Communities"].every((x) => hd.includes(x)), hd.join("|"));
+  check("exact user is the first row of the first group (People)", hd[0] === "People" && /^builderman/i.test(r[0].t) && r[0].s.length > "@builderman".length, JSON.stringify(r[0]));
+  check("results grouped: users, experiences, marketplace, communities all present", ["People", "Games", "Marketplace", "Communities"].every((x) => hd.includes(x)), hd.join("|"));
   check("first row selected, aria-activedescendant points at it", r[0].sel === "true" && await page.getAttribute(".rx-ps-in", "aria-activedescendant") === r[0].id);
   check("item rows carry creator and price text", r.some((x) => /R\$|Free|Off sale|Limited/.test(x.s)));
   check("thumbnails painted", r.filter((x) => x.img).length >= 3, `${r.filter((x) => x.img).length}/${r.length}`);
@@ -141,8 +141,8 @@ try {
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Alt+C");
   check("Alt+C copies the user id", (await clip("156")) === "156");
-  await until("the copy is announced", async () => /Copied ID/.test(await page.textContent(".rx-ps-status")), 2000).catch(() => {});
-  check("copy confirmation announced", /Copied ID/.test(await page.textContent(".rx-ps-status")));
+  await until("the copy is announced", async () => await page.locator(".k-ts").filter({ hasText: "Copied" }).count() > 0, 2000).catch(() => {});
+  check("copy confirmation announced", await page.locator(".k-ts").filter({ hasText: "Copied" }).count() > 0);
   await page.keyboard.press("Alt+L");
   check("Alt+L copies the full link", (await clip("https://www.roblox.com/users/156/profile")) === "https://www.roblox.com/users/156/profile");
 
@@ -180,7 +180,7 @@ try {
   await page.waitForTimeout(1500);
   c = countSince(from); r = await rows(); hd = await headers();
   check("# searches experiences only (one request)", JSON.stringify(c) === '{"games":1}' && hd.length === 1 && hd[0] === "Games", JSON.stringify(c) + hd);
-  check("experience rows show players, likes, creator", /playing/.test(r[0].s) && /liked/.test(r[0].s), r[0].s);
+  check("experience rows show players, likes, creator", /playing/.test(r[0].s) && /\d%/.test(r[0].s), r[0].s);
   const mode = await page.textContent(".rx-ps-mode"); check("mode chip shows Games", mode === "Games");
   await shot("4-experiences");
 
@@ -209,10 +209,10 @@ try {
   await page.fill(".rx-ps-in", ""); await page.keyboard.type("156", { delay: 20 });
   await page.waitForTimeout(500);
   hd = await headers(); r = await rows();
-  check("a pasted number offers Open by ID first", hd[0] === "Open by ID" && r.slice(0, 5).map((x) => x.t).join("|") === "Open user 156|Open game 156|Open item 156|Open bundle 156|Open community 156", r.slice(0, 5).map((x) => x.t).join("|"));
+  check("a pasted number offers Open by ID first", hd[0] === "Open by ID" && ["user", "game", "item", "bundle", "community"].every((w, i) => r[i]?.t.includes(w) && r[i].t.includes("156")), r.slice(0, 5).map((x) => x.t).join("|"));
   await page.fill(".rx-ps-in", ""); from = reqs.length; await page.keyboard.insertText("https://www.roblox.com/games/920587237/Adopt-Me");
   await page.waitForTimeout(700);
-  r = await rows(); check("a pasted roblox.com link needs no request", countSince(from).games === undefined && r[0].t === "Open game 920587237", r[0]?.t);
+  r = await rows(); check("a pasted roblox.com link needs no request", countSince(from).games === undefined && /game.*920587237/.test(r[0]?.t), r[0]?.t);
   await shot("6-id");
 
   });
@@ -235,7 +235,7 @@ try {
   await page.route(/omni-search/, (route) => { limited++; route.fulfill({ status: 429, headers: { "retry-after": "20", "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, body: "{}" }); });
   await box.open();
   await page.keyboard.type("zzqq adopt", { delay: 25 });
-  await page.waitForFunction(() => /rate-limiting/.test(__q(".rx-ps-status")?.textContent ?? ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /limiting requests/.test(__q(".rx-ps-status")?.textContent ?? ""), null, { timeout: 15000 });
   check("429 shows the quiet slow-down note", true);
   check("the status note is a polite live region", await page.getAttribute(".rx-ps-status", "role") === "status");
   const before = limited; await page.keyboard.type("x", { delay: 25 }); await page.waitForTimeout(1200);
@@ -255,10 +255,13 @@ try {
   check("account 77's bookmark, recently viewed item and search, and the old anonymous entry, never match here", !(await rows()).some((x) => /zzsecret (item|game|anon|history)/i.test(x.t)) && !(await headers()).includes("Recently viewed"), JSON.stringify((await rows()).map((x) => x.t)));
   await shut();
 
-  // history: clearable through the command, and off switch stops saving
+  // history: clearable through the command, which asks first (it can't be had again), and off switch stops saving
+  const kept = async () => ((await getKey("roxtra.searchHistory")) ?? []).length, sure = confirmOf(page), had = await kept();
   await box.open(); await page.keyboard.type(">clear", { delay: 20 }); await page.waitForTimeout(400);
-  await page.keyboard.press("Enter"); await page.waitForTimeout(500);
-  check("> clear empties the history (account 10's only)", ((await getKey("roxtra.searchHistory")) ?? []).length === 0 && (await getKey("roxtra.searchHistory", OTHER))?.[0]?.q === "zzsecret history 77");
+  await page.keyboard.press("Enter"); await settled(sure.box);
+  check("> clear asks first, and until the answer all is kept", /recent searches/i.test(await sure.words()) && had > 0 && await kept() === had, `${had} -> ${await kept()}: ${await sure.words()}`);
+  await sure.yes.click(); await sure.gone(); await until("the history is empty", async () => await kept() === 0, 3000).catch(() => {});
+  check("> clear empties the history (account 10's only)", await kept() === 0 && (await getKey("roxtra.searchHistory", OTHER))?.[0]?.q === "zzsecret history 77");
   await shut();
   await setSettings({ "search.history": false }); await page.waitForTimeout(400);
   await box.open(); await page.keyboard.type("&nosave", { delay: 20 }); await page.waitForTimeout(300);
@@ -268,7 +271,7 @@ try {
   await page.bringToFront(); await page.waitForTimeout(400); // let the switch settle; the earlier Ctrl+Enter left its tab in front; browsers block new tabs from a background tab
   await Promise.all([page.waitForURL(/\/upgrades\/robux/, { waitUntil: "commit", timeout: 30000 }), page.keyboard.press("Enter")]); // same-tab open (a new tab is not needed to reach remember())
   await page.waitForTimeout(1500); // time enough for a save that should not come
-  check("history off: nothing saved", ((await getKey("roxtra.searchHistory")) ?? []).length === 0);
+  check("history off: nothing saved", await kept() === 0);
   await openLive(page, "https://www.roblox.com/charts"); await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
 
   // shortcut setting: disabled / changed

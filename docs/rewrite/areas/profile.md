@@ -382,7 +382,7 @@ Old unit tests move over with their assertions: `copyoutfit`, `unblock`, `reveal
 | `unit/userstores` | with core |
 | `unit/e2e-profile-cleanup` | not about profiles: it guards the browser scripts' temp folders. Kept as is, moves with `test/` |
 
-Dropped: nothing. Credits stay in the new files' headers: RoGold (used with permission) for copy outfit and unblock; RoValra (GPL-3.0) for the profile extras.
+Dropped: nothing. Everything in this area was written new in December 2026 (`../CLEANROOM.md`).
 
 ## 9. Status (phases 2 and 3)
 
@@ -524,7 +524,9 @@ Assertions that changed, with the reason:
 - Rolimon's line has no browser check of mine: the worker asks for it, and the mocks answer pages only.
 - Nobody else reviewed this code.
 
-### The 15 RoValra features (PR #34)
+### The 15 features RoValra has too (PR #34)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 
 **Built: all 15.** Reference: `docs/rovalra-wave2-{prof,avcr,trade}.md` on `claude/rovalra-wave2`. Only tried on stand-in pages.
 

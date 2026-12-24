@@ -1,4 +1,4 @@
-// The vault as it is stored in chrome.storage.local["rx.accounts"]. The shape is frozen: docs/rewrite/areas/accounts.md, 2.1.
+// The vault as it is stored in chrome.storage.local["rx.accounts"]. The shape is frozen: people have logins in it.
 // `cookie` and `enc` hold a Roblox login. Whoever has that value is that account: never log it, show it or send it anywhere.
 
 export const MAX_ACCOUNTS = 12;
@@ -23,15 +23,18 @@ export class AcctError extends Error { constructor(readonly code: string, messag
 /** The vault as a whole can't be read, so nothing may be written over it. */
 export class Damaged extends AcctError { constructor() { super("damaged", "Your saved accounts can't be read, so ROXTRA left them untouched."); } }
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const posInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
-const isB64 = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length < 20_000 && /^[A-Za-z0-9+/]+={0,2}$/.test(v);
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const posInt = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
+/** Any length, also one that is no multiple of four: a refused lock makes the whole vault "damaged". */
+const isB64 = (v: unknown): v is string => typeof v === "string" && v.length < 20_000 && /^[A-Za-z0-9+/]+={0,2}$/.test(v);
 export const isSealed = (v: unknown): v is Sealed => isObj(v) && isB64(v.iv) && isB64(v.ct);
-const clip = (v: unknown, n: number): string => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, n) : "";
+const clip = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/[\x00-\x1F\x7F]/g, "").trim().slice(0, n) : "");
 
-export const cleanLabel = (v: unknown): string => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 24) : "";
+/** The user's own word for an account. */
+export const cleanLabel = (v: unknown): string => (typeof v === "string" ? v.replace(/[\s\x00-\x1F\x7F<>]+/g, " ").trim().slice(0, 24) : "");
 const SWATCHES = ["#e0634b", "#e2a13c", "#5aa75a", "#3fa7a0", "#8a8f99", "#c46aa0", "#a8844f", "#6f9fd8"] as const;
-export const cleanColor = (v: unknown, i = 0): string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : SWATCHES[i % SWATCHES.length]!;
+/** It goes into a style: only #rrggbb ever comes out. `i`: the account's place in the list. */
+export const cleanColor = (v: unknown, i = 0): string => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : SWATCHES[i % SWATCHES.length] ?? SWATCHES[0]);
 /** Only https pictures from Roblox's own picture host. */
 export function cleanAvatar(v: unknown): string {
   if (typeof v !== "string" || v.length > 300 || !URL.canParse(v)) return "";

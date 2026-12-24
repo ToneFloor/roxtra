@@ -95,9 +95,9 @@ try {
     throw new Error("Setting did not save: " + id);
   }
   const visibleRows = () => shownRows(o2);
-  /** Every reset asks first now. Then: nothing is stored any more. */
+  /** Resetting everything asks first. Then: nothing is stored any more. */
   const resetAll = async () => { if (!Object.keys(await getS()).length) return; await o2.click("#reset"); await sayReset(o2); await until(getS, (s) => !Object.keys(s).length); await o2.waitForTimeout(150); };
-  const resetGroup = async (button) => { await button.click(); await sayReset(o2); };
+  const resetGroup = (button) => button.click(); // at once, with an Undo
   const swc = (label) => o2.getByRole("switch", { name: label, exact: true });
   const capSlider = slider(o2, "profile.copyOutfitCap"), expPath = path.join(files, "exp.json");
   // Hold a newer edit ahead of the next action, before it reaches storage or the UI.
@@ -155,7 +155,7 @@ try {
     // The preview and its real controls come from one registry row, even after changing topics.
     await swc("Black background").click();
     await o2.click('[data-id="peek.enabled"] .disclosure');
-    await o2.locator(".outfit .s-foot").first().waitFor();
+    await o2.locator(".outfit .s-act").getByText("View outfits", { exact: true }).first().waitFor(); // two buttons side by side, like the real card (home-friends/peek/card.ts)
     const pictures = () => o2.locator(".outfit img").evaluateAll(images => images.length === 9 && images.every(i => i.naturalWidth > 0));
     if (!await until(pictures, Boolean, 30_000)) throw new Error("the outfit example has not its nine pictures");
     const sample = await o2.locator(".outfit").first().boundingBox();
@@ -224,8 +224,9 @@ try {
     await peekOn.focus(); await o2.keyboard.press("Space"); await until(async () => (await getS())["peek.enabled"], (v) => v === false);
     check("keyboard Space toggles a switch and saves", (await getS())["peek.enabled"] === false && await peekOn.isChecked() === false);
     check("child disabled when parent toggled off", await slider(o2, "peek.delay").isDisabled() && await swOf(o2, "peek.outfits").isDisabled() && await o2.locator('.row[data-id="peek.delay"].off').count() === 1);
-    await until(() => o2.locator(".example-dock .is-off .outfit .s-foot").first().isVisible());
-    check("the preview keeps the saved Show outfits choice while the parent is off", await o2.locator(".example-dock .is-off .outfit .s-foot").first().isVisible());
+    const offCard = o2.locator(".example-dock .is-off .outfit .s-act").getByText("View outfits", { exact: true }).first();
+    await until(() => offCard.isVisible());
+    check("the preview keeps the saved Show outfits choice while the parent is off", await offCard.isVisible());
     check("switch has a visible focus ring", await peekOn.evaluate((b) => getComputedStyle(b).outlineStyle !== "none" && parseFloat(getComputedStyle(b).outlineWidth) > 0 && b.matches(":focus-visible")));
     await still(o2);
     await o2.locator('[data-id="peek.groups"]').getByRole("button", { name: "Turn on Hover cards" }).click();
@@ -272,9 +273,8 @@ try {
     await choose(o2, "streamer.preset", "recording");
     const transactions = o2.locator(".example-dock .s-line").filter({ hasText: "Transactions" }).first();
     await transactions.waitFor();
-    const recording = await until(() => transactions.innerText(), (t) => /\d/.test(t));
+    check("Recording hides the transaction amount", !/\d/.test(await until(() => transactions.innerText(), (t) => !/\d/.test(t))));
     await choose(o2, "streamer.preset", "streaming");
-    check("Streaming hides the transaction amount shown in Recording", /\d/.test(recording) && !/\d/.test(await until(() => transactions.innerText(), (t) => !/\d/.test(t))));
     await choose(o2, "streamer.preset", "off");
     await waitForSave("streamer.preset", "off");
     check("the shortcut remembers the last preset chosen in settings", (await getS())["streamer.last"] === "streaming");
@@ -539,7 +539,7 @@ try {
     // About, a11y names, speed, layout shift, errors
     const ver = await o2.evaluate(() => chrome.runtime.getManifest().version);
     const about = await o2.locator("#about").textContent();
-    check("About: version, licence, credits, private line", about.includes(ver) && about.includes("GPL-3.0") && about.includes("RoValra") && about.includes("RoGold") && about.includes("Private build: not for distribution"));
+    check("About: version, licence, credits, private line", about.includes(ver) && about.includes("GPL-3.0") && about.includes("RoGold") && about.includes("Private build: not for distribution"));
     await search(o2, "theme"); await search(o2, ""); // the word list is there, as after the searches above
     // From the letter to the painted list. The page only answers real typing, and waits 120 ms on purpose for the next letter.
     await o2.locator("#q").evaluate((q) => {

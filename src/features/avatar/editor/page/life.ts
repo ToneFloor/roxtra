@@ -2,7 +2,7 @@
 import type { Ctx, SettingId, SettingValue } from "../../../../core";
 import { defaultOf, readStored, type Stored } from "../../../../core";
 import { valueIn } from "../../../../core/settings/store";
-import { again } from "../../../../core/again";
+import { again, back } from "../../../../core/again";
 
 let stored: Stored = {};
 const changed = new Set<(keys: (id: string) => boolean) => void>();
@@ -24,7 +24,7 @@ export function life(signal: AbortSignal, name = "avatar/editor"): Ctx {
   const no = (what: string) => (): never => { throw new Error(`${what} is for features on roblox.com`); };
   const after = (ms: number, run: () => void) => { const t = setTimeout(() => { if (!signal.aborted) run(); }, ms), stop = () => clearTimeout(t); undo(stop); return stop; };
   return {
-    name, page: pageNow as never, signal, hit: null, slot: null, get, undo, after, again: (go) => again({ signal }, name, go),
+    name, page: pageNow as never, signal, hit: null, slot: null, get, undo, after, again: (go) => again({ signal }, name, go), back(ms, run) { back(() => { run(); return true; }, signal, ms); },
     watch(ids, run) { const f = (is: (id: string) => boolean) => { if (ids.some(is)) run(); }; changed.add(f); undo(() => changed.delete(f)); },
     url() {},
     on: ((t: EventTarget, type: string, run: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, run, { ...o, signal }); }) as Ctx["on"],

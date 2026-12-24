@@ -7,42 +7,32 @@ export class UnreadableError extends Error {
 }
 const bad = (what: string): never => { throw new UnreadableError(what); };
 
-/** 1 / "1" / "R6" -> R6, 3 / "3" / "R15" -> R15 (the avatar API says 1 or 3, outfit details say the name). */
-export function normType(v: unknown): AvatarType | null {
-  if (v === 1 || v === "1" || v === "R6") return "R6";
-  if (v === 3 || v === "3" || v === "R15") return "R15";
-  return null;
-}
+/** The avatar address says a number, the outfit address a name. */
+export const normType = (v: unknown): AvatarType | null => v === 1 || v === "1" || v === "R6" ? "R6" : v === 3 || v === "3" || v === "R15" ? "R15" : null;
+const readType = (v: unknown): AvatarType => normType(v) ?? bad("body type");
+/** The number Roblox wants when the type is set. */
 export const typeCode = (t: AvatarType): 1 | 3 => (t === "R6" ? 1 : 3);
-
+/** "#" and six capital digits, from any way to write a hex color. */
 export function normHex(v: unknown): string | null {
-  if (typeof v !== "string") return null;
-  let s = v.trim();
-  if (s.startsWith("#")) s = s.slice(1);
-  if (/^[0-9a-f]{3}$/i.test(s)) s = s.split("").map((c) => c + c).join("");
-  return /^[0-9a-f]{6}$/i.test(s) ? `#${s.toUpperCase()}` : null;
+  const hex = typeof v === "string" ? /^#?([\da-f]{3}|[\da-f]{6})$/i.exec(v.trim())?.[1]?.toUpperCase() : undefined;
+  return hex ? `#${hex.length === 3 ? hex.replace(/./g, "$&$&") : hex}` : null;
 }
-
-/** More than anyone can wear or save: past this it is not a worn list. */
-const MAX_ASSETS = 500;
-function readAsset(x: unknown): WAsset {
-  if (!isObj(x)) return bad("item");
-  const id = posInt(x.id), type = isObj(x.assetType) ? x.assetType : null;
-  if (!id || !type || !posInt(type.id)) return bad("item");
-  const a: WAsset = {
-    id, name: typeof x.name === "string" && x.name ? x.name.slice(0, 200) : `#${id}`,
-    assetType: { id: type.id as number, name: typeof type.name === "string" && type.name ? type.name : "Item" },
-  };
-  if (typeof x.currentVersionId === "number") a.currentVersionId = x.currentVersionId;
-  if (isObj(x.meta)) a.meta = x.meta;
-  return a;
-}
+const MAX_ITEMS = 500; // more than anyone can wear
+const nameIn = (v: unknown, or: string): string => (typeof v === "string" && v.trim() ? v.slice(0, 200) : or);
 function readAssets(xs: unknown): WAsset[] {
-  if (!Array.isArray(xs) || xs.length > MAX_ASSETS) return bad("item list");
-  const seen = new Set<number>();
-  return xs.map(readAsset).filter((a) => !seen.has(a.id) && !!seen.add(a.id));
+  if (!Array.isArray(xs) || xs.length > MAX_ITEMS) return bad("worn items");
+  const out = new Map<number, WAsset>();
+  for (const x of xs as unknown[]) {
+    const type = isObj(x) && isObj(x.assetType) ? x.assetType : null, id = isObj(x) ? posInt(x.id) : null, typeId = posInt(type?.id);
+    if (!isObj(x) || !id || !typeId) return bad("worn items");
+    if (!out.has(id)) out.set(id, {
+      id, name: nameIn(x.name, `#${id}`), assetType: { id: typeId, name: nameIn(type?.name, "Item") },
+      ...(typeof x.currentVersionId === "number" ? { currentVersionId: x.currentVersionId } : {}), ...(isObj(x.meta) ? { meta: x.meta } : {}),
+    });
+  }
+  return [...out.values()];
 }
-/** Every part or an error: never half a set. Missing altogether is `null`. */
+/** null: the answer does not say. Never half a set. */
 function readColors(x: unknown): Colors | null {
   if (x === undefined || x === null) return null;
   if (!isObj(x)) return bad("body colors");
@@ -51,9 +41,8 @@ function readColors(x: unknown): Colors | null {
 function readScales(x: unknown): Scales | null {
   if (x === undefined || x === null) return null;
   if (!isObj(x)) return bad("body scales");
-  return Object.fromEntries(SCALE_KEYS.map((k) => { const v = x[k]; return [k, typeof v === "number" && Number.isFinite(v) ? v : bad("body scales")]; })) as Scales;
+  return Object.fromEntries(SCALE_KEYS.map((k) => [k, Number.isFinite(x[k]) ? x[k] : bad("body scales")])) as Scales;
 }
-const readType = (v: unknown): AvatarType => normType(v) ?? bad("avatar type");
 
 /** GET avatar.roblox.com/v2/avatar/avatar and v2/avatar/users/{id}/avatar. Always a whole avatar. */
 export function readAvatar(raw: unknown): Look {

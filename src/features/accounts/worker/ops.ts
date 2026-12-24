@@ -9,7 +9,7 @@ import {
 } from "../vault/format";
 import { exportJson, parseImport } from "../vault/transfer";
 import { alone, changed, digest, endSwap, getLive, isSwapping, K_MARKER, type Live, loginMark, mustBe, removeLive, together, useState, WWW } from "./login";
-import { headshot, whoAmI } from "./roblox";
+import { headshot, headshots, whoAmI } from "./roblox";
 import { isOurWindow, mayAsk, ownUrl, PAGE, windowMoved } from "./senders";
 import {
   answerQuestion, dropQuestion, K_KEY, K_PENDING, K_VAULT, keyFor, lookAtMarker, namesShown, type Question, rawVault, readMarker, readVault, recover, renewedFor, savedLogin, tryLogin, unfinished, writeVault,
@@ -58,7 +58,7 @@ async function saveLogin(v: Vault, key: string, live: Live, who: Who, picture = 
   const a = await sealed(v, picture ? { ...who, avatar: await headshot(who.userId) } : who, c.value, key);
   await mustBe(live.value);
   const saved = await put(v, a);
-  if (picture && !saved.account.avatar) refreshPicture(who.userId);
+  if (picture && !saved.account.avatar) refreshPictures([who.userId]);
   return saved;
 }
 async function saveCurrent(m: Input): Promise<Saved> {
@@ -70,11 +70,18 @@ async function saveCurrent(m: Input): Promise<Saved> {
   return saveLogin(v, key, live, who);
 }
 /** Afterwards and on its own: nobody waits for a picture. */
-function refreshPicture(userId: number): void {
-  void headshot(userId, 5000).then((avatar) => !avatar ? undefined : alone(async () => {
-    const v = await readVault(), a = v.accounts.find((x) => x.userId === userId);
-    if (a && a.avatar !== avatar) await writeVault({ ...v, accounts: v.accounts.map((x) => x === a ? { ...a, avatar } : x) });
+function refreshPictures(ids: readonly number[]): void {
+  if (ids.length) void headshots(ids, 5000).then((got) => !got.size ? undefined : alone(async () => {
+    const v = await readVault(), accounts = v.accounts.map((a) => { const avatar = got.get(a.userId) ?? a.avatar; return avatar === a.avatar ? a : { ...a, avatar }; });
+    if (accounts.some((a, i) => a !== v.accounts[i])) await writeVault({ ...v, accounts });
   })).catch(() => undefined);
+}
+const asked = new Set<number>();
+/** For the list: Roblox was still drawing these when they were saved. Each is asked for once more while the worker lives. */
+function morePictures({ accounts }: Vault): void {
+  const bare = accounts.flatMap((a) => a.avatar || asked.has(a.userId) ? [] : [a.userId]);
+  for (const id of bare) asked.add(id);
+  refreshPictures(bare);
 }
 
 // ── who is signed in ──
@@ -128,6 +135,7 @@ async function state(m: Input, sender: Sender): Promise<State> {
       return { ...none, locked: !!v!.lock, recovery };
     }
   }
+  morePictures(v!);
   const base = { ...none, locked: !!v!.lock, unlocked, ...(v!.kept.length ? { unreadable: v!.kept.length } : {}) };
   if (m.check === false) {
     const live = await getLive(), a = unlocked ? await exactly(v!, await keyFor(v!), live) : undefined;
@@ -164,22 +172,26 @@ async function reloadTabs(): Promise<{ reloaded: number; of: number }> {
 async function swapTo(a: Account, live: Live | null, key: string): Promise<Who> {
   const who = (await tryLogin(await savedLogin(a.id, key), live, key, a)).who!; // read again: leaving may just have saved a renewed copy
   await forget();
-  refreshPicture(who.userId);
+  refreshPictures([who.userId]);
   return who;
 }
-async function switchTo(m: Input) {
+/** X or Escape while Roblox was asked: that is a no. */
+async function stillOpen(m: Input, sender: Sender): Promise<void> { if (sender.frameId && !await isOurWindow(sender, m.token)) throw new AcctError("sender", "Not allowed."); }
+async function switchTo(m: Input, sender: Sender) {
   const v = await readVault(), key = await keyFor(v), a = v.accounts.find((x) => x.id === m.id);
   if (!a) throw new AcctError("missing", "That account is not saved any more.");
   const { live } = await nothingToLose(v, key, m.force === true ? m.from : undefined);
+  await stillOpen(m, sender);
   const { userId, name, displayName } = await swapTo(a, live, key);
   const { reloaded } = await reloadTabs().catch(() => ({ reloaded: 0 })); // the switch itself is done
   return { reloaded, userId, name, displayName };
 }
 /** "Add an account" in the window: save who is signed in, sign out in this browser only (Roblox is not told, so the saved login stays
  *  good) and open the sign-in page in that tab. When saving fails nothing is signed out. */
-async function addAnother(_: Input, sender: Sender) {
+async function addAnother(m: Input, sender: Sender) {
   const { v, key } = await opened(), live = await getLive(), who = live && await whoAmI("protect");
   if (live && who) await saveLogin(v, key, live, who);
+  await stillOpen(m, sender);
   await mustBe(live?.value);
   await removeLive(live?.value);
   await forget();

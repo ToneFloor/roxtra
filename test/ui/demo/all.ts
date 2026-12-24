@@ -7,5 +7,6 @@ export * from "../../../src/ui/toast.shared";
 export * from "../../../src/ui/list.shared";
 export * from "../../../src/ui/icons";
 export * from "../../../src/ui/own-page";
+export { running, setReduced } from "../../../src/ui/motion/engine";
 export { TOKENS } from "../../../src/ui/tokens";
 export { settingsReady } from "../../../src/core";

@@ -1,28 +1,28 @@
-// The window with a game's past events and how many went.
-// Derived from RoValra (GPL-3.0) src/content/features/games/about/events.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// The window with a game's past events. Pictures and numbers are asked for the cards on screen only.
 import { h, type Ctx } from "../../core";
+import { date, number } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
 import { card } from "../../ui/flow.shared";
 import { list } from "../../ui/list.shared";
 import { openDialog } from "../../ui/window.shared";
+import { late } from "./late";
 import { parseGoing, type GameEvent } from "./logic/events";
 import { PIC, pic } from "./pic";
-import { date } from "../../core/format";
-import { whole } from "./words";
 
-const CSS = `.k-cd{height:100%;padding:0;overflow:hidden}${PIC}.pic{width:100%;height:148px;aspect-ratio:auto;border-radius:0}.in{display:flex;flex-direction:column;height:132px;padding:12px}
-.in :is(b,p,.when){overflow:hidden;text-overflow:ellipsis}.in :is(b,.when){white-space:nowrap}.in p{display:-webkit-box;margin:4px 0 0!important;-webkit-line-clamp:2;-webkit-box-orient:vertical}.went{min-height:16px;margin-top:auto}`;
+const ROW = 288; // picture 144, then 20 + 18 + 36 + 18 of text with its gaps and padding
+const CSS = `${PIC}.k-cd{height:100%;padding:0;overflow:hidden}.in{display:flex;flex-direction:column;gap:4px;height:100%;padding-bottom:12px}.in>.pic{width:100%;height:144px;margin-bottom:4px;aspect-ratio:auto;border-radius:0}.in>:not(.pic){margin:0 12px!important;overflow:hidden}
+.in>:is(b,small){flex:none;text-overflow:ellipsis;white-space:nowrap}.in>p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:13px;line-height:18px}.in>.went{margin-top:auto!important;min-height:18px}`;
 
-export function showEvents(ctx: Ctx, events: readonly GameEvent[]): void {
-  const stop = new AbortController(), box = h("div"), d = openDialog({ title: "Past events", body: box, css: CSS, onClose: () => stop.abort() });
-  box.append(list<GameEvent>({ label: "Past events", items: events, key: (e) => e.id, row: (e) => tile(ctx, e), rowHeight: 280, gap: 12, minWidth: 240, scroller: d.body, signal: stop.signal }).el);
-  ctx.undo(d.close);
-}
-
-function tile(ctx: Ctx, e: GameEvent): HTMLElement {
-  const went = h("small", { class: "went muted num" });
-  void read(ctx, `https://apis.roblox.com/virtual-events/v1/virtual-events/${e.id}/rsvps/counters`, { retry: false, parse: parseGoing }).then((n) => { if (n !== null) went.textContent = `${whole(n)} went`; }, () => {});
-  return card({ label: e.title, href: `https://www.roblox.com/events/${e.id}`, body: [pic(e.picture ? thumb(ctx, "assets", e.picture, "768x432") : null),
-    h("div", { class: "in" }, h("b", { title: e.title }, e.title), h("small", { class: "when muted" }, [e.end === null ? "" : `Ended ${date(e.end)}`, e.category].filter(Boolean).join(" · ")), e.text ? h("p", { class: "small" }, e.text) : null, went)] });
+/** `more`: Roblox has older ones too. */
+export function showEvents(ctx: Ctx, events: readonly GameEvent[], more: boolean): void {
+  const stop = new AbortController(), life = { name: ctx.name, signal: AbortSignal.any([ctx.signal, stop.signal]) };
+  const tile = (e: GameEvent): HTMLElement => {
+    const went = h("small", { class: "went muted" });
+    void late(life, went, () => read(life, `https://apis.roblox.com/virtual-events/v1/virtual-events/${e.id}/rsvps/counters`, { maxAge: 300_000, retry: false, parse: parseGoing })).then((n) => { if (n !== null) went.textContent = `${number(n)} went`; });
+    return card({ label: e.title, href: `https://www.roblox.com/events/${e.id}`, body: h("div", { class: "in", title: e.title }, pic(e.picture ? late(life, went, () => thumb(life, "assets", e.picture!, "768x432")) : null), h("b", null, e.title),
+      h("small", { class: "muted" }, [e.end === null ? "" : `Ended ${date(e.end)}`, e.category].filter(Boolean).join(" · ")), e.text ? h("p", null, e.text) : null, went) });
+  };
+  const box = h("div"), d = openDialog({ title: "Past events", body: box, size: "l", css: CSS, signal: ctx.signal, onClose: () => stop.abort() });
+  box.append(list({ label: "Past events", items: events, key: (e) => e.id, row: tile, rowHeight: ROW, gap: 12, minWidth: 240, scroller: d.body, signal: life.signal }).el, more ? h("p", { class: "muted", style: { marginTop: "12px" } }, `Only the ${number(events.length)} newest are shown.`) : "");
 }

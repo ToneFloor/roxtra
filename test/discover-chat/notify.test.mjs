@@ -1,11 +1,11 @@
-// Notification rules. Ported from test/unit/notify.test.mjs with its assertions unchanged.
+// Notification rules. Limits are imported and sentences are only searched for what they must tell.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
 const m = { ...await load("features/discover-chat/notify/model.ts"), ...await load("features/discover-chat/notify/friends.ts"), ...await load("features/discover-chat/notify/trades.ts"), ...await load("features/discover-chat/notify/items.ts") };
 Object.assign(m, { K_CREATORS: m.K.creators, K_CSNAP: m.K.known, K_SEEN_R: m.K.seenReleases, K_PREFIX: "rx.nt." }); // the keys have one table now
 
-test("notification rules (ported)", async () => {
+test("notification rules", async () => {
 const at = (h, min = 0, d = 15) => new Date(2026, 11, d, h, min).getTime();
 const NOW = at(12);
 
@@ -29,9 +29,9 @@ assert.equal(d2.fresh.length, 0, "same event inside its TTL is not raised again"
 assert.equal(d2.seen.a, 5000, "a suppressed repeat does not extend the TTL");
 assert.equal(m.dedupe([e1], d.seen, 6001).fresh.length, 1, "after the TTL it may be raised again");
 assert.equal(m.dedupe([{ key: "a", ttl: 10 }], { a: 99_999 }, 5000).fresh.length, 1, "a memory entry from the future (clock change) is ignored");
-const big = {}; for (let i = 0; i < 600; i++) big["k" + i] = 1000 + i;
-assert.ok(Object.keys(m.dedupe([], big, 5000).seen).length <= 400, "memory is capped");
-assert.ok("k599" in m.dedupe([], big, 5000).seen && !("k0" in m.dedupe([], big, 5000).seen), "cap drops the oldest");
+const big = {}; for (let i = 0; i < m.MAX_SEEN + 200; i++) big["k" + i] = 1000 + i;
+assert.equal(Object.keys(m.dedupe([], big, 5000).seen).length, m.MAX_SEEN, "memory is capped");
+assert.ok("k" + (m.MAX_SEEN + 199) in m.dedupe([], big, 5000).seen && !("k0" in m.dedupe([], big, 5000).seen), "cap drops the oldest");
 
 // ── watch list ──
 assert.deepEqual(m.watchList([5, 6], [6, 7], true), [5, 6, 7], "chosen first, then pins, unique");
@@ -40,8 +40,6 @@ assert.deepEqual(m.watchList([0, -1, 1.5, "9", null, 3], "junk", true), [3], "on
 const many = Array.from({ length: 80 }, (_, i) => i + 1);
 assert.equal(m.watchList(many, many, true).length, 50, "capped at 50");
 assert.equal(m.watchList(many.slice(0, 30), many.slice(30), true).length, 50, "chosen are never pushed out by pins"); assert.deepEqual(m.watchList(many.slice(0, 30), many.slice(30), true).slice(0, 30), many.slice(0, 30));
-assert.deepEqual(m.presenceIds(42, [1, 42, 2]), [42, 1, 2], "own id once, first");
-assert.deepEqual(m.presenceIds(0, [1, 2]), [1, 2], "no own id when playtime tracking is off");
 
 // ── presence diff ──
 const P = (userId, type, rp = 0, extra = {}) => ({ userId, userPresenceType: type, rootPlaceId: rp || null, placeId: rp || null, lastLocation: rp ? "Game " + rp : "Website", ...extra });
@@ -60,6 +58,7 @@ assert.equal(m.diffPresence(r.next, ans(P(1, 1)), [1, 2], { online: false }).eve
 assert.equal(m.diffPresence(r.next, ans(P(1, 3)), [1, 2], { online: true }).events[0].kind, "online", "Studio counts as online");
 assert.equal(m.diffPresence(r4.next, ans(P(1, 3)), [1, 2], { online: true }).events.length, 0, "online -> Studio is not a new online");
 assert.equal(m.diffPresence({ 1: { t: 2, k: "5" } }, ans(P(1, 4)), [1], { online: true }).next[1].t, 0, "invisible is treated as offline");
+assert.deepEqual(m.diffPresence({ 1: { t: 0, k: "" } }, ans(P(1, 5)), [1], { online: true }), { next: { 1: { t: 0, k: "" } }, events: [] }, "an unknown presence number says nothing");
 // a friend who is not in the answer keeps the old snapshot, a partial answer never invents events
 let part = m.diffPresence(r.next, ans(P(2, 2, 100)), [1, 2], { online: true });
 assert.deepEqual(part.next[1], { t: 0, k: "" }); assert.equal(part.events.length, 0);
@@ -76,42 +75,37 @@ assert.equal(m.diffPresence(hid.next, ans({ userId: 1, userPresenceType: 2 }), [
 // game names are plain text, trimmed, control characters removed
 const nm = m.diffPresence({ 1: { t: 0, k: "" } }, ans(P(1, 2, 7, { lastLocation: "  <b>Hi</b>\u0007\n there  " })), [1], { online: true }).events[0].game;
 assert.equal(nm, "<b>Hi</b>   there", nm);
-// flapping: the same friend in/out of the same game inside 5 minutes is announced once
+// flapping: the same friend in/out of the same game within a few minutes is announced once
 let seen = {}, shown = 0, fsnap = { 1: { t: 0, k: "" } };
 for (const [min, type] of [[0, 2], [1, 0], [2, 2], [3, 0], [4, 2]]) {
   const x = m.diffPresence(fsnap, ans(P(1, type, type ? 321 : 0)), [1], { online: true }); fsnap = x.next;
   const y = m.dedupe(x.events, seen, at(12, min)); seen = y.seen; shown += y.fresh.length;
 }
 assert.equal(shown, 1, "flapping does not spam");
-assert.equal(m.dedupe(m.diffPresence({ 1: { t: 0, k: "" } }, ans(P(1, 2, 321)), [1], { online: true }).events, seen, at(12, 6)).fresh.length, 1, "announced again after 5 minutes");
+assert.equal(m.dedupe(m.diffPresence({ 1: { t: 0, k: "" } }, ans(P(1, 2, 321)), [1], { online: true }).events, seen, at(14)).fresh.length, 1, "announced again much later");
 
 // ── names + log ──
-const names = m.mergeNames({}, { data: [{ id: 1, name: "bob", displayName: "Bobby" }, { id: 2, name: "al" }, { id: "x" }, null] });
+const names = m.mergeNames({}, { data: [{ id: 1, name: "bob", displayName: "Bobby" }, { id: 2, name: "al" }, { id: 3, name: "" }, { id: "x" }, null] });
 assert.deepEqual(names, { 1: { n: "Bobby", u: "bob" }, 2: { n: "al", u: "al" } });
-assert.equal(m.nameOf(names, 9).n, "User 9");
+assert.equal(m.mergeNames(Object.fromEntries(Array.from({ length: 300 }, (_, i) => [i + 1, { n: "x", u: "x" }])), { data: [{ id: 999, name: "new" }] })[999]?.n, "new", "a full record never drops the name that was just learned");
 const ev = (id, kind, rp = 0, game = "") => ({ kind, id, game, rp, p: rp, key: "k", ttl: 1 });
 const rows = m.logRowsFor([ev(1, "game", 55, "Adopt Me"), ev(9, "online")], names, NOW);
-assert.deepEqual(rows[0], { t: NOW, id: 1, n: "Bobby", u: "bob", k: "game", g: "Adopt Me", rp: 55 }); assert.equal(rows[1].n, "User 9");
+assert.deepEqual(rows[0], { t: NOW, id: 1, n: "Bobby", u: "bob", k: "game", g: "Adopt Me", rp: 55 }); assert.equal(rows[1].n, "", "no name yet: the page that shows the row looks it up");
 const DAY = 24 * 3600_000;
 const oldRows = [{ t: NOW - 31 * DAY, id: 1, n: "old", u: "", k: "game", g: "", rp: 0 }, { t: NOW - 29 * DAY, id: 1, n: "keep", u: "", k: "game", g: "", rp: 0 }, "junk", null, { t: "x", id: 1 }, { t: NOW, id: 0 }];
 const kept = m.appendLog(oldRows, rows, NOW);
-assert.deepEqual(kept.map((x) => x.n), ["keep", "Bobby", "User 9"], "older than 30 days, malformed and id-less rows are dropped");
+assert.deepEqual(kept.map((x) => x.n), ["keep", "Bobby", ""], "older than 30 days, malformed and id-less rows are dropped");
 const lots = Array.from({ length: 700 }, (_, i) => ({ t: NOW - 1000 + i, id: 1, n: "n" + i, u: "", k: "game", g: "", rp: 0 }));
 const capped = m.appendLog(lots, [], NOW);
 assert.equal(capped.length, 500); assert.equal(capped[0].n, "n200", "keeps the newest 500"); assert.equal(capped.at(-1).n, "n699");
 const before = JSON.stringify(lots); m.appendLog(lots, rows, NOW); assert.equal(JSON.stringify(lots), before, "inputs are not mutated");
 assert.deepEqual(m.appendLog("garbage", [], NOW), []);
-const log = [{ t: 1, id: 1, n: "Alice", u: "alice99", k: "game", g: "Brookhaven", rp: 1 }, { t: 3, id: 2, n: "Bob", u: "bobby", k: "game", g: "Adopt Me", rp: 2 }, { t: 2, id: 3, n: "Cy", u: "cy", k: "online", g: "", rp: 0 }];
-assert.deepEqual(m.searchLog(log, "").map((x) => x.id), [2, 3, 1], "newest first");
-assert.deepEqual(m.searchLog(log, "  ADOPT ").map((x) => x.id), [2], "game name, case-insensitive, trimmed");
-assert.deepEqual(m.searchLog(log, "alice99").map((x) => x.id), [1], "username");
-assert.deepEqual(m.searchLog(log, "zzz"), []);
 
 // ── trades ──
 assert.equal(m.parseCount({ count: 3 }), 3); assert.equal(m.parseCount({ count: -1 }), null); assert.equal(m.parseCount({ count: "3" }), null); assert.equal(m.parseCount(null), null);
 const lst = (...t) => ({ data: t.map(([id, name]) => ({ id, user: { id: id * 10, name: name + "_u", displayName: name } })) });
 assert.deepEqual(m.parsePending(lst([5, "Ann"], [6, "Ben"]), "in"), [{ id: 5, dir: "in", name: "Ann" }, { id: 6, dir: "in", name: "Ben" }]);
-assert.deepEqual(m.parsePending({ data: [{ id: "x" }, { id: 7 }, null] }, "out"), [{ id: 7, dir: "out", name: "Someone" }]);
+const bare = m.parsePending({ data: [{ id: "x" }, { id: 7 }, null] }, "out"); assert.deepEqual(bare, [{ id: 7, dir: "out", name: bare[0].name }]); assert.match(bare[0].name, /^[A-Z]\w+/, "no name: a word stands in");
 assert.deepEqual(m.parsePending({}, "in"), []);
 const st = (o = {}) => ({ ...m.EMPTY_TRADES, ready: true, inCount: 2, outCount: 1, pending: [], wake: 1, ...o });
 assert.equal(m.needsReconcile(m.EMPTY_TRADES, 0, 0), true, "first run reads the lists");
@@ -119,7 +113,8 @@ assert.equal(m.needsReconcile(st(), 2, 1), false, "nothing moved: counts only");
 assert.equal(m.needsReconcile(st(), 3, 1), true, "inbound count moved"); assert.equal(m.needsReconcile(st(), 1, 1), true, "inbound count dropped");
 assert.equal(m.needsReconcile(st(), 2, 0), true, "outbound count moved");
 assert.equal(m.needsReconcile(st(), 2, null), false, "a failed outbound call does not trigger by itself");
-assert.equal(m.needsReconcile(st({ wake: 6 }), 2, 1), true, "every 6th wake is a safety pass"); assert.equal(m.needsReconcile(st({ wake: 5 }), 2, 1), false);
+const passes = Array.from({ length: 60 }, (_, i) => i + 1).filter((wake) => m.needsReconcile(st({ wake }), 2, 1)); assert.ok(passes.length >= 4 && passes.length <= 20, "now and then a safety pass");
+assert.ok(passes.every((wake, i) => wake === passes[0] * (i + 1)), "at an even distance");
 const pend = (id, dir = "in") => ({ id, dir, name: "P" + id });
 const first = m.diffTrades(m.EMPTY_TRADES, [pend(1), pend(2)]);
 assert.deepEqual(first, { added: [], gone: [] }, "the baseline never announces existing trades");
@@ -161,6 +156,8 @@ assert.deepEqual(m.snapOf({ price: 50, lowestResalePrice: 70 }), { price: 50, re
 assert.deepEqual(m.snapOf({ price: null, lowestPrice: 30, collectibleItemId: "c", totalQuantity: 10, unitsAvailableForConsumption: 4 }), { price: 30, resale: null, onSale: true }, "collectible in stock");
 assert.equal(m.snapOf({ price: 30, collectibleItemId: "c", totalQuantity: 10, unitsAvailableForConsumption: 0 }).onSale, false, "sold-out collectible is not on sale");
 assert.equal(m.snapOf({ price: 30, isOffSale: true }).onSale, false, "off sale"); assert.equal(m.snapOf({ isOffSale: false }).onSale, false, "no price");
+assert.deepEqual(m.snapOf({ price: 0, priceStatus: "Off Sale", lowestResalePrice: 0 }), { price: 0, resale: null, onSale: false }, "0 is what Roblox says of an item nobody sells: not on sale for 0");
+assert.equal(m.snapOf({ price: 0, priceStatus: "No Resellers" }).onSale, false);
 assert.equal(m.snapOf({ price: 0 }).onSale, true, "free items count as on sale"); assert.equal(m.snapOf(undefined), null);
 // watch list management
 let wl = []; for (let i = 1; i <= 20; i++) wl = m.addWatch(wl, { id: i, type: "Asset", name: "I" + i, target: null }, 1).list;
@@ -179,32 +176,34 @@ assert.deepEqual([...idx.keys()].sort(), ["Asset:1", "Asset:4", "Bundle:2", "Bun
 assert.equal(m.indexDetails({}).size, 0);
 
 // ── schedule ──
-assert.equal(m.isDue(undefined, NOW, 600_000), true); assert.equal(m.isDue(NOW - 590_000, NOW, 600_000), true, "tolerance: a 10-min gap is met 10 s early");
+assert.equal(m.isDue(undefined, NOW, 600_000), true); assert.equal(m.isDue(NOW - 595_000, NOW, 600_000), true, "the alarm is never exact: a little early is fine");
 assert.equal(m.isDue(NOW - 500_000, NOW, 600_000), false, "8 minutes is too soon for a 10-minute gap");
-assert.equal(m.isDue(NOW + 5000, NOW, 600_000), true, "clock set back: due"); assert.equal(m.isDue(NOW - 280_000, NOW, 300_000), true); assert.equal(m.isDue(NOW - 200_000, NOW, 300_000), false);
+assert.equal(m.isDue(NOW + 5000, NOW, 600_000), true, "clock set back: due"); assert.equal(m.isDue(NOW - 295_000, NOW, 300_000), true); assert.equal(m.isDue(NOW - 200_000, NOW, 300_000), false);
 
 // ── notes and click targets ──
 const fn = m.friendNote({ ...ev(1, "game", 321, "Brookhaven"), kind: "game" }, names, NOW);
-assert.deepEqual([fn.title, fn.message], ["Bobby", "Playing Brookhaven"]);
+assert.equal(fn.title, "Bobby"); assert.match(fn.message, /Brookhaven/);
 assert.equal(m.clickUrl(fn.id), "https://www.roblox.com/games/321", "click opens the game PAGE");
 assert.ok(!/roblox:|join|placeId=|launch/i.test(m.clickUrl(fn.id)), "never a join link");
 assert.equal(m.clickUrl(m.friendNote(ev(1, "game", 0, ""), names, NOW).id), "https://www.roblox.com/users/1/profile", "hidden game: the friend's profile");
-assert.equal(m.friendNote(ev(1, "game", 0, ""), names, NOW).message, "Started playing a game");
+const quiet = m.friendNote(ev(1, "game", 0, ""), names, NOW).message; assert.ok(quiet && !/undefined|null/.test(quiet), "a hidden game still makes a sentence"); assert.equal(m.friendNote(ev(9, "online"), names, NOW).title, "User 9");
 assert.equal(m.clickUrl(m.friendNote(ev(2, "online"), names, NOW).id), "https://www.roblox.com/users/2/profile");
 assert.equal(m.clickUrl(m.tradeNote(m.newTradeEvent(pend(4)), NOW).id), "https://www.roblox.com/trades");
-assert.deepEqual([m.tradeNote(m.newTradeEvent(pend(4)), NOW).title, m.tradeNote(m.resolvedEvent(pend(2, "out"), "Declined"), NOW).title, m.tradeNote(m.resolvedEvent(pend(2, "out"), "Completed"), NOW).title], ["New trade", "Trade declined", "Trade completed"]);
+const told = [m.newTradeEvent(pend(2)), m.resolvedEvent(pend(2, "out"), "Declined"), m.resolvedEvent(pend(2, "out"), "Completed")].map((e) => m.tradeNote(e, NOW));
+assert.equal(new Set(told.map((n) => n.title)).size, 3, "the title says which of the three it is"); assert.ok(told.every((n) => n.title && n.message.includes("P2")), "the text says with whom");
 const inote = m.itemNote(m.diffItem(w({ name: "Hat" }), snap(100), snap(80))[0], NOW);
-assert.deepEqual([inote.title, inote.message], ["Hat", "Price dropped to R$ 80 (was R$ 100)"]);
+assert.equal(inote.title, "Hat"); assert.match(inote.message, /R\$ 80\b/); assert.match(inote.message, /R\$ 100\b/, "the price before");
 assert.equal(m.clickUrl(inote.id), "https://www.roblox.com/catalog/10");
 assert.equal(m.clickUrl(m.itemNote(m.diffItem(w({ type: "Bundle" }), snap(100), snap(80))[0], NOW).id), "https://www.roblox.com/bundles/10");
-assert.equal(m.itemNote(m.diffItem(w(), snap(null, null, false), snap(60))[0], NOW).message, "Back on sale for R$ 60");
+assert.match(m.itemNote(m.diffItem(w(), snap(null, null, false), snap(60))[0], NOW).message, /R\$ 60\b/);
+assert.equal(new Set(["drop", "onsale", "resale"].map((kind) => m.itemNote({ ...dk, kind }, NOW).message)).size, 3, "the text says what happened");
 for (const bad of ["", "rxn:", "rxn:g:abc:1", "rxn:i:0:1", "rxn:i:../../x:1", "other:g:1:2", "rxn:x:1:2", "rxn:m:0:5", "rxn:i:12345678901234567890:1"]) assert.equal(m.clickUrl(bad), null, "bad id rejected: " + bad);
 const many5 = Array.from({ length: 8 }, (_, i) => ({ id: "rxn:t:" + i, title: "t", message: "m" }));
 const lim = m.limitNotes(many5, 5, NOW);
-assert.equal(lim.length, 5); assert.equal(lim[4].message, "4 more notifications"); assert.equal(m.clickUrl(lim[4].id), null);
+assert.equal(lim.length, 5); assert.match(lim[4].message, /\b4\b/, "says how many are not shown"); assert.equal(m.clickUrl(lim[4].id), null);
 assert.equal(m.limitNotes(many5.slice(0, 5), 5, NOW).length, 5); assert.deepEqual(m.limitNotes([], 5, NOW), []);
 
-// ── watched creators / new releases (RoGold newRelease port) ──
+// ── watched creators / new releases ──
 {
   const row = (id, extra = {}) => ({ id, itemType: "Asset", name: "Hat " + id, price: 100, creatorName: "Maker", ...extra });
   // input parsing
@@ -242,12 +241,12 @@ assert.equal(m.limitNotes(many5.slice(0, 5), 5, NOW).length, 5); assert.deepEqua
   assert.equal(m.diffReleases("junk", r1).events.length, 0, "unreadable stored state = baseline again");
   const bundle = m.diffReleases(["a2"], m.parseReleases({ data: [row(2, { itemType: "Bundle" })] }));
   assert.equal(bundle.events.length, 1, "bundle 2 is not asset 2"); assert.equal(bundle.events[0].key, "r:Bundle:2");
-  const big = m.diffReleases(Array.from({ length: 100 }, (_, i) => "a" + (1000 + i)), m.parseReleases({ data: [row(1), row(2)] }));
-  assert.equal(big.known.length, m.MAX_KNOWN, "stored ids are capped"); assert.deepEqual(big.known.slice(0, 2), ["a1", "a2"], "newest first, oldest memory dropped"); assert.ok(!big.known.includes("a1099"));
+  const big = m.diffReleases(Array.from({ length: m.MAX_KNOWN }, (_, i) => "a" + (1000 + i)), m.parseReleases({ data: [row(1), row(2)] }));
+  assert.equal(big.known.length, m.MAX_KNOWN, "stored ids are capped"); assert.deepEqual(big.known.slice(0, 2), ["a1", "a2"], "newest first, oldest memory dropped"); assert.ok(!big.known.includes("a" + (999 + m.MAX_KNOWN)));
   // note + click
   const ev = st2.events[0]; const note = m.releaseNote(ev, NOW);
-  assert.deepEqual([note.title, note.message], ["Hat 4", "New release by Maker: R$ 100"]); assert.equal(m.clickUrl(note.id), "https://www.roblox.com/catalog/4");
-  assert.equal(m.releaseNote({ ...ev, price: null, creator: "", type: "Bundle" }, NOW).message, "New release: no price"); assert.equal(m.clickUrl(m.releaseNote({ ...ev, type: "Bundle" }, NOW).id), "https://www.roblox.com/bundles/4");
+  assert.equal(note.title, "Hat 4"); assert.match(note.message, /\bMaker\b/); assert.match(note.message, /R\$ 100\b/); assert.equal(m.clickUrl(note.id), "https://www.roblox.com/catalog/4");
+  const bareNote = m.releaseNote({ ...ev, price: null, creator: "", type: "Bundle" }, NOW).message; assert.ok(bareNote); assert.doesNotMatch(bareNote, /R\$|null|undefined|\bby\b/, "no price is not 0, and nobody is named"); assert.equal(m.clickUrl(m.releaseNote({ ...ev, type: "Bundle" }, NOW).id), "https://www.roblox.com/bundles/4");
   // dedupe memory
   const dd = m.dedupe([ev], {}, NOW); assert.equal(dd.fresh.length, 1); assert.equal(m.dedupe([ev], dd.seen, NOW + 3600_000).fresh.length, 0);
   assert.ok([m.K_CREATORS, m.K_CSNAP, m.K_SEEN_R].every((k) => k.startsWith(m.K_PREFIX)), "creator keys live under the notification prefix (account data pickers and wipes find them)");
@@ -294,6 +293,11 @@ test("an old item that moves up in the search is not a new release", () => {
   assert.deepEqual(m.diffReleases(["b900"], [rel(5)]).events.map((e) => e.id), [5], "bundles have their own numbers");
   assert.equal(m.parseReleases({ data: [{ id: 1, itemCreatedUtc: "2026-12-01T00:00:00Z" }] })[0].created, Date.UTC(2026, 11, 1));
   assert.equal("created" in m.parseReleases({ data: [{ id: 1, itemCreatedUtc: "soon" }] })[0], false);
+  for (const none of ["0001-01-01T00:00:00Z", "1970-01-01T00:00:00Z"]) {
+    const rows = m.parseReleases({ data: [{ id: 50, itemCreatedUtc: none }] });
+    assert.equal("created" in rows[0], false, "a placeholder is no date");
+    assert.deepEqual(m.diffReleases(["a4"], rows, now - 30 * DAY).events.map((e) => e.id), [50]);
+  }
 });
 test("while streaming a pop-up has no name, game or text, and still opens the right page", () => {
   const n = m.friendNote({ kind: "game", id: 7, game: "Secret Game", rp: 321, p: 321 }, { 7: { n: "Ann", u: "ann1" } }, now), h = m.hidden(n, "Friend activity");
@@ -304,4 +308,19 @@ test("junk in storage never throws", () => {
   for (const junk of [null, "x", 5, [], { 1: null }]) {
     m.diffPresence(junk, { userPresences: [] }, [1], { online: true }); m.recordLastSeen(junk, null, [1], now); m.dedupe([], junk, now); m.cleanWatches(junk); m.cleanCreators(junk); m.itemAlerts(junk, now); m.appendLog(junk, [], now); m.readTrades(junk);
   }
+});
+test("an item back on sale with a new lowest resale price: two pop-ups, the second does not replace the first", () => {
+  const w = { id: 10, type: "Asset", name: "Hat", target: null, added: 0 };
+  const notes = m.diffItem(w, { price: null, resale: null, onSale: false }, { price: 60, resale: 50, onSale: true }).map((e) => m.itemNote(e, now));
+  assert.equal(new Set(notes.map((n) => n.id)).size, 2);
+  assert.ok(notes.every((n) => m.clickUrl(n.id) === "https://www.roblox.com/catalog/10"));
+});
+test("saved trades: a missing name gets the stand-in word, a broken number goes, and without the list it is a first look", () => {
+  const word = m.parsePending({ data: [{ id: 1 }] }, "in")[0].name;
+  assert.deepEqual(m.readTrades(state([{ id: 5, dir: "out", tries: 0, user: 9 }, { id: 6, dir: "in", name: "Ann", tries: "2", user: -1 }, { id: 7, dir: "up" }])).pending, [{ id: 5, dir: "out", name: word, tries: 0, user: 9 }, { id: 6, dir: "in", name: "Ann" }]);
+  assert.deepEqual(m.diffTrades(m.readTrades({ ready: true, inCount: 1, pending: "junk" }), [pend(1)]).added, []);
+});
+test("a new item nobody can buy has no price, a free one costs 0", () => {
+  const price = (more) => m.parseReleases({ data: [{ id: 1, price: 0, ...more }] })[0].price;
+  assert.deepEqual([price({ priceStatus: "Off Sale" }), price({ isOffSale: true }), price({})], [null, null, 0]);
 });

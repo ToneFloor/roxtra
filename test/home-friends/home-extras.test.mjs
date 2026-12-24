@@ -6,11 +6,10 @@ const b = await load("", { code: "export * from \"./features/home-friends/home/r
 
 assert.equal(hp.friendRank("", "ingame"), 0, "Roblox's order: no rank");
 assert.equal(hp.friendRank("bogus,order", "ingame"), 0, "unknown order: no rank");
-assert.equal(hp.friendRank("studio,game,online,offline", "studio"), 1);
-assert.equal(hp.friendRank("studio,game,online,offline", "ingame"), 2);
-assert.equal(hp.friendRank("game,online,studio,offline", "online"), 2);
-assert.equal(hp.friendRank("online,game,studio,offline", "offline"), 4);
-assert.equal(hp.friendRank("online,game,studio,offline", undefined), 5, "no presence yet: after everyone");
+for (const o of hp.FRIEND_ORDERS) {
+  const ranks = [...o.split(",").map((k) => hp.friendRank(o, k === "game" ? "ingame" : k)), hp.friendRank(o, undefined)];
+  assert.ok(ranks.every((n, i) => n > (ranks[i - 1] ?? 0)), `${o}: rising in the order of the setting, no presence yet comes after everyone: ${ranks}`);
+}
 for (const o of hp.FRIEND_ORDERS) assert.deepEqual(o.split(",").sort(), ["game", "offline", "online", "studio"], o);
 assert.equal(hp.homeWidth(""), null);
 assert.equal(hp.homeWidth("wide"), "1600px");
@@ -21,11 +20,6 @@ assert.equal(hp.wheelIsVertical(10, 2), false);
 
 assert.equal(b.universeFromHref("https://www.roblox.com/games/1/x?placeId=1&universeId=42&position=3"), 42);
 assert.equal(b.universeFromHref("/games/1/x"), null);
-assert.equal(b.playingText(12345), "12K");
-assert.equal(b.playingText(1234), "1.2K");
-assert.equal(b.playingText(1000), "1K");
-assert.equal(b.playingText(2_500_000), "2.5M");
-assert.equal(b.playingText(7), "7");
 assert.equal(b.presenceHref({ kind: "ingame", placeId: 5, rootPlaceId: 4 }), "https://www.roblox.com/games/4");
 assert.equal(b.presenceHref({ kind: "ingame", placeId: 5, rootPlaceId: 0 }), "https://www.roblox.com/games/5");
 assert.equal(b.presenceHref({ kind: "online", placeId: 5 }), null);

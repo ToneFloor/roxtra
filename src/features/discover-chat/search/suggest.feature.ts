@@ -21,7 +21,7 @@ export const feature: Feature = { on: "search.navSuggest", pages: "*", when: { h
 const SOURCES: readonly { id: Source; gap: number; min: number }[] = [{ id: "users", gap: 250, min: 2 }, { id: "games", gap: 250, min: 2 }, { id: "groups", gap: 400, min: 2 }, { id: "items", gap: 5200, min: 3 }];
 const PICTURE: Record<NonNullable<Sug["thumb"]>["type"], readonly [ThumbKind, string]> = { headshot: ["users/avatar-headshot", "48x48"], game: ["games/icons", "50x50"], asset: ["assets", "75x75"], bundle: ["bundles/thumbnails", "150x150"], group: ["groups/icons", "150x150"] };
 const CSS = `
-.box{box-sizing:border-box;background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line);border-radius:var(--rx-r2) var(--rx-r2) 0 0;box-shadow:var(--rx-shadow-2);padding:4px 0;max-height:min(55vh,480px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.box{box-sizing:border-box;background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line);border-radius:var(--rx-r2) var(--rx-r2) 0 0;box-shadow:var(--rx-shadow-2);padding:4px 0;max-height:min(55vh,480px,var(--most));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .hd{padding:8px 12px 2px;font-size:12px;font-weight:600;color:var(--rx-text-muted)}
 a{cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;color:inherit;text-decoration:none;box-sizing:border-box;transition:background-color var(--rx-dur-1) var(--rx-ease)}
 a:hover{background:var(--rx-hover)}a[aria-selected=true]{background:var(--rx-press)}
@@ -29,14 +29,14 @@ a:hover{background:var(--rx-hover)}a[aria-selected=true]{background:var(--rx-pre
 .pic>img{width:100%;height:100%;object-fit:cover}
 .tx{flex:1;min-width:0}.tx>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .t{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--rx-text-strong)}.t>:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.tag{flex:none;font-size:11px;line-height:16px;padding:0 6px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text)}.tag.bad{background:var(--rx-neg-soft);color:var(--rx-neg)}
+.tag{flex:none;padding:0 6px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text)}.tag.bad{background:var(--rx-neg-soft);color:var(--rx-neg)}
 .say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`;
 const NONE: Pools = { friends: [], exact: null, users: [], games: [], groups: [], items: [] };
 
 let friends: Friend[] = [], asking: Promise<void> | null = null; // for the whole page, whichever search box Roblox draws
 export const start: Start = (ctx) => {
   const session = crypto.randomUUID();
-  ctx.style(`.${ON} .new-dropdown-menu{translate:0 var(--rx-nsd-h,0px);border-top-left-radius:0!important;border-top-right-radius:0!important}html:not([data-rx-still]) .${ON} .new-dropdown-menu{transition:translate 180ms cubic-bezier(.2,0,0,1)}`);
+  ctx.style(`.${ON} .new-dropdown-menu{translate:0 var(--rx-nsd-h,0px);border-top-left-radius:0!important;border-top-right-radius:0!important;transition:translate var(--rx-dur-2) var(--rx-ease)}`);
   ctx.each(BOX, (el) => el instanceof HTMLInputElement ? attach(ctx, el, session) : undefined);
 };
 
@@ -62,7 +62,7 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
   function row(s: Sug): HTMLAnchorElement {
     const pic = h("span", { class: `pic${s.kind === "user" ? " who" : ""}`, "aria-hidden": "true" }, s.kind === "power" ? icon(iSearch) : s.banned ? icon(iPerson, 32) : [...s.title][0]?.toUpperCase()); // Roblox has no picture of a banned account
     const el = h("a", { href: s.kind === "power" ? null : new URL(s.href, "https://www.roblox.com").href, role: "option", tabindex: -1, "aria-selected": "false" }, pic,
-      h("span", { class: "tx" }, h("span", { class: "t" }, h("span", null, s.title), s.banned ? h("span", { class: "tag bad" }, "Banned") : null, s.badge ? h("span", { class: "tag" }, s.badge) : null), s.sub ? h("div", { class: "muted small" }, s.sub) : null));
+      h("span", { class: "tx" }, h("span", { class: "t" }, h("span", null, s.title), s.banned ? h("span", { class: "tag bad small" }, "Banned") : null, s.badge ? h("span", { class: "tag small" }, s.badge) : null), s.sub ? h("div", { class: "muted small" }, s.sub) : null));
     el.addEventListener("mousedown", (e) => e.preventDefault()); // the box keeps the focus until the click opens the page
     if (s.kind === "power") el.addEventListener("click", (e) => { if (real(e)) power(); });
     if (s.friend) mask(el, "friends");
@@ -78,7 +78,7 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
   function power(): void {
     const text = input.value.trim();
     hide(); input.blur();
-    void import("../../catalog-buying/public").then((m) => m.openSearchWith(ctx, text)).catch(async () => { (await import("../../../ui/toast.shared")).toast({ text: "Power Search couldn't be opened.", kind: "bad" }); });
+    void import("../../catalog-buying/public").then((m) => m.openSearchWith(ctx, text)).catch(async () => { (await import("../../../ui/toast.shared")).toast({ text: "Couldn't open Power Search", kind: "bad" }); });
   }
   /** While a newer text is looked up the box keeps its height, 1 s at most: Roblox's rows below stand still. */
   const hold = () => { if (!open) return; box.style.minHeight = `${box.offsetHeight}px`; held?.(); held = ctx.after(1000, free); };
@@ -127,7 +127,10 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
   function place(): void {
     if (!open || signal.aborted) return;
     const theirs = wrap.querySelector<HTMLElement>(".new-dropdown-menu"), css = theirs && getComputedStyle(theirs), shown = !!theirs && css!.display !== "none" && theirs.getClientRects().length > 0;
-    const from = (shown ? theirs : wrap).getBoundingClientRect(), top = shown ? parseFloat(css!.top) || from.top : from.bottom, width = Math.max(shown ? theirs.offsetWidth : from.width, 320), tall = box.offsetHeight;
+    const from = (shown ? theirs : wrap).getBoundingClientRect(), top = shown ? parseFloat(css!.top) || from.top : from.bottom, width = Math.max(shown ? theirs.offsetWidth : from.width, 320);
+    // in a low window: four of Roblox's lines stay in sight below ours, and two rows of ours (124 px with their heading) always do
+    box.style.setProperty("--most", `${Math.max(124, Math.round(innerHeight - top - (shown ? 4 * (theirs.querySelector("li")?.offsetHeight || 40) : 0)))}px`);
+    const tall = box.offsetHeight;
     Object.assign(host.style, { left: `${Math.round(from.left)}px`, top: `${Math.round(top)}px`, width: `${Math.round(width)}px` });
     wrap.style.setProperty("--rx-nsd-h", `${tall}px`);
     wrap.classList.toggle(ON, shown);
@@ -152,7 +155,7 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
   }
   const begin = () => {
     shut = false;
-    asking ??= loadFriends(ctx).then((f) => { friends = f; }, () => { asking = null; }); // failed: the next focus asks again
+    asking ??= loadFriends(ctx).then(({ list, part }) => { friends = list; if (part) asking = null; }, () => { asking = null; }); // failed, or only a part: the next focus asks again
     void asking.then(() => { if (!signal.aborted && active() && input.value.trim()) mine(input.value); });
     if (input.value.trim().length >= 2) run(input.value);
   };

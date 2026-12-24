@@ -52,10 +52,11 @@ try {
   assert.equal(await b.jar(), "bob"); await tab.getByText("signed in as bobby_b").waitFor();
 
   // an unsaved account: asked first
-  await b.signIn("carol"); await press($("#ax-refresh")); await page.getByText("Save it before you switch").waitFor();
+  await b.signIn("carol"); await page.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); }); // logged in on roblox.com, and back to this tab
+  await page.getByText("Save it before you switch").waitFor();
   await press($('[data-user="101"] .ax-switch')); await page.getByRole("dialog").getByText("Carol (@carol_c)").waitFor(); await shot("6-ask");
   assert.equal(await b.jar(), "carol", "nothing happens before the answer");
-  await press(page.locator("dialog[open]").last().getByRole("button", { name: "Save it, then switch" })); await said("Switched to Alice");
+  await press(page.locator("dialog[open]").last().getByRole("button", { name: "Save and switch" })); await said("Switched to Alice");
   assert.equal(await b.jar(), "alice"); await rowsAre([101, 102, 103]);
   // somebody signed in elsewhere since the page was drawn
   await b.signIn("else"); await press($('[data-user="102"] .ax-switch')); await page.getByRole("dialog").getByText("Someone Else").waitFor(); assert.equal(await b.jar(), "else");

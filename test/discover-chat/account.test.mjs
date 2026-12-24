@@ -14,11 +14,12 @@ t("what write() says becomes: done, refused (nothing happened) or unknown (it ma
   for (const why of ["account", "rate", "challenge", "answer", "unchecked", "cancelled"]) { const e = await fail({ state: "refused", why, status: 0, retryAfter: null }); assert.equal(mayHaveWorked(e), false); assert.ok(e.message.length > 5); }
 });
 t("another account signed in half way: the chat stops, and only what Roblox took counts", async () => {
-  const { done, mayHaveWorked } = await loadFaked("net.ts"), { markAll, markedText } = await loadFaked("chat/model.ts");
+  const { done, mayHaveWorked } = await loadFaked("net.ts"), { markAll, markedText, MARK_BATCH } = await loadFaked("chat/model.ts");
   let n = 0;
   const send = () => done(Promise.resolve(++n > 1 ? { state: "refused", why: "account", status: 0, retryAfter: null } : { state: "done", value: {} })), ids = Array.from({ length: 60 }, (_, i) => i + 1);
   const chat = await markAll(ids.map(String), { send, stop: () => false, pause: async () => {}, mayHaveWorked });
-  assert.deepEqual([chat.done, chat.end, n, markedText(chat, true)], [20, "refused", 2, "20 of 60 marked"]);
+  assert.deepEqual([chat.done, chat.end, n], [MARK_BATCH, "refused", 2]);
+  assert.match(markedText(chat, true), new RegExp(`\\b${MARK_BATCH}\\b.*\\b60\\b`));
 });
 
 t("watch lists: two tabs at once keep both changes, a full list refuses, the target is checked", async () => {

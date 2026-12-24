@@ -38,10 +38,12 @@ export function must<T>(v: T | Failure): T { if (isFail(v)) throw v; return v; }
 export const check = (f: Failure | null): void => { if (f) throw f; };
 
 // ── arguments ──
+/** The text itself, or "" for anything else. */
 export const str = (v: unknown): string => typeof v === "string" ? v : "";
+/** Text with digits is null too: a missing amount must not become a number. */
 export const num = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const uuid = (v: unknown): string | null => typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null; // one spelling: the record of payments compares them
+/** In small letters: the record of payments compares these, and two spellings must not look like two items. */
+export const uuid = (v: unknown): string | null => typeof v === "string" && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(v) ? v.toLowerCase() : null;
 export const idOf = (p: Obj, key: string): number => posInt(p[key]) ?? wrong(`${key} must be a positive integer.`);
 /** A list of ids: all of it or an error. Leaving some out without a word would do something else than asked. */
 export function idList(p: Obj, key: string, max = 100): number[] {
@@ -73,22 +75,21 @@ export const me = async (f: Fetch): Promise<number> => must(await whoAmI(f));
 export const userOr = async (p: Obj, f: Fetch): Promise<number> => posInt(p.userId) ?? me(f);
 
 export type Rows = { rows: Obj[]; nextCursor: string | null; rateLimited?: boolean };
-/** Follows `key`/nextPageCursor. Transaction records throttle hard: it waits, and a list cut short by it says so. */
+/** A list that comes in pages, at most `max` of them. `nextCursor`: there is more, from here on. `rateLimited`: Roblox cut it short, so no sum over it is complete. */
 export async function pages(base: string, f: Fetch, max: number, cursor = "", key = "data"): Promise<Rows> {
-  const rows: Obj[] = [];
-  const seen = new Set<string>();
-  let next: string | null = cursor || null;
-  for (let i = 0; i < max; i++) {
-    const r = await request(next ? `${base}${base.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(next)}` : base, { patience: 14_000 }, f), d = r.data;
-    if (!r.ok) { if (r.status === 429 && rows.length) return { rows, nextCursor: next, rateLimited: true }; throw refusal(r); }
-    if (!isObj(d) || !Array.isArray(d[key])) stop("bad_response", "Roblox did not return the expected list.");
-    rows.push(...(d[key] as unknown[]).filter(isObj));
-    next = str(d.nextPageCursor) || null;
-    if (next && seen.has(next)) next = null; // a list that runs in a circle ends here
-    if (!next) break;
-    seen.add(next);
+  const rows: Obj[] = [], used = new Set<string>();
+  let at = cursor;
+  for (let n = 0; n < max; n++) {
+    const r = await request(at ? `${base}${base.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(at)}` : base, { patience: 10_000 }, f); // one or two short pauses
+    if (r.status === 429 && rows.length) return { rows, nextCursor: at, rateLimited: true };
+    if (!r.ok) throw refusal(r);
+    const data = isObj(r.data) ? r.data : {}, list = data[key];
+    if (!Array.isArray(list)) stop("bad_response", "Roblox did not return the expected list.");
+    rows.push(...list.filter(isObj));
+    used.add(at); at = str(data.nextPageCursor);
+    if (!at || used.has(at)) return { rows, nextCursor: null }; // the end, or a list that runs in a circle
   }
-  return { rows, nextCursor: next };
+  return { rows, nextCursor: at || null };
 }
 export const more = (r: Rows): Obj => ({ ...(r.nextCursor ? { nextCursor: r.nextCursor } : {}), ...(r.rateLimited ? { rateLimited: true } : {}) });
 

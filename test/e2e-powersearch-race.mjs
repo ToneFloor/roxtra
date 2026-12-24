@@ -1,7 +1,7 @@
 // Power Search ordering, fully mocked (no Roblox traffic): the window is a lazily imported module, opened on a fresh
 // page by the header button, and the user pauses mid-word so two experience searches overlap. Whatever order the two
 // responses arrive in (stale first or stale last, fast or slow), the list must end on the LAST query's results, never
-// on "Nothing found" and never on the stale query's rows. Also: results that arrive while the module is still loading.
+// on "Nothing matches" and never on the stale query's rows. Also: results that arrive while the module is still loading.
 // Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-powersearch-race.mjs
 import { launchTempContext } from "./temp-profile.mjs";
 import { closeWelcome, deepQuery, searchBox } from "./catalog-buying/world.mjs";
@@ -53,7 +53,7 @@ try {
     const first = await page.locator(".rx-ps-t").first().elementHandle();
     await page.keyboard.press("ArrowDown");
     check("arrow keys keep the result DOM", await first.evaluate((el) => el.isConnected));
-    await page.keyboard.press("Escape"); await box.gone();
+    await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await box.gone();
     await box.open(byButton);
     check("empty search drops the previous results", !(await page.innerText("#rx-ps-list")).includes("Final 1"));
     await page.close();

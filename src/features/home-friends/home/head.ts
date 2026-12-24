@@ -1,4 +1,4 @@
-// The address of my own picture in the greeting, kept a day as {uid,url,t} like 0.8.0 did, so not every visit to Home asks for it.
+// The address of my own picture in the greeting, kept a day as {uid,url,t} like 0.8.0 did, so it is there before Roblox has answered.
 // It is in the page's localStorage: a page script can write anything there, so it only counts for this user, this day and Roblox's picture servers.
 const KEY = "rx.motd.head", DAY = 86_400_000;
 
@@ -9,7 +9,7 @@ export function keptHead(uid: number): string | null {
     return /^https:\/\/[a-z0-9-]+\.rbxcdn\.com\/[^\s"'<>\\]+$/i.test(v.url) && v.url.length < 2000 ? v.url : null;
   } catch { return null; } // nothing there, broken, or storage is blocked
 }
-/** null: forget it, so the next visit asks again. */
+/** null: forget it, that file is gone. */
 export function keepHead(uid: number, url: string | null): void {
   try { if (url) localStorage.setItem(KEY, JSON.stringify({ uid, url, t: Date.now() })); else localStorage.removeItem(KEY); } catch { /* storage is blocked */ }
 }

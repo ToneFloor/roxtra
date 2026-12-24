@@ -485,7 +485,9 @@ Left as in 0.8.0:
 - The sidebar arrow in other languages is found by its place. Guess.
 - Vivaldi, incognito and Firefox are reasoned from documentation or unit tests, not run.
 
-### From RoValra: account info, login page, status (2026-12-21)
+### Account info, login page, status (features RoValra has too; 2026-12-21)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 Built: `account.firstAccount`, `account.trustedCreator`, `account.themeSwitcher` (`info.feature.ts`), `ui.loginNotice`, `presence.offline`, `presence.studio`.
 - **Appear offline** is one session rule (id 91001) for the one address `apis.roblox.com/user-heartbeats-api/pulse`. It is there only after a yes in the page, for that account and login. Gone when the switch goes off, on an install or update, on an account change, when signed out, and when it is not certain who is signed in. After a browser start it comes back for the same login only. The yes is `roxtra.presence` `{uid, mode, mark}`, "not now" is `rx.presence.no` in session storage.
 - **In Studio** is sent every 30 s while a Roblox page is visible, never while Roblox says you are in a game. Switching one on switches the other off (`settings-ui/save.ts`); offline wins if both are on.

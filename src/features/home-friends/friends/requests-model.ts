@@ -1,5 +1,5 @@
 // Friend requests: reading, sorting and filtering the ones you got. Rules only.
-import { ago, date } from "../../../core/format";
+import { ago, byName, date } from "../../../core/format";
 import { id, isObj, list, text } from "../data/read";
 
 export type FriendRequest = { id: number; name: string; displayName: string; /** ms, 0 when Roblox gave no date */ sentAt: number; mutual: string[]; banned: boolean; verified: boolean };
@@ -19,12 +19,11 @@ export function requestSentText(sentAt: number, now: number): string {
 
 export type RequestSort = "newest" | "oldest" | "name" | "mutual" | "priority";
 type Named = { name: string; displayName: string };
-const low = (a: string, b: string) => a.toLowerCase().localeCompare(b.toLowerCase());
-const byName = (a: Named, b: Named) => low(a.displayName || a.name, b.displayName || b.name) || low(a.name, b.name);
+const name = (a: Named, b: Named) => byName(a.displayName || a.name, b.displayName || b.name) || byName(a.name, b.name);
 /** Ties are newest first, then by id, so the order never jumps. "priority" needs `rank`. */
 export function sortRequests(all: readonly FriendRequest[], by: RequestSort, rank?: (user: number) => number): FriendRequest[] {
   const newest = (a: FriendRequest, b: FriendRequest) => b.sentAt - a.sentAt || a.id - b.id;
-  const first = { newest, oldest: (a, b) => a.sentAt - b.sentAt || a.id - b.id, name: byName, mutual: (a, b) => b.mutual.length - a.mutual.length, priority: (a, b) => (rank ? rank(a.id) - rank(b.id) : 0) } satisfies Record<RequestSort, (a: FriendRequest, b: FriendRequest) => number>;
+  const first = { newest, oldest: (a, b) => a.sentAt - b.sentAt || a.id - b.id, name, mutual: (a, b) => b.mutual.length - a.mutual.length, priority: (a, b) => (rank ? rank(a.id) - rank(b.id) : 0) } satisfies Record<RequestSort, (a: FriendRequest, b: FriendRequest) => number>;
   return [...all].sort((a, b) => first[by](a, b) || newest(a, b));
 }
 export function filterRequests(all: readonly FriendRequest[], f: { query?: string; minMutual?: number; hideBanned?: boolean }): FriendRequest[] {

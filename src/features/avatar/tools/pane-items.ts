@@ -1,17 +1,19 @@
 // What you own, one kind at a time: Roblox limits how fast these lists can be read. With the wear plan on, each item can go into it.
 import { h } from "../../../core";
+import { passes } from "../../../core/again";
+import { robux } from "../../../core/format";
 import { item as itemRow } from "../../../core/lookups";
 import { button } from "../../../ui";
-import { chip } from "../../../ui/flow.shared";
+import { chip, noMatch, skeleton } from "../../../ui/flow.shared";
 import { searchField } from "../../../ui/forms.shared";
 import { select } from "../../../ui/float.shared";
 import { list } from "../../../ui/list.shared";
-import { typeChoices } from "../api/avatar.shared";
-import { classify, formatRobux, type PriceInfo } from "../look/cost";
+import { dropVerdict, isAccessory, isLayered, typeChoices } from "../api/avatar.shared";
+import { classify, type PriceInfo } from "../look/cost";
 import { autoLoadAllowed, filterItems, type OwnedItem } from "../look/owned";
 import { catalogUrl } from "../look/text";
 import { failed, picture, toPrice } from "../view.shared";
-import type { Desk } from "./desk";
+import { asItem, type Desk } from "./desk";
 import type { Pane } from "./panel";
 import { ownedPage } from "./ownedPage";
 import { preview } from "./preview";
@@ -26,23 +28,24 @@ export const pane: Pane = (ctx, d) => {
   const filter = { q: "", typeId: 0, creator: "" }, all = typeChoices(d.rules).flatMap((g) => g.types.map((t) => ({ value: String(t.id), label: t.name, hint: g.group })));
   const note = h("p", { class: "small muted", role: "status" }), tray = h("div", { class: "row" }), foot = h("div");
   const inPlan = (id: number) => d.draft.add.has(id) || !!d.look?.assets.some((a) => a.id === id && !d.draft.remove.has(id));
-  const priceOf = (id: number) => { const c = prices.has(id) ? classify(prices.get(id)) : null; return !c || c.kind === "unknown" ? "" : c.kind === "free" ? "Free" : c.price !== null ? formatRobux(c.price) : c.kind === "limited" ? "Limited, none for sale" : "Off sale"; };
+  const priceOf = (id: number) => { const c = prices.has(id) ? classify(prices.get(id)) : null; return !c || c.kind === "unknown" ? "" : c.kind === "free" ? "Free" : c.price !== null ? robux(c.price) : c.kind === "limited" ? "Limited, none for sale" : "Off sale"; };
   const rows = list<OwnedItem>({ label: "Your items", items: [], key: (i) => `${i.typeId}:${i.id}`, rowHeight: 64, signal: ctx.signal, row: (i) => h("div", { class: "entry", "data-item": i.id }, picture(ctx, "assets", i.id),
     h("span", { class: "what", title: i.name }, h("a", { href: catalogUrl(i.id), target: "_blank", rel: "noopener" }, i.name), h("span", { class: "small muted" }, [i.typeName, i.creator && `by ${i.creator}`, priceOf(i.id)].filter(Boolean).join(" · "))),
     plan ? button({ label: inPlan(i.id) ? "In the plan" : "Add to plan", size: "s", disabled: inPlan(i.id), onPress: () => add(i) }).el : null) });
   /** Over your limit it waits in the plan, but is not worn: say so here too. */
   function add(i: OwnedItem): void {
     d.addToDraft(i);
-    const no = d.look && d.plan(d.look).errors.find((e) => e.startsWith(`${i.name}: `));
-    d.say(no ? `Left out of the plan: ${no}. Take something off in Wear plan first.` : "", no ? "bad" : "good");
+    const l = d.look, p = l && d.plan(l);
+    if (!l || !p || p.assets.some((a) => a.id === i.id)) { d.say("", "good"); return; }
+    const c = d.caps(), v = dropVerdict(l.assets, [...d.draft.add.values()].filter((a) => a.id !== i.id), d.draft.remove, asItem(i), d.rules, c), why = v.ok ? i.name : v.reason, full = isAccessory(i.typeId) ? p.limits.accessories >= c.accessories : isLayered(i.typeId) && p.limits.layered >= c.layered;
+    d.say(`Left out of the plan: ${why}.${full ? " Take something off in Wear plan first." : ""}`, "bad");
   }
 
   function draw(): void {
-    const hits = filterItems(d.items, filter), k = kinds.get(filter.typeId), busy = [...kinds.values()].some((x) => x.busy);
+    const hits = filterItems(d.items, filter), k = kinds.get(filter.typeId), first = k?.busy && !k.pages;
     rows.items(hits); rows.refresh();
-    note.textContent = busy ? "Loading…" : !kinds.size ? "Pick a kind of item to load what you own of it." : `${hits.length} of ${d.items.length} loaded items`;
-    if (k?.wrong) note.textContent = "";
-    foot.replaceChildren(...(k?.wrong ? [failed("Couldn't load your items.", k.wrong, () => void load(filter.typeId, false))] : k?.token ? [button({ label: "Load more", busy: k.busy, onPress: () => { void load(filter.typeId, false); } }).el] : []));
+    note.textContent = k?.wrong || first ? "" : !kinds.size ? "Pick a kind of item to load what you own of it." : `${hits.length} of ${d.items.length} loaded items`;
+    foot.replaceChildren(...(kinds.size && !first && !k?.wrong && !hits.length && (filter.q.trim() || filter.creator.trim()) ? [noMatch()] : []), ...(first ? [skeleton("text", { count: 4 })] : k?.wrong ? [failed("Your items couldn't be loaded.", k.wrong, () => void load(filter.typeId, false))] : k?.token ? [button({ label: "Load more", busy: k.busy, onPress: () => load(filter.typeId, false) }).el] : []));
     if (!plan) return;
     tray.replaceChildren(...(d.recent.length ? [h("span", { class: "small muted" }, "Recent"), ...d.recent.map((i) => chip({ label: i.name, pressed: inPlan(i.id), onPress: () => add(i) }).el)] : []));
     if (d.look) view?.show({ ...d.look, assets: d.plan(d.look).assets });
@@ -55,7 +58,7 @@ export const pane: Pane = (ctx, d) => {
     k.busy = true; k.wrong = null; draw();
     try {
       const p = await ownedPage(ctx, typeId, k.token);
-      const info = await Promise.all(p.rows.map((x) => itemRow(ctx, `Asset:${x.id}`).catch(() => null)));
+      const info = await Promise.all(p.rows.map((x) => itemRow(ctx, `Asset:${x.id}`).catch((e: unknown) => { if (passes(e) || ctx.signal.aborted) throw e; return null; }))); // the desk keeps these rows: none without its maker and price
       p.rows.forEach((x, n) => {
         const r = info[n], text = (v: unknown) => (typeof v === "string" && v ? v : "");
         if (r) prices.set(x.id, toPrice(r));

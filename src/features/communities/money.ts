@@ -1,4 +1,5 @@
 // What the money tab of the dashboard adds up. No page, no network.
+import { many } from "../../core/format";
 import { isObj } from "./parse";
 
 export const PERIODS = [["Day", "Last day"], ["Week", "Last week"], ["Month", "Last month"], ["Year", "Last year"]] as const;
@@ -24,6 +25,6 @@ export const spent = (totals: unknown): number | null => { const v = isObj(total
 export const signedFor = (type: string, amount: number): number => (type === "GroupPayout" ? -Math.abs(amount) : amount);
 /** What the search for more communities found, in words that never claim more than was checked. */
 export function checked(asked: number, found: number, failed: number, left: number): string {
-  const s = (n: number) => `${n} ${n === 1 ? "community" : "communities"}`;
+  const s = (n: number) => many(n, "community", "communities");
   return [found ? `${s(found)} added to the list.` : asked > failed ? `None of the ${s(asked - failed)} checked share money with your role.` : "", failed ? `${s(failed)} couldn't be checked.` : "", left ? `${s(left)} not checked yet.` : ""].filter(Boolean).join(" ");
 }

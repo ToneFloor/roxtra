@@ -11,10 +11,13 @@ export const setMe = (id: number | null): void => { me = id; };
 /** The account the page around us showed when it opened the editor. */
 export const viewer = (): number | null => me;
 export const whoIs = (_: Life): Promise<number | null> => Promise.resolve(me);
+/** An answer kept from before this editor was opened is asked for again. */
+export const outdated = (at: number): boolean => at < performance.timeOrigin;
 
 const net = createNet({
   shown: viewer,
   token: { get: () => "worker", set: () => {} }, // the worker has the real one and adds it
+  relayed: true, // the worker sends a silent read a second time, so we don't
   awake: (signal) => new Promise((ok, no) => {
     if (signal.aborted) return no(new DOMException("Stopped", "AbortError"));
     if (!document.hidden) return ok();

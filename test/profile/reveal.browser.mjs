@@ -1,14 +1,14 @@
 // Banned friends on Home and the Friends page: real name, @username, a Banned chip and a rebuilt picture.
 //   node build.mjs --test && RX_OUT=dist-test node test/profile/reveal.browser.mjs
 // Breaks if: somebody without banned friends pays for the feature, a living friend is called banned, pictures are built side by side, a name is read as
-// HTML, a reused tile keeps the last person's name, or switching it off leaves something behind.
+// HTML, a reused tile keeps the last person's name, a card whose name comes late stays "Account Deleted", or switching it off leaves something behind.
 import { ME, PIXEL, profileRoutes, run, until } from "./mocks.mjs";
 
 const GREY = "https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/150/UnapprovedImage/Webp/noFilter";
 const NAMES = { 6: ["qa", "QA <b>Dn</b>"], 17: ["test", "Test Dn"], 101: ["zed", "Zed Z"], 18: ["", ""] }; // 18: the names service answers without a name (decision 36)
 const tile = (id, name, src) => `<div class="friends-carousel-tile" data-t="${id}" style="width:92px"><div class="avatar avatar-card-fullbody"><a class="avatar-card-link" href="https://www.roblox.com/users/${id}/profile"><span class="avatar-card-image"><img src="${src}" width="90" height="90" alt=""></span></a></div>
   <a data-testid="friends-carousel-tile-labels" href="https://www.roblox.com/users/${id}/profile"><div class="text-title-small"><span class="text-truncate-end">${name}</span></div></a></div>`;
-const page = (tiles) => `<!doctype html><html><head><title>Friends</title><meta name="user-data" data-userid="${ME}" data-name="me"></head><body class="rbx-body dark-theme"><div id="HomeContainer"><div class="friends-carousel-container" style="display:flex;gap:12px">${tiles}</div></div><div id="content"></div></body></html>`;
+const page = (tiles) => `<!doctype html><html><head><meta charset="utf-8"><title>Friends</title><meta name="user-data" data-userid="${ME}" data-name="me"></head><body class="rbx-body dark-theme"><div id="HomeContainer"><div class="friends-carousel-container" style="display:flex;gap:12px">${tiles}</div></div><div id="content"></div></body></html>`;
 const LIVING = tile(101, "Zed Z", PIXEL), GONE = [6, 17, 18].map((id) => tile(id, "Account Deleted", GREY)).join("");
 
 await run("banned friends", {}, async (b, check) => {
@@ -18,6 +18,7 @@ await run("banned friends", {}, async (b, check) => {
     "https://users.roblox.com/v1/users": (q) => { const ids = JSON.parse(q.postData()).userIds; asked.push(...ids); return { json: { data: ids.filter((id) => NAMES[id]).map((id) => ({ id, name: NAMES[id][0], displayName: NAMES[id][1] })) } }; },
     "https://avatar.roblox.com/v2/avatar/users/*/avatar": { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: Object.fromEntries(["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map((p) => [`${p}Color3`, "F8D95C"])), assets: [], emotes: [] },
     "https://avatar.roblox.com/v1/avatar/render": async () => { renders.push(1); most = Math.max(most, ++busy); await new Promise((r) => setTimeout(r, 300)); busy--; return { json: { state: "Completed", imageUrl: `https://tr.rbxcdn.com/render-${renders.length}.webp` } }; },
+    "https://tr.rbxcdn.com/render-*": () => ({ headers: { "content-type": "image/svg+xml" }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/>' }), // a file that can't be drawn is not shown
   });
 
   const calm = await b.page("/home", page(LIVING), routes);
@@ -49,4 +50,14 @@ await run("banned friends", {}, async (b, check) => {
   await until(friends, "the Friends page too", async () => await friends.locator("img.rx-rv-img").count() === 2);
   check("the pictures kept from Home are used", renders.length === before, { before, now: renders.length });
   await friends.close();
+
+  // Friends, Requests: Roblox puts the card there first and writes the name later. Alone nothing of ours is loaded yet, beside others it is
+  for (const [others, name] of [["", ""], [GONE, "…"]]) {
+    const late = await b.page("/users/friends", page(tile(17, name, PIXEL).replace('data-t="17"', 'data-t="late"') + others), routes);
+    await late.waitForTimeout(1500);
+    check("a card without a name is left alone", await late.locator('[data-t="late"] [class*=rx-rv]').count() === 0);
+    await late.evaluate(() => { const e = document.querySelector('[data-t="late"] .text-truncate-end'); if (e.firstChild) e.firstChild.data = "Account Deleted"; else e.textContent = "Account Deleted"; });
+    await until(late, `the name came later, ${others ? "beside others" : "alone"}`, async () => await late.locator('[data-t="late"] .rx-rv-chip').count() === 1);
+    await late.close();
+  }
 });

@@ -1,5 +1,5 @@
 // MOCK ONLY: game page overview strip (games.overview), live stats (games.liveStats), creator row, top songs, random server button,
-// badges tab + tab order (gameMore.ts), and "Confirm before joining private server links" (core.ts + psConfirm.ts).
+// badges tab + tab order (gameMore.ts), and the question before a private server link (core.ts + psConfirm.ts).
 // The game page and every Roblox API are stubbed (nothing reaches Roblox). Markup follows the live page (2026-12-18/19).
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";

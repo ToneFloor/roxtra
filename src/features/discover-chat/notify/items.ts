@@ -1,111 +1,157 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. (new releases of watched creators)
-// Watched items and creators: the lists, price changes and new releases. No chrome.*, no network.
-import { isObj } from "../lists/clean";
-import { DAY, LOG_DAYS, noteId, plain, posInt, price, robux, rowsOf, type Note } from "./model";
+// Watched items and creators: the lists, what Roblox's answers say about them, and what is news. It only computes; steps.ts asks and shows.
+import { isObj, num, posId } from "../lists/clean";
+import { DAY, LOG_DAYS, noteId, plain, posInt, price, recent, robux, rowsOf, type Keyed, type Note } from "./model";
 
-export const MAX_ITEMS = 20, MAX_CREATORS = 10, MAX_KNOWN = 100, MAX_ALERTS = 100, TTL_RELEASE = 7 * DAY;
 export type ItemType = "Asset" | "Bundle";
-export type Watch = { id: number; type: ItemType; name: string; target: number | null; added: number };
 export type CreatorType = "User" | "Group";
+/** `target` null: any drop. */
+export type Watch = { id: number; type: ItemType; name: string; target: number | null; added: number };
 export type Creator = { id: number; type: CreatorType; name: string; added: number };
 export type Refusal = "full" | "dup" | "bad";
 export type Changed<T> = { list: T[]; ok: boolean; reason?: Refusal };
+export const MAX_ITEMS = 20, MAX_CREATORS = 10, MAX_ALERTS = 100;
+/** Several answers of 30, so an item that drops out of one is still known when it comes back. */
+export const MAX_KNOWN = 300;
+export const TTL_RELEASE = 14 * DAY;
+const TTL_ITEM = DAY;
 
-export const itemKey = (w: { id: number; type: ItemType }): string => `${w.type}:${w.id}`;
-export const creatorKey = (c: { id: number; type: CreatorType }): string => `${c.type}:${c.id}`;
-const typeOf = (v: unknown): ItemType => v === "Bundle" || v === 2 ? "Bundle" : "Asset"; // Roblox also says AvatarAsset, or a number
-
-function clean<T>(raw: unknown, max: number, key: (t: T) => string, read: (r: Record<string, unknown>, id: number) => T): T[] {
-  const out = new Map<string, T>();
-  for (const r of Array.isArray(raw) ? raw : []) {
-    const id = isObj(r) ? posInt(r["id"]) : 0;
-    if (!id || out.size >= max) continue;
-    const made = read(r, id);
-    if (!out.has(key(made))) out.set(key(made), made);
-  }
-  return [...out.values()];
+// ── the lists ──
+type Row = Record<string, unknown>;
+type Which<T extends string> = { id: number; type: T };
+/** An asset and a bundle, or a user and a community, may have the same number. */
+export const itemKey = ({ id, type }: Which<ItemType>): string => `${type}:${id}`;
+export const creatorKey = ({ id, type }: Which<CreatorType>): string => `${type}:${id}`;
+const same = (a: Which<string>, b: Which<string>): boolean => a.id === b.id && a.type === b.type;
+const itemName = (v: unknown, id: number): string => plain(v) || `Item ${id}`;
+const watchOf = (r: Row, id: number): Watch => ({ id, type: r["type"] === "Bundle" ? "Bundle" : "Asset", name: itemName(r["name"], id), target: price(r["target"]), added: num(r["added"]) });
+const creatorOf = (r: Row, id: number): Creator => ({ id, type: r["type"] === "Group" ? "Group" : "User", name: plain(r["name"]), added: num(r["added"]) });
+/** "dup" before "full": the callers treat "it is there already" as done. */
+function add<T extends Which<string>>(list: T[], max: number, r: Row, of: (r: Row, id: number) => T): Changed<T> {
+  const refuse = (reason: Refusal): Changed<T> => ({ list, ok: false, reason });
+  const id = posInt(r["id"]);
+  if (!id) return refuse("bad");
+  const entry = of(r, id);
+  if (list.some((o) => same(o, entry))) return refuse("dup");
+  return list.length < max ? { list: [...list, entry], ok: true } : refuse("full");
 }
-const time = (v: unknown) => typeof v === "number" ? v : 0;
-export const cleanWatches = (raw: unknown): Watch[] => clean<Watch>(raw, MAX_ITEMS, itemKey, (r, id) => ({ id, type: r["type"] === "Bundle" ? "Bundle" : "Asset", name: plain(r["name"], 120) || `Item ${id}`, target: price(r["target"]), added: time(r["added"]) }));
-export const cleanCreators = (raw: unknown): Creator[] => clean<Creator>(raw, MAX_CREATORS, creatorKey, (r, id) => ({ id, type: r["type"] === "Group" ? "Group" : "User", name: plain(r["name"], 80), added: time(r["added"]) }));
-
-function add<T>(list: T[], one: T | null, key: (t: T) => string, max: number): Changed<T> {
-  const reason = !one ? "bad" : list.some((x) => key(x) === key(one)) ? "dup" : list.length >= max ? "full" : null;
-  return reason || !one ? { list, ok: false, reason: reason ?? "bad" } : { list: [...list, one], ok: true };
-}
-export const addWatch = (list: Watch[], w: Omit<Watch, "added">, now: number): Changed<Watch> =>
-  add(list, posInt(w.id) ? { id: w.id, type: w.type, name: plain(w.name, 120) || `Item ${w.id}`, target: price(w.target), added: now } : null, itemKey, MAX_ITEMS);
-export const removeWatch = (list: readonly Watch[], id: number, type: ItemType): Watch[] => list.filter((x) => x.id !== id || x.type !== type);
+/** Saved rows go in one by one, by the same rules as a new entry. */
+const clean = <T extends Which<string>>(raw: unknown, max: number, of: (r: Row, id: number) => T): T[] =>
+  Array.isArray(raw) ? raw.filter(isObj).reduce<T[]>((list, r) => add(list, max, r, of).list, []) : [];
+export const cleanWatches = (raw: unknown): Watch[] => clean(raw, MAX_ITEMS, watchOf);
+export const cleanCreators = (raw: unknown): Creator[] => clean(raw, MAX_CREATORS, creatorOf);
+export const addWatch = (list: Watch[], w: Omit<Watch, "added">, now: number): Changed<Watch> => add(list, MAX_ITEMS, { ...w, added: now }, watchOf);
 export const addCreator = (list: Creator[], c: { id: number; type: CreatorType; name?: string }, now: number): Changed<Creator> =>
-  add(list, posInt(c.id) && (c.type === "User" || c.type === "Group") ? { id: c.id, type: c.type, name: plain(c.name, 80), added: now } : null, creatorKey, MAX_CREATORS);
-export const removeCreator = (list: readonly Creator[], id: number, type: CreatorType): Creator[] => list.filter((x) => x.id !== id || x.type !== type);
+  c.type === "User" || c.type === "Group" ? add(list, MAX_CREATORS, { ...c, added: now }, creatorOf) : { list, ok: false, reason: "bad" };
+export const removeWatch = (list: Watch[], id: number, type: ItemType): Watch[] => list.filter((x) => !same(x, { id, type }));
+export const removeCreator = (list: Creator[], id: number, type: CreatorType): Creator[] => list.filter((x) => !same(x, { id, type }));
 
-/** A profile or community link, or a bare id (then `fallback` says which kind). */
+const KINDS = new Map<string | undefined, CreatorType>([["users", "User"], ["communities", "Group"], ["groups", "Group"]]);
+/** What the user pasted: a number (of the kind `fallback`) or a link to a profile or community, which decides the kind itself. */
 export function parseCreatorInput(input: string, fallback: CreatorType): { id: number; type: CreatorType } | null {
-  const t = input.trim(), link = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)?roblox\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(users|communities|groups)\/(\d{1,15})(?:[/?#]|$)/i.exec(t);
-  const id = Number(link?.[2] ?? (/^\d{1,15}$/.test(t) ? t : 0));
-  return id > 0 ? { id, type: !link ? fallback : link[1]!.toLowerCase() === "users" ? "User" : "Group" } : null;
+  const s = input.trim(), bare = posId(s);
+  if (bare) return { id: bare, type: fallback };
+  const [host = "", ...path] = s.toLowerCase().replace(/^https?:\/\//, "").split("/");
+  if (!/^([a-z\d-]+\.)?roblox\.com$/.test(host)) return null;
+  if (/^[a-z]{2,3}(-[a-z\d]{2,4})?$/.test(path[0] ?? "")) path.shift(); // the language
+  const type = KINDS.get(path[0]), id = posId(path[1]?.split(/[?#]/)[0]);
+  return type && id ? { id, type } : null;
 }
 
 // ── prices ──
-export type ItemSnap = { price: number | null; resale: number | null; onSale: boolean };
-export type ItemEvent = { kind: "drop" | "onsale" | "resale"; id: number; type: ItemType; name: string; price: number; was: number | null; key: string; ttl: number };
-/** One request for all watched items. */
-export const itemsBody = (list: readonly Watch[]) => ({ items: list.slice(0, MAX_ITEMS).map((w) => ({ itemType: w.type, id: w.id })) });
-export const indexDetails = (v: unknown): Map<string, Record<string, unknown>> => new Map((rowsOf(v) ?? []).filter((d) => posInt(d["id"])).map((d) => [itemKey({ id: d["id"] as number, type: typeOf(d["itemType"]) }), d]));
-/** A sold-out collectible and an off-sale item are not on sale. */
-export function snapOf(d: Record<string, unknown> | undefined): ItemSnap | null {
-  if (!d || !["price", "lowestPrice", "isOffSale", "priceStatus"].some((k) => k in d)) return null; // nothing about its sale: not known, never "off sale"
-  const now = price(d["price"]) ?? price(d["lowestPrice"]), soldOut = !!d["collectibleItemId"] && (price(d["totalQuantity"]) ?? 0) > 0 && price(d["unitsAvailableForConsumption"]) === 0;
-  return { price: now, resale: price(d["lowestResalePrice"]), onSale: d["isOffSale"] !== true && !soldOut && now !== null };
-}
-/** No snapshot yet: a silent baseline. The target counts for both kinds of drop, not for "back on sale". */
-export function diffItem(w: Watch, prev: ItemSnap | undefined, cur: ItemSnap): ItemEvent[] {
-  if (!prev) return [];
-  const wanted = (p: number) => w.target === null || p <= w.target;
-  const ev = (kind: ItemEvent["kind"], at: number, was: number | null): ItemEvent => ({ kind, id: w.id, type: w.type, name: w.name, price: at, was, key: `i:${kind}:${itemKey(w)}:${at}`, ttl: DAY });
-  const out: ItemEvent[] = [];
-  if (cur.onSale && cur.price !== null) {
-    if (!prev.onSale) out.push(ev("onsale", cur.price, prev.price));
-    else if (prev.price !== null && cur.price < prev.price && wanted(cur.price)) out.push(ev("drop", cur.price, prev.price));
+export const itemsBody = (list: readonly Watch[]): { items: { itemType: ItemType; id: number }[] } => ({ items: list.slice(0, MAX_ITEMS).map(({ id, type }) => ({ itemType: type, id })) });
+/** Roblox writes the type as a word or a number, and has more words than two. */
+const BUNDLE_MARKS = new Set<unknown>(["Bundle", 2]);
+const itemOf = (r: Row): Which<ItemType> => ({ id: posInt(r["id"]), type: BUNDLE_MARKS.has(r["itemType"]) ? "Bundle" : "Asset" });
+export function indexDetails(v: unknown): Map<string, Row> {
+  const byKey = new Map<string, Row>();
+  for (const row of rowsOf(v) ?? []) {
+    const item = itemOf(row);
+    if (item.id) byKey.set(itemKey(item), row);
   }
-  if (cur.resale !== null && (prev.resale === null || cur.resale < prev.resale) && wanted(cur.resale)) out.push(ev("resale", cur.resale, prev.resale));
+  return byKey;
+}
+export type ItemSnap = { price: number | null; resale: number | null; onSale: boolean };
+const SALE_FIELDS = ["price", "lowestPrice", "isOffSale", "priceStatus"], NOT_SOLD = new Set<unknown>(["Off Sale", "No Resellers"]);
+/** Nobody can buy it. Roblox still gives a price then, often 0, so 0 alone doesn't mean free. */
+function blocked(d: Row): boolean {
+  if (d["isOffSale"] === true || NOT_SOLD.has(d["priceStatus"])) return true;
+  const limited = d["collectibleItemId"] && price(d["totalQuantity"]); // 0 or none: no fixed number of copies
+  return !!limited && d["unitsAvailableForConsumption"] === 0;
+}
+/** null: not known. Never "off sale" then: the next full answer would be told as "on sale". */
+export function snapOf(d: Record<string, unknown> | undefined): ItemSnap | null {
+  if (!d || SALE_FIELDS.every((k) => !(k in d))) return null;
+  const cost = [d["price"], d["lowestPrice"]].map(price).find((p) => p !== null) ?? null;
+  return { price: cost, resale: price(d["lowestResalePrice"]) || null, onSale: cost !== null && !blocked(d) };
+}
+
+export type ItemEvent = { kind: "drop" | "onsale" | "resale"; id: number; type: ItemType; name: string; price: number; /** The price before, null when there was none. */ was: number | null; key: string; ttl: number };
+export function diffItem(w: Watch, prev: ItemSnap | undefined, cur: ItemSnap): ItemEvent[] {
+  const out: ItemEvent[] = [];
+  if (!prev) return out;
+  const tell = (kind: ItemEvent["kind"], p: number, was: number | null) => out.push({ kind, id: w.id, type: w.type, name: w.name, price: p, was, key: `i:${kind}:${itemKey(w)}:${p}`, ttl: TTL_ITEM });
+  const cap = w.target ?? Infinity, was = price(prev.price), resold = price(prev.resale) || null, { resale } = cur;
+  const cost = cur.onSale ? cur.price : null;
+  if (cost !== null && !prev.onSale) tell("onsale", cost, was);
+  else if (cost !== null && cost <= cap && cost < (was ?? 0)) tell("drop", cost, was);
+  if (resale !== null && resale <= cap && resale < (resold ?? Infinity)) tell("resale", resale, resold);
   return out;
+}
+const noteKind = (type: ItemType) => type === "Bundle" ? "b" : "i";
+export function itemNote(e: ItemEvent, now: number): Note {
+  const to = robux(e.price), from = e.was === null ? "" : ` from ${robux(e.was)}`;
+  return {
+    id: noteId(noteKind(e.type), e.id, now, e.kind === "resale" ? 1 : undefined), // one look can give a sale and a resale: with the same id the second pop-up would replace the first
+    title: e.name,
+    message: e.kind === "onsale" ? `On sale now for ${to}.` : e.kind === "drop" ? `Price dropped${from} to ${to}.` : from ? `Lowest resale price fell${from} to ${to}.` : `Lowest resale price is now ${to}.`,
+  };
 }
 
 // ── new releases ──
+/** Sorted by last change: an old item that was edited comes to the top again. */
+export const creatorSearchUrl = ({ id, type }: { id: number; type: CreatorType }): string =>
+  `https://catalog.roblox.com/v1/search/items/details?Category=All&CreatorTargetId=${id}&CreatorType=${type}&SortType=3&SortAggregation=5&Limit=30`;
+/** `created` is missing when Roblox gave no usable date. */
 export type Release = { id: number; type: ItemType; name: string; price: number | null; creator: string; created?: number };
-export type ReleaseEvent = Release & { key: string; ttl: number };
-/** Newest change first, so an old item that was edited is on top too. */
-export const creatorSearchUrl = (c: { id: number; type: CreatorType }): string =>
-  `https://catalog.roblox.com/v1/search/items/details?Category=All&CreatorTargetId=${c.id}&CreatorType=${c.type}&SortType=3&SortAggregation=5&Limit=30`;
+export type ReleaseEvent = Release & Keyed;
+function releaseOf(r: Row): Release {
+  const item = itemOf(r), s = snapOf(r), date = r["itemCreatedUtc"], created = Date.parse(typeof date === "string" ? date : "");
+  const dated = created >= 365 * DAY; // the year 1 or 1970 is how servers write "no date"
+  // 0 for what nobody can buy is no price
+  return { ...item, name: itemName(r["name"], item.id), price: s?.onSale ? s.price : s?.price || null, creator: plain(r["creatorName"]), ...(dated ? { created } : {}) };
+}
 export function parseReleases(v: unknown): Release[] | null {
-  const rows = rowsOf(v), out = new Map<string, Release>();
-  if (!rows) return null;
-  for (const d of rows) {
-    const id = posInt(d["id"]), type = typeOf(d["itemType"]), created = typeof d["itemCreatedUtc"] === "string" ? Date.parse(d["itemCreatedUtc"]) : NaN;
-    if (id && !out.has(`${type}:${id}`)) out.set(`${type}:${id}`, { id, type, name: plain(d["name"], 120) || `Item ${id}`, price: price(d["price"]) ?? price(d["lowestPrice"]), creator: plain(d["creatorName"], 80), ...(created > 0 ? { created } : {}) });
-  }
-  return [...out.values()];
+  const seen = new Set<string>();
+  return rowsOf(v)?.map(releaseOf).filter((x) => x.id > 0 && !seen.has(itemKey(x)) && !!seen.add(itemKey(x))) ?? null;
 }
-/** `prev` missing: a silent baseline. An id we don't know is only new when it was made after the creator was added (`since`), or, when
- *  Roblox gives no date, when its number is above every one of its kind we know: an old item that was edited moves up in the answer too. */
+const short = ({ id, type }: Which<ItemType>): string => (type === "Bundle" ? "b" : "a") + id;
+/** `since`: nothing made before it is new. `prev` is no list: a silent first look. An empty one is real: the creator had nothing. */
 export function diffReleases(prev: unknown, rows: readonly Release[], since = 0): { known: string[]; events: ReleaseEvent[] } {
-  const key = (r: Release) => `${r.type === "Bundle" ? "b" : "a"}${r.id}`, had = Array.isArray(prev) ? prev.filter((v) => typeof v === "string") : null;
-  const known = [...new Set([...rows.map(key), ...(had ?? [])])].slice(0, MAX_KNOWN);
-  if (!had) return { known, events: [] };
-  const top = (r: Release) => Math.max(0, ...had.filter((k) => k[0] === key(r)[0]).map((k) => Number(k.slice(1)) || 0));
-  return { known, events: rows.filter((r) => !had.includes(key(r)) && (r.created && since ? r.created > since : r.id > top(r))).map((r) => ({ ...r, key: `r:${r.type}:${r.id}`, ttl: TTL_RELEASE })) };
+  const known = new Set(rows.map(short)), old = new Set<string>(), newest = { Asset: 0, Bundle: 0 };
+  if (Array.isArray(prev)) for (const x of prev) {
+    if (typeof x !== "string" || !/^[ab][1-9]\d*$/.test(x)) continue;
+    const type = x.startsWith("b") ? "Bundle" : "Asset";
+    newest[type] = Math.max(newest[type], Number(x.slice(1)));
+    old.add(x); known.add(x);
+  }
+  const events: ReleaseEvent[] = [];
+  if (Array.isArray(prev)) for (const r of rows) {
+    const later = since && r.created !== undefined ? r.created > since : r.id > newest[r.type];
+    if (later && !old.has(short(r))) events.push({ ...r, key: `r:${itemKey(r)}`, ttl: TTL_RELEASE });
+  }
+  return { known: [...known].slice(0, MAX_KNOWN), events };
 }
+export const releaseNote = (e: ReleaseEvent, now: number): Note => ({
+  id: noteId(noteKind(e.type), e.id, now),
+  title: e.name,
+  message: `${e.creator ? `${e.creator} released a new item.` : "A new item was released."} ${e.price === null ? "No price is given." : `It costs ${robux(e.price)}.`}`,
+});
 
-// ── what the Activity page lists ──
+// ── past alerts ──
+/** Newest first. */
 export type ItemAlert = { t: number; id: number; type: ItemType; name: string; message: string };
-export const itemAlerts = (raw: unknown, now: number): ItemAlert[] => (Array.isArray(raw) ? raw : []).filter((r): r is ItemAlert => isObj(r) && typeof r["t"] === "number" && r["t"] >= now - LOG_DAYS * DAY && r["t"] <= now + 60_000
-  && posInt(r["id"]) > 0 && (r["type"] === "Asset" || r["type"] === "Bundle") && typeof r["name"] === "string" && typeof r["message"] === "string").slice(0, MAX_ALERTS);
-
-const from = (e: { type: ItemType; id: number }, now: number) => noteId(e.type === "Bundle" ? "b" : "i", e.id, now);
-export function itemNote(e: ItemEvent, now: number): Note {
-  const was = e.was === null ? "" : ` (was ${robux(e.was)})`;
-  return { id: from(e, now), title: e.name, message: e.kind === "onsale" ? `Back on sale for ${robux(e.price)}` : `${e.kind === "drop" ? "Price dropped to" : "New lowest resale:"} ${robux(e.price)}${was}` };
+export function itemAlerts(raw: unknown, now: number): ItemAlert[] {
+  const good = (r: unknown): r is ItemAlert => isObj(r) && recent(r["t"], now, LOG_DAYS * DAY) && posInt(r["id"]) > 0
+    && ["Asset", "Bundle"].includes(r["type"] as string) && [r["name"], r["message"]].every((s) => typeof s === "string");
+  return Array.isArray(raw) ? raw.filter(good).slice(0, MAX_ALERTS) : [];
 }
-export const releaseNote = (e: ReleaseEvent, now: number): Note => ({ id: from(e, now), title: e.name, message: `New release${e.creator ? ` by ${e.creator}` : ""}: ${e.price === null ? "no price" : robux(e.price)}` });

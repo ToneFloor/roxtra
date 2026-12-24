@@ -10,9 +10,9 @@ export const start: Start = async (ctx) => {
   if (!link || !uid) return;
   const [{ openDialog }, { outfitsPanel }] = await Promise.all([import("../../ui/window.shared"), import("../avatar/public")]);
   if (!await ctx.find("body") || ctx.signal.aborted) return;
-  const box = h("div", { style: { minHeight: "360px" } }), win = openDialog({ title: "Outfits", size: "l", body: box });
+  const box = h("div", { style: { minHeight: "360px" } }), win = openDialog({ title: "View outfits", size: "l", body: box });
   ctx.undo(win.close);
-  const panel = await outfitsPanel(ctx, box, { userId: uid, prices: () => ctx.get("profile.prices"),
-    ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch(() => {}) } : {}) });
+  const panel = await outfitsPanel(ctx, box, { life: win.root.signal, userId: uid, prices: () => ctx.get("profile.prices"),
+    ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch((e: unknown) => void import("../../ui").then((m) => m.oops(e), () => {})) } : {}) });
   if (link.outfit) panel.open(link.outfit);
 };

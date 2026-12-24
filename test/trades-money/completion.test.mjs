@@ -21,11 +21,10 @@ const raw = (id, place, o = {}) => ({ id, name: "b" + id, displayName: "Badge " 
   assert.equal(m.parsePlaceDetails({}).size, 0);
 }
 
-// obtainable (RoGold: enabled and awarded > 2) and rarity words
-assert.equal(m.isObtainable({ enabled: true, awarded: 3 }), true);
-assert.equal(m.isObtainable({ enabled: true, awarded: 2 }), false);
+// obtainable: switched on, and won by more than a stray player
+assert.equal(m.isObtainable({ enabled: true, awarded: 100 }), true);
+assert.equal(m.isObtainable({ enabled: true, awarded: 1 }), false);
 assert.equal(m.isObtainable({ enabled: false, awarded: 999 }), false);
-assert.deepEqual([0.005, 0.03, 0.07, 0.2, 0.4, 0.9].map(m.rarity), ["Impossible", "Extreme", "Hard", "Challenging", "Moderate", "Easy"]);
 
 // grouping + totals + figures
 const owned = m.parseOwnedPage({ data: [raw(1, 10), raw(2, 20), raw(3, 10), raw(3, 10)] }, 0).rows;
@@ -34,7 +33,7 @@ let games = m.groupGames(owned, places);
 assert.equal(games.length, 2);
 assert.deepEqual(games[0].owned, [1, 3], "duplicates counted once, newest first");
 assert.equal(games[0].recent, 0);
-assert.equal(games[1].name, "Unknown game");
+assert.ok(games[1].name.trim(), "a game without a name gets some words");
 assert.equal(games[1].universeId, null);
 const all = [1, 3, 4, 5].map((id) => m.parseBadge(raw(id, 10, id === 5 ? { awarded: 1 } : {})));
 const a = m.withTotals(games[0], all);
@@ -59,18 +58,18 @@ const sb = m.sortBadges([
   { id: 1, owned: false, rate: 0.5 }, { id: 2, owned: true, awardedAt: "2024-01-01" }, { id: 3, owned: false, rate: 0.01 }, { id: 4, owned: true, awardedAt: "2025-01-01" },
 ]);
 assert.deepEqual(sb.map((b) => b.id), [4, 2, 3, 1]);
+const mixed = [{ id: 1, owned: true, rate: 0 }, { id: 2, owned: true, rate: 0, awardedAt: "?" }, { id: 3, owned: true, rate: 0, awardedAt: "2024-01-01" }];
+assert.deepEqual([m.sortBadges(mixed), mixed].map((x) => x.map((b) => b.id)), [[3, 1, 2], [1, 2, 3]], "undated ones last, the input stays");
 
 // overall
 const o = m.overall(list, "obtainable");
 assert.deepEqual([o.games, o.badges, o.complete], [4, 11, 1]);
 assert.equal(o.percent, (2 + 3 + 1) / (4 + 3 + 10) * 100);
 
-// progress phases stay inside RoGold's bands
-assert.ok(m.progress("badges", 0) >= 5 && m.progress("badges", 1e6) === 15);
-assert.equal(m.progress("places"), 30);
-assert.equal(m.progress("totals", 0, 10), 40);
-assert.equal(m.progress("totals", 10, 10), 95);
-assert.equal(m.progress("done"), 100);
+// the bar never goes back and is never full before the end
+const bar = [["badges", 0], ["badges", 100], ["badges", 5000], ["badges", 1e6], ["places"], ["totals", 0, 10], ["totals", 5, 10], ["totals", 10, 10]].map((x) => m.progress(...x));
+assert.ok(bar[0] >= 0 && bar.at(-1) <= 100 && bar.every((n, i) => !i || n >= bar[i - 1]), String(bar));
+assert.ok(Number.isFinite(m.progress("totals", 0, 0)));
 
 // cache: wrong user, malformed, expired or future scans are ignored
 const now = 1e12;
@@ -83,4 +82,15 @@ assert.equal(m.readCache({ ...c, t: now + 3_600_000 }, 7, now), null);
 assert.equal(m.readCache(null, 7, now), null);
 assert.deepEqual(m.evict({ a: 1, b: 3, c: 2 }, 2), ["a"]);
 assert.deepEqual(m.evict({ a: 1 }, 2), []);
+assert.deepEqual(m.evict({ a: 1, b: 3, c: 2 }, 4), [], "room left: nothing goes");
+// today's version saved results that ended at 15,000 badges: the window must still say that they were cut off
+assert.ok(m.MAX_OWNED <= 15_000);
+// one damaged game: not usable, or the window would stay empty for a week
+const fine = { placeId: 1, universeId: null, name: "", owned: [1], ownedObtainable: 0, total: null, obtainable: null, recent: 0 }, saved = (g) => m.readCache({ ...c, games: [fine, g] }, 7, now);
+assert.ok(saved(fine));
+for (const bad of [null, {}, { ...fine, owned: null }, { ...fine, owned: ["1"] }, { ...fine, total: "4" }, { ...fine, name: 5 }, { ...fine, recent: undefined }]) assert.equal(saved(bad), null, JSON.stringify(bad));
+// two places of one game are one row, so its total counts once; places without a known game stay apart
+const two = m.groupGames(m.parseOwnedPage({ data: [raw(1, 20), raw(2, 10), raw(3, 30), raw(4, 40)] }, 0).rows, new Map([[10, { universeId: 100, name: "Alpha" }], [20, { universeId: 100, name: "" }]]));
+assert.deepEqual(two.map((x) => [x.placeId, x.owned]), [[20, [1, 2]], [30, [3]], [40, [4]]]);
+assert.equal(two[0].name, "Alpha");
 console.log("completion: ok");

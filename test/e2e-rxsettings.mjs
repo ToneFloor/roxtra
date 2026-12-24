@@ -99,7 +99,7 @@ const plainHtml = (odd) => `<!doctype html><html><head><meta charset="utf-8"><ti
 let oddMenu = false;
 const moduleRequests = [];
 /** The header comes in the page's pack, which the browser puts there itself: no request to see. The panel must not be in it. */
-const packed = fs.readFileSync(path.join(EXT, "f/pack-account.js"), "utf8"), inPack = (name) => packed.includes(`"${name}":`);
+const packed = fs.readFileSync(path.join(EXT, fs.readdirSync(EXT).find((d) => /^f\d/.test(d)), "pack-account.js"), "utf8"), inPack = (name) => packed.includes(`"${name}":`);
 /** The browser may ask for one file twice in a load: what counts is which files were asked for. */
 const kinds = (list) => new Set(list.map((u) => new URL(u).pathname)).size;
 const leaks = [];
@@ -532,7 +532,7 @@ try {
     await page.waitForSelector("#imp[open]");
     const restored = await getS();
     check("embedded import restores ordinary settings and leaves restricted ones alone", restored["peek.delay"] === 700
-      && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("Full ROXTRA settings"));
+      && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("All settings"));
     await closeImport(page);
   }, tidy);
 

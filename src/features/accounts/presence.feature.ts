@@ -1,53 +1,71 @@
-// "Appear offline" and "Appear as In Studio". CHANGES WHAT OTHERS SEE, off by default, and asks once per account before it starts.
-// The worker decides (worker/presence.ts) and holds the rule for offline; the Studio status is sent from here, only while this page is visible.
-// Adapted from RoValra (GPL-3.0) src/content/features/settings/index.js (heartbeat spoofer) @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// "Appear offline" and "Appear as In Studio", in the page: the question, and the In Studio signal. The worker decides, and does the blocking.
 import type { Feature, Start } from "../../core";
-import { send } from "../../core/messages";
 import { presence as statusOf } from "../../core/lookups";
+import { send } from "../../core/messages";
 import { viewer, write } from "../../core/net";
+import { elsewhere } from "../../core/pages";
 import { presence, type PresenceSaid } from "./messages";
 
 export const feature: Feature = { on: { any: ["presence.offline", "presence.studio"] }, pages: "*", when: "dom" };
 
-// what Roblox's own page sends every 30 s, with Studio as the place (its script, read 2026-12-21)
-const PULSE = "https://apis.roblox.com/user-heartbeats-api/pulse", EVERY = 30_000;
-const WORDS = {
+const PULSE = "https://apis.roblox.com/user-heartbeats-api/pulse", EVERY_MS = 30_000; // Roblox's own rhythm
+type Mode = PresenceSaid["mode"];
+const WORDS: Record<Mode, { title: string; body: string; confirm: string; done: string }> = {
   offline: { title: "Appear offline?", confirm: "Appear offline", done: "You appear offline on Roblox's website now.",
     body: "Others will see you as offline: ROXTRA stops this browser from telling Roblox you are here. It can take a few minutes. In a game you still show as playing, and the Roblox app or your phone can still show you online. Switch it off in ROXTRA's settings." },
   studio: { title: "Appear as In Studio?", confirm: "Show In Studio", done: "ROXTRA shows you as In Studio now.",
     body: "Others will see you in Roblox Studio: ROXTRA tells Roblox so every 30 seconds while a Roblox page is on your screen. Joining a game replaces it. Switch it off in ROXTRA's settings." },
-} as const;
+};
 
 export const start: Start = (ctx) => {
-  const session = crypto.randomUUID();
-  let turn = 0, stop = () => {}, asking = false;
-  const pulse = async (me: number, mine: number) => {
-    if (document.hidden) return;
-    // while you play, here or on another device, that is what others should see; not readable: you may be playing
-    const now = await statusOf(ctx, me).catch(() => null);
-    if (!now || now.kind === "ingame" || document.hidden || mine !== turn) return;
-    const o = await write(ctx, PULSE, { as: me, body: { clientSideTimestampEpochMs: Date.now(), locationInfo: { studioLocationInfo: { placeId: 0 } }, sessionInfo: { sessionId: session } } });
-    if (o.state === "refused" && o.why !== "rate" && mine === turn) stop(); // another account, or Roblox does not want it: don't knock every 30 seconds
-  };
-  const ask = async (mode: PresenceSaid["mode"], me: number) => {
-    asking = true;
+  const sessionId = crypto.randomUUID();
+  let turn = 0, open: AbortController | null = null, left = false, beat: (() => void) | null = null;
+  const quiet = () => { beat?.(); beat = null; };
+  const mode = (): Mode | null => ctx.get("presence.offline") ? "offline" : ctx.get("presence.studio") ? "studio" : null;
+
+  /** What now? With `said`: what the user just answered. A newer call makes everything of an older one void. */
+  async function ask(said: PresenceSaid | null): Promise<void> {
+    const mine = ++turn, me = viewer(), live = () => mine === turn && !ctx.signal.aborted;
+    quiet();
+    if (!mode()) return;
+    const todo = await send(presence, { said }).catch(() => undefined);
+    if (!me || !live()) return; // signed out: only the worker looks, and takes its rule away
+    if (todo !== "ask" && todo !== undefined) open?.abort(); // answered in another tab: the question that still stands here goes. No word from the worker (undefined) doesn't end it
+    const note = said?.yes ? todo === said.mode ? { text: WORDS[said.mode].done, kind: "good" as const } : { text: "Couldn't turn it on. Others may still see you online.", kind: "bad" as const }
+      : todo && todo !== "ask" && (said || open) ? { text: `${WORDS[todo].title.replace("?", "")} is already on: you said yes in another tab. Switch it off in ROXTRA's settings.` } : null; // after a "Not now", or when the question goes before it was pressed: without a word they would think it is off
+    if (note) void import("../../ui/toast.shared").then((m) => m.toast(note)).catch(() => {});
+    if (todo === "studio" && !document.hidden) { // a hidden page starts when the user comes to it
+      const pulse = async () => {
+        const now = await statusOf(ctx, me).catch(() => null);
+        if (!now || now.kind === "ingame" || document.hidden || !live()) return; // not known: they may be playing, and that is what others should see
+        const sent = await write(ctx, PULSE, { as: me, body: { clientSideTimestampEpochMs: Date.now(), locationInfo: { studioLocationInfo: { placeId: 0 } }, sessionInfo: { sessionId } } });
+        if (live() && sent.state === "refused" && sent.why !== "rate") quiet();
+      };
+      const go = () => { void pulse().catch(() => {}); };
+      beat = ctx.every(EVERY_MS, go);
+      go();
+    } else if (todo === "ask" && said?.mode !== mode()) await question(me); // the same question twice in a row would only nag
+  }
+  async function question(as: number): Promise<void> {
+    const about = mode();
+    if (!about || open || document.hidden) return;
+    open = new AbortController(); const signal = AbortSignal.any([ctx.signal, open.signal]);
+    let yes: boolean;
     try {
-      const { confirm } = await import("../../ui/window.shared"), { title, body, confirm: yes, done } = WORDS[mode], said = await confirm({ title, body, confirm: yes, cancel: "Not now" });
-      if (ctx.signal.aborted) return;
-      if (await run({ mode, as: me, yes: said }) === mode) (await import("../../ui/toast.shared")).toast({ text: done, kind: "good" });
-    } catch { /* could not load: the next page asks */ } finally { asking = false; }
-  };
-  const run = async (said: PresenceSaid | null = null) => {
-    const mine = ++turn;
-    stop(); stop = () => {};
-    const todo = await send(presence, { said }).catch(() => null), me = viewer();
-    if (mine !== turn || ctx.signal.aborted || !me) return null;
-    if (todo === "studio") { void pulse(me, mine); stop = ctx.every(EVERY, () => void pulse(me, mine)); }
-    if (todo === "ask" && !asking && !document.hidden) void ask(ctx.get("presence.offline") ? "offline" : "studio", me);
-    return todo;
-  };
-  void run();
-  ctx.watch(["presence.offline", "presence.studio"], () => void run());
-  // a tab in the background does not ask; and somebody else may have signed in since
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden && !asking) void run(); });
+      const { confirm } = await import("../../ui/window.shared"), { title, body, confirm: label } = WORDS[about];
+      if (document.hidden || signal.aborted) return;
+      left = false;
+      yes = await confirm({ title, body, confirm: label, cancel: "Not now", signal });
+    } catch { return; } finally { open = null; }
+    if (!signal.aborted && !left) await ask({ mode: about, as, yes });
+  }
+
+  const look = () => { void ask(null); };
+  ctx.watch(["presence.offline", "presence.studio"], look);
+  // both off ends this feature: the worker looks once more and takes its rule away, should it have missed the save
+  ctx.undo(() => { if (!mode()) void send(presence, { said: null }).catch(() => {}); });
+  ctx.back(5_000, () => { if (!beat) look(); }); // the In Studio signal keeps its rhythm: one more now could go by what was known of you before the game you come from
+  // a question closes on this, which is no answer. Listened to from the start: the dialog's own listener must come after it
+  ctx.on(navigation, "currententrychange", (e) => { left ||= elsewhere(e as NavigationCurrentEntryChangeEvent); });
+  look();
 };

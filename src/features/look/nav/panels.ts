@@ -13,8 +13,8 @@ const panel = (label: string, at: HTMLElement, body: HTMLElement) => openPopover
 
 /** The two buttons Home has, on any page. */
 export async function privacy(ctx: Ctx, me: number, at: HTMLElement): Promise<void> {
-  const { privacyButtons } = await import("../../home-friends/public");
-  panel("Quick privacy", at, h("div", { class: "stack" }, await privacyButtons(ctx, me)));
+  const { privacyButtons } = await import("../../home-friends/public"), open = new AbortController();
+  void panel("Quick privacy", at, h("div", { class: "stack" }, await privacyButtons(ctx, me, open.signal))).closed.then(() => open.abort());
 }
 
 const API = "https://apis.roblox.com/test-pilot-api/v1";
@@ -38,7 +38,7 @@ export async function beta(ctx: Ctx, me: number, at: HTMLElement): Promise<void>
   const line = (r: Row, current: Row | undefined) => {
     const leave = r.state === "joined", b = r.state === "gone" ? null : button({ label: leave ? "Leave" : "Join", size: "s", onPress: () => void set() });
     const set = async () => {
-      const yes = await confirm({ title: `${leave ? "Leave" : "Join"} ${r.name}?`, confirm: leave ? "Leave program" : "Join program",
+      const yes = await confirm({ signal: ctx.signal, title: `${leave ? "Leave" : "Join"} ${r.name}?`, confirm: leave ? "Leave program" : "Join program",
         body: leave ? "This changes your Roblox account. You stop getting this program's test versions." : `This changes your Roblox account. Your Roblox app gets this program's test versions, which can be less stable.${current ? ` You leave ${current.name}.` : ""}` });
       if (!yes || ctx.signal.aborted) return;
       b?.set({ busy: true });
@@ -50,7 +50,7 @@ export async function beta(ctx: Ctx, me: number, at: HTMLElement): Promise<void>
         return;
       }
       const o = await write(ctx, `${API}/opt-in`, { as: me, body: { programId: leave ? "" : r.id } });
-      toast(o.state === "done" ? { text: leave ? `You left ${r.name}.` : `You joined ${r.name}.`, kind: "good" } : { kind: "bad", ms: 0, text:
+      toast(o.state === "done" ? { text: leave ? `You left ${r.name}` : `You joined ${r.name}`, kind: "good" } : { kind: "bad", ms: 0, text:
         o.state === "unknown" ? "This may have worked, Roblox did not answer. Open Beta programs again to see." : o.why === "account" ? "Another account is logged in now. Nothing was changed. Reload the page."
           : o.why === "challenge" ? "Roblox wants a security check first. Nothing was changed." : "Roblox did not accept this. Nothing was changed." });
       b?.set({ busy: false });

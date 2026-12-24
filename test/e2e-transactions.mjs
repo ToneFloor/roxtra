@@ -70,7 +70,7 @@ try {
   await says(/of 150 loaded/);
   check("chart labels stay outside the scaling graphic", await P.locator(".t-ch .t-xx").count() === 1 && await P.locator(".t-ch .t-gr span").count() === 3 && await P.locator(".t-ch svg text, .t-ch svg span").count() === 0);
   check("Load more fetched page 2 with cursor", reqs.length === 2 && /cursor=c1/.test(reqs[1]), reqs[1]);
-  check("Load more disabled when no cursor", await btn("Load more").isDisabled());
+  check("no Load more when there is no cursor", await btn("Load more").count() === 0);
   });
   await step("search", async () => {
   // search
@@ -139,7 +139,7 @@ try {
   check("type switch refetches", /transactionType=Sale/.test(reqs[reqs.length - 1]), reqs[reqs.length - 1]);
   });
   await step("revenue analytics", async () => {
-  // ── Revenue analytics: a section under Roblox's Summary table (selector from RoValra), nothing loads before Show ──
+  // ── Revenue analytics: a section under Roblox's Summary table, nothing loads before Show ──
   const pa = await ctx.newPage(); const aReqs = [];
   pa.on("pageerror", e => errs.push(e.message));
   pa.on("request", r => { if (/roblox\.com/.test(r.url()) && !/www\.roblox\.com\/transactions/.test(r.url())) aReqs.push(r.method() + " " + r.url()); if (/roblox\.com/.test(r.url()) && r.method() !== "GET") nonGet.push(r.method() + " " + r.url()); });
@@ -171,7 +171,7 @@ try {
   await press(V.getByRole("tab", { name: "Categories" }));
   await whole(V.getByRole("tabpanel").getByText("Sales of goods"));
   const cats = await V.getByRole("tabpanel").innerText();
-  check("analytics categories: income only (no purchases)", /Sales of goods/.test(cats) && /Engagement payouts/.test(cats) && !/Purchases/.test(cats), cats.slice(0, 120));
+  check("analytics categories: income only (no purchases)", /Sales of goods/.test(cats) && /Daily engagement rewards/.test(cats) && !/Purchases/.test(cats), cats.slice(0, 120));
   await pa.screenshot({ path: path.join(OUT, "transactions-analytics.png"), fullPage: true });
   await press(R.getByRole("button", { name: "Hide", exact: true }));
   check("Hide collapses the section", await soon(() => V.isVisible(), (v) => !v, 3000) === false);

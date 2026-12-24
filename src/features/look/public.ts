@@ -5,12 +5,12 @@
 // core, in the worker `hides("friends", (await readSettings()).get)`. If settings can't be read, treat it as hidden.
 // Our own pages and frames: call `maskOwnPage()` once, then `mask` works in them too. Never `mask` the frame itself: it may ask for a confirm.
 // Which part:
-//   robux     the viewer's balance, also "balance after"; money they earned, community funds they can see
-//   amounts   what they spent or sold for, transaction rows           trades    trade partners, items and values
+//   robux     the viewer's balance, also "balance after"; community funds they can see
+//   amounts   what they earned, spent or sold for, transaction rows   trades    trade partners, items and values
 //   friends   any other player's name, picture or status, also notes  chat      chats and private messages, names in them included
 //   ownName   the viewer's own name and picture                       groups    communities
 //   servers   server ids, private servers, invite links               personal  e-mail, phone, birthday
-//   roxtra    everything else only the viewer should see: playtime, saved outfits, codes, lists
+//   roxtra    everything else only the viewer should see: playtime, codes, lists
 // Public prices of items are not private.
 //
 // THEME PACKS. `root.box.append((await themes()).themePacks({ get, signal, embedded }))` in the Appearance settings, once the user opens it.
@@ -67,4 +67,4 @@ export function openLayout(tab: LayoutTab = "sidebar"): void { if (setting("layo
 /** The theme pack block for the settings. It carries the pack format, so ask for it when it is opened. */
 export const themes = (): Promise<typeof import("./pack/panel")> => import("./pack/panel");
 /** The retro greeting's messages. Loaded on the first call, so the 30 KB list costs nothing while the greeting is off. */
-export const greetings = (): Promise<typeof import("./home/messages")> => import(chrome.runtime.getURL("f/look-messages.js"));
+export const greetings = (): Promise<typeof import("./home/messages")> => import(chrome.runtime.getURL(__RX_F__ + "/look-messages.js"));

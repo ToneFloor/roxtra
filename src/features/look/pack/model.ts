@@ -1,104 +1,141 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:186123-186240
-// (visual and classic mode, click a part to edit it, "Changed <property>" steps, unsaved-changes guard), 186090-186110 (outline with a label).
-// The theme creator without its UI: which fields each part of the preview edits, light and dark apart, undo, and what changed.
-import { cleanColor, COLOR_TOKENS, parseColor, SIZE_TOKENS, type Palette, type ThemePack } from "./pack.shared";
+// The rules of the theme creator, without its page: which part has which fields, changing a pack, colour texts, undo, what differs.
+// Nothing here changes the pack it is given.
+import { cleanColor, COLOR_TOKENS, parseColor, SIZE_TOKENS, type ThemePack } from "./pack.shared";
 
 export type Shade = "light" | "dark";
-export type Part = { readonly label: string; readonly colors: readonly string[]; readonly sizes?: readonly string[] };
-/** The first colour is the part's main one. */
+type Part = { readonly label: string; readonly colors: readonly string[]; readonly sizes?: readonly string[] };
+const part = (label: string, colors: string, ...sizes: string[]): Part => ({ label, colors: colors.split(" "), sizes });
+
+/** The parts of the drawing (picture.ts), the most important colour first. What the drawing can't show stands where it is seen on Roblox. */
 export const PARTS: Readonly<Record<string, Part>> = {
-  page: { label: "Page", colors: ["background", "scrollbar", "scrollbarTrack", "selection", "selectionText"], sizes: ["pageWidth"] },
-  topBar: { label: "Top bar", colors: ["topBar", "topBarText"] },
-  sidebar: { label: "Sidebar", colors: ["sidebar", "sidebarText"] },
-  panel: { label: "Panel", colors: ["surface", "border", "borderStrong"], sizes: ["radius"] },
-  heading: { label: "Heading", colors: ["textStrong"] },
-  body: { label: "Body text", colors: ["text"] },
-  muted: { label: "Muted text", colors: ["textMuted"] },
-  link: { label: "Link", colors: ["link"] },
-  card: { label: "Game tile", colors: ["card", "border"], sizes: ["radius"] },
-  primary: { label: "Primary button", colors: ["accent", "accentText", "focus"], sizes: ["radius"] },
-  button: { label: "Button", colors: ["button", "buttonText", "hover", "press"], sizes: ["radiusSmall"] },
-  input: { label: "Search box", colors: ["input", "inputText", "inputBorder"] },
-  menu: { label: "Menu", colors: ["surfaceRaised", "surfaceInset"] },
-  modal: { label: "Dialog", colors: ["modal"] },
-  status: { label: "Status colors", colors: ["success", "warning", "danger"] },
-  icon: { label: "Mono icons", colors: ["iconColor"] },
+  page: part("Background", "background scrollbarTrack scrollbar", "pageWidth"),
+  topBar: part("Top bar", "topBar topBarText"),
+  sidebar: part("Sidebar", "sidebar sidebarText"),
+  panel: part("Panel", "surface border surfaceInset", "radius"),
+  card: part("Tiles", "card hover borderStrong", "radius"),
+  heading: part("Headings", "textStrong"),
+  body: part("Normal text", "text selection selectionText"), // text is what people select
+  muted: part("Secondary text", "textMuted"),
+  link: part("Links", "link focus"),
+  primary: part("Main button", "accent accentText", "radius"),
+  button: part("Normal button", "button buttonText hover press focus", "radiusSmall"),
+  input: part("Text box", "input inputText inputBorder borderStrong"),
+  menu: part("Menu", "surfaceRaised hover"),
+  modal: part("Pop-up", "modal"),
+  icon: part("Icons", "iconColor"),
+  status: part("Success and errors", "success warning danger"),
 };
-/** Text and what it lies on, for the contrast under a field. */
+const HOME = new Map<string, string>();
+for (const id in PARTS) for (const field of [...PARTS[id]!.colors, ...PARTS[id]!.sizes!]) if (!HOME.has(field)) HOME.set(field, id);
+export const partOf = (field: string): string | null => HOME.get(field) ?? null;
+
+/** What each text lies on: `<key>Text` on `<key>`, the rest where Roblox shows it most. */
 export const TEXT_ON: Readonly<Record<string, string>> = {
-  textStrong: "background", text: "surface", textMuted: "background", link: "background", accentText: "accent", buttonText: "button",
-  inputText: "input", topBarText: "topBar", sidebarText: "sidebar", selectionText: "selection",
+  ...Object.fromEntries(Object.keys(COLOR_TOKENS).filter((k) => k.endsWith("Text")).map((k) => [k, k.slice(0, -"Text".length)])),
+  text: "surface", textStrong: "surface", link: "surface", textMuted: "background",
 };
-export const partOf = (field: string): string | null => Object.entries(PARTS).find(([, p]) => p.colors.includes(field) || p.sizes?.includes(field))?.[0] ?? null;
-/** "topBarText" reads as "Top bar text". */
-export const words = (field: string): string => field.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`).replace(/^./, (c) => c.toUpperCase());
+/** "topBarText" is "Top bar text". */
+export function fieldName(key: string): string {
+  const words = key.split(/(?=[A-Z])/).join(" ").toLowerCase();
+  return words.slice(0, 1).toUpperCase() + words.slice(1);
+}
 
-export const blankPack = (): ThemePack => ({ roxtraTheme: 1, name: "My theme", author: "Me", version: "1.0", mode: "both", colors: {}, darkColors: {}, sizes: {}, fonts: {}, images: {}, icons: {} });
-export const clonePack = (p: ThemePack): ThemePack => structuredClone(p);
+export const blankPack = (): ThemePack => ({ roxtraTheme: 1, version: "1.0", name: "Untitled theme", author: "A Roxtra user", mode: "both", colors: {}, darkColors: {}, sizes: {}, images: {}, icons: {}, fonts: {} });
+// Not structuredClone: that copies the text of every picture too, and undo keeps many packs. A pack holds no lists.
+const copy = <T>(v: T): T => v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) as T : v;
+export const clonePack = (p: ThemePack): ThemePack => copy(p);
 
-/** A pack for one mode always shows that mode. */
-export const previewModeFor = (p: ThemePack, want: Shade): Shade => p.mode === "both" ? want : p.mode;
-export const paletteOf = (p: ThemePack, shade: Shade): Palette => p.mode === "both" && shade === "dark" ? p.darkColors ?? {} : p.colors;
-/** Roblox's own colour, "" when the browser decides (scroll bar, selected text). */
-export const defaultColor = (field: string, shade: Shade): string => { const d = COLOR_TOKENS[field]?.[shade] ?? ""; return d.startsWith("(") ? "" : d; };
-export const colorOf = (p: ThemePack, shade: Shade, field: string): string => paletteOf(p, shade)[field] ?? defaultColor(field, shade);
-export const isSet = (p: ThemePack, shade: Shade, field: string): boolean => field in paletteOf(p, shade);
+/** A pack for one shade always shows that one. */
+export function previewModeFor({ mode }: ThemePack, want: Shade): Shade { return mode === "light" || mode === "dark" ? mode : want; }
+/** The group of the pack that holds the colours of this shade. */
+export const groupOf = (p: ThemePack, shade: Shade): "colors" | "darkColors" => shade === "light" || p.mode !== "both" ? "colors" : "darkColors";
+/** "(browser)" and the like are no colours: "" then. */
+export function defaultColor(field: string, shade: Shade): string {
+  const roblox = COLOR_TOKENS[field];
+  return roblox && parseColor(roblox[shade]) ? roblox[shade] : "";
+}
+// a palette is a plain object: only known keys may be looked up in it
+const ownColor = (p: ThemePack, shade: Shade, field: string) => field in COLOR_TOKENS ? p[groupOf(p, shade)]?.[field] : undefined;
+export const isSet = (p: ThemePack, shade: Shade, field: string): boolean => Boolean(ownColor(p, shade, field));
+export const colorOf = (p: ThemePack, shade: Shade, field: string): string => ownColor(p, shade, field) || defaultColor(field, shade);
 
-/** A new pack. Empty or null goes back to Roblox's colour. Null: not a colour, or no such field. */
+/** null, "" or spaces: back to Roblox's own. Answers null for what is no colour or no known key. */
 export function setColor(p: ThemePack, shade: Shade, field: string, value: string | null): ThemePack | null {
-  const v = value?.trim() ? cleanColor(value) : "";
-  if (!COLOR_TOKENS[field] || v === null) return null;
-  const n = clonePack(p), pal = n.mode === "both" && shade === "dark" ? n.darkColors ??= {} : n.colors;
-  if (v) pal[field] = v; else delete pal[field];
-  return n;
+  const clean = cleanColor(value), wrong = !clean && /\S/.test(value ?? "");
+  if (wrong || !(field in COLOR_TOKENS)) return null;
+  const next = clonePack(p), palette = next[groupOf(p, shade)] ??= {};
+  if (clean) palette[field] = clean;
+  else delete palette[field];
+  return next;
 }
-/** A new pack, the number kept in range. Null as the value goes back to Roblox's size. */
 export function setSize(p: ThemePack, key: string, value: number | null): ThemePack | null {
-  const t = SIZE_TOKENS[key];
-  if (!t) return null;
-  const n = clonePack(p);
-  if (value === null || !Number.isFinite(value)) delete n.sizes[key]; else n.sizes[key] = Math.round(Math.min(t.max, Math.max(t.min, value)));
-  return n;
+  const range = SIZE_TOKENS[key];
+  if (!range) return null;
+  const next = clonePack(p), px = Math.round(value ?? NaN);
+  delete next.sizes[key];
+  if (Number.isFinite(px)) next.sizes[key] = px < range.min ? range.min : px > range.max ? range.max : px;
+  return next;
 }
-/** To "both": the colours there are become both sets. From "both": the chosen mode's colours stay. */
+/** The colours on screen stay: one dark set is `colors` in a dark pack and `darkColors` in one for both. */
 export function setMode(p: ThemePack, mode: ThemePack["mode"]): ThemePack {
-  const n = clonePack(p);
-  if (n.mode === mode) return n;
-  if (n.mode === "both" && mode === "dark") n.colors = n.darkColors ?? {};
-  if (mode === "both") n.darkColors = n.mode === "dark" ? { ...n.colors } : n.darkColors ?? {}; else delete n.darkColors;
-  n.mode = mode;
-  return n;
+  const next = clonePack(p);
+  if (mode === p.mode) return next;
+  if (p.mode === "both" && mode === "dark") next.colors = next.darkColors ?? {};
+  delete next.darkColors;
+  if (mode === "both") next.darkColors = p.mode === "dark" ? { ...p.colors } : {};
+  next.mode = mode;
+  return next;
 }
 
-/** #rrggbb for a colour picker, "" when nothing can be seen. */
-export function toHex(c: string): string {
-  const v = parseColor(c);
-  return v && v[3] > 0 ? `#${v.slice(0, 3).map((x) => Math.round(x).toString(16).padStart(2, "0")).join("")}` : "";
+/** #rrggbb without the opacity, "" for no colour. */
+export function solid(c: string): string {
+  const rgb = parseColor(c)?.slice(0, 3);
+  // one number with a 1 in front, so leading zeros stay; that 1 then makes room for the #
+  return rgb ? rgb.reduce((n, x) => n * 256 + Math.round(x), 1).toString(16).replace("1", "#") : "";
 }
-/** 0 to 1. */
-export const alphaOf = (c: string): number => parseColor(c)?.[3] ?? 1;
-export function withAlpha(c: string, alpha: number): string {
-  const v = parseColor(c);
-  if (!v) return c;
-  const [r, g, b] = v.slice(0, 3).map(Math.round);
-  return alpha >= 1 ? `#${[r, g, b].map((x) => x!.toString(16).padStart(2, "0")).join("")}` : `rgba(${r},${g},${b},${+alpha.toFixed(3)})`;
+export const toHex = (c: string): string => parseColor(c)?.[3] ? solid(c) : "";
+const fade = (c: string, alpha: number): string => { const p = parseColor(c); return !p ? c : alpha >= 1 ? solid(c) : `rgba(${p.slice(0, 3).map(Math.round).join(",")},${+alpha.toFixed(4)})`; };
+/** The picked colour, as see-through as the old one. On something solid or invisible it is solid: who picks a colour wants to see it. */
+export function withAlphaOf(hex: string, old: string): string {
+  const seen = parseColor(old)?.[3];
+  return !seen || seen >= 1 ? hex : fade(hex, seen);
 }
-/** A picker knows no see-through colours, so the old one's alpha stays. */
-export const withAlphaOf = (hex: string, old: string): string => { const a = alphaOf(old); return a > 0 && a < 1 ? withAlpha(hex, a) : hex; };
+/** Whole percent, null for no colour. */
+export const opacityOf = (c: string): number | null => { const p = parseColor(c); return p && Math.round(p[3] * 100); };
+export const withOpacity = (c: string, percent: number): string => fade(c, percent / 100);
 
-export type History = { readonly past: readonly { readonly pack: ThemePack; readonly label: string }[]; readonly limit: number };
-export const newHistory = (limit = 50): History => ({ past: [], limit });
-/** Dragging a colour is one step: the same label right after itself adds nothing. */
-export const record = (h: History, before: ThemePack, label: string): History => h.past.at(-1)?.label === label ? h : { ...h, past: [...h.past, { pack: clonePack(before), label }].slice(-h.limit) };
+type Step = { readonly label: string; readonly pack: ThemePack };
+export type History = { readonly past: readonly Step[]; readonly limit: number };
+export const newHistory = (limit = 60): History => ({ past: [], limit });
+/** `before`: the pack as it was. The same label right after itself is the same step, so a whole drag is one. */
+export function record(h: History, before: ThemePack, label: string): History {
+  if (h.past.length && h.past[h.past.length - 1]!.label === label) return h;
+  const past = h.past.concat({ label, pack: clonePack(before) });
+  while (past.length > h.limit) past.shift();
+  return { ...h, past };
+}
 export function undo(h: History): { pack: ThemePack; label: string; history: History } | null {
-  const last = h.past.at(-1);
-  return last ? { pack: clonePack(last.pack), label: last.label, history: { ...h, past: h.past.slice(0, -1) } } : null;
+  const past = [...h.past], step = past.pop();
+  if (!step) return null;
+  return { label: step.label, pack: clonePack(step.pack), history: { ...h, past } };
 }
-/** With the shade, so a light and a dark edit of one field stay two steps. */
-export const stepLabel = (field: string, part?: string | null, shade?: Shade): string => `Changed ${part && PARTS[part] ? `${PARTS[part].label}: ` : ""}${field}${shade ? ` (${shade})` : ""}`;
+export const stepLabel = (field: string, part?: string | null, shade?: Shade): string => [field, part, shade].join(" ");
 
-/** The fields that differ, like "darkColors.accent". */
-export function changes(a: ThemePack, b: ThemePack): string[] {
-  const diff = (x: Record<string, unknown> = {}, y: Record<string, unknown> = {}, at: string) => [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => x[k] !== y[k]).map((k) => at + k);
-  return [...(["name", "mode"] as const).filter((k) => a[k] !== b[k]), ...diff(a.colors, b.colors, "colors."), ...diff(a.darkColors, b.darkColors, "darkColors."), ...diff(a.sizes, b.sizes, "sizes.")];
+const seen = (c: string) => `${solid(c)} ${opacityOf(c)}`;
+/** All the creator can change, as one flat list of names and values. A colour is what is seen, not how it is written: #123 is rgb(17,34,51). */
+function flat(p: ThemePack): Map<string, unknown> {
+  const all = new Map<string, unknown>([["name", p.name], ["mode", p.mode]]);
+  for (const group of ["sizes", "colors", "darkColors"] as const) for (const key in p[group]) {
+    const v = p[group]![key]!;
+    all.set(`${group}.${key}`, typeof v === "string" ? seen(v) : v);
+  }
+  return all;
 }
+/** "name", "mode", "colors.<key>", "darkColors.<key>", "sizes.<key>". */
+export function changes(a: ThemePack, b: ThemePack): string[] {
+  const was = flat(a), is = flat(b);
+  return [...new Set([...was.keys(), ...is.keys()])].filter((k) => was.get(k) !== is.get(k));
+}
+/** A change of this field that nobody can see. Roblox's own color picked for a field without one counts too; taking that same color out again (Reset) is a change. */
+export const unseen = (was: ThemePack, is: ThemePack, shade: Shade, field: string): boolean => !changes(was, is).length
+  || (field in COLOR_TOKENS && !isSet(was, shade, field) && seen(colorOf(was, shade, field)) === seen(colorOf(is, shade, field)));

@@ -1,11 +1,13 @@
 // How a look is drawn, wherever it is shown: item tiles in groups, cost, colours, pictures that load when they are near the screen.
-import { h, report } from "../../core";
+import { h } from "../../core";
+import { robux } from "../../core/format";
 import { item as itemRow, thumb, type ThumbKind } from "../../core/lookups";
-import { button, icon, mask } from "../../ui";
+import { button, icon } from "../../ui";
 import { failed, skeleton, swap } from "../../ui/flow.shared";
 export { failed, waitText } from "../../ui/flow.shared";
+import { copy } from "../../ui/toast.shared";
 import { iCopy, iEyeOff } from "../../ui/icons";
-import { classify, costBreakdown, costLabel, formatRobux, isBodyPart, summarizeCost, type PriceInfo } from "./look/cost";
+import { classify, costBreakdown, costLabel, isBodyPart, summarizeCost, type PriceInfo } from "./look/cost";
 import { colorList, groupAssets } from "./look/groups";
 import { catalogUrl } from "./look/text";
 import type { Colors, WAsset } from "./look/types";
@@ -15,7 +17,7 @@ export const VIEW_CSS = `
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:var(--rx-s3)}
 .grid.wide{grid-template-columns:repeat(auto-fill,minmax(144px,1fr))}
 .tile{position:relative;display:block;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;text-decoration:none;cursor:pointer}
-.pic{display:block;position:relative;aspect-ratio:1;overflow:hidden;border-radius:var(--rx-r2);background:var(--rx-surface-3)}
+.pic{display:block;position:relative;aspect-ratio:1;overflow:hidden;border-radius:var(--rx-rp);background:var(--rx-surface-3)}
 .pic img{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--rx-dur-2) var(--rx-ease)}
 .pic img.on{opacity:1}.pic>.none{position:absolute;inset:0;display:grid;place-items:center;color:var(--rx-text-muted)}
 .tile:is(:hover,:focus-visible) .pic{box-shadow:inset 0 0 0 2px var(--rx-emph)}
@@ -38,13 +40,15 @@ export function whenNear(life: Life, el: Element, run: () => void): void {
   waiting.set(el, () => { if (!life.signal.aborted) run(); });
   io.observe(el);
 }
-/** Roblox has no picture (it blocks some outfits), so the tile must not look as if it still loads. */
-export const noPicture = (box: HTMLElement): void => { if (!box.querySelector(".none")) box.append(h("span", { class: "none", title: "Roblox has no picture of this" }, icon(iEyeOff))); };
+/** Roblox has no picture (it blocks some outfits), or its file did not come: the tile must not look as if it still loads. */
+export const noPicture = (box: HTMLElement, title = "Roblox has no picture of this"): void => { if (!box.querySelector(".none")) box.append(h("span", { class: "none", title }, icon(iEyeOff))); };
 /** `now`: for a few in a small scrolling box, where "almost on screen" can't be seen. */
-export function picture(life: Life, kind: ThumbKind, id: number, size = "150x150", alt = "", now = false): HTMLElement {
-  const img = h("img", { alt, decoding: "async" }), box = h("span", { class: "pic" }, img);
+export function picture(life: Life, kind: ThumbKind, id: number | string, size = "150x150", alt = "", now = false): HTMLElement {
+  const img = h("img", { alt, decoding: "async" }), box = h("span", { class: "pic" }, img), none = () => { if (!life.signal.aborted) noPicture(box, "This picture couldn't be loaded"); };
+  let lost = false;
   img.addEventListener("load", () => img.classList.add("on"), { once: true });
-  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; else noPicture(box); }, () => {}); };
+  img.addEventListener("error", () => { if (lost) none(); else { lost = true; setTimeout(load, 5000); } });
+  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; else noPicture(box); }, none); };
   if (now) load(); else whenNear(life, box, load);
   return box;
 }
@@ -65,7 +69,7 @@ export async function pricesOf(life: Life, ids: readonly number[]): Promise<Map<
 }
 const priceText = (d?: PriceInfo): string => {
   const { kind, price } = classify(d);
-  return kind === "free" ? "Free" : kind === "unknown" ? "" : price === null ? (kind === "limited" ? "Limited, none for sale" : "Off sale") : (kind === "limited" ? "Limited · " : "") + formatRobux(price);
+  return kind === "free" ? "Free" : kind === "unknown" ? "" : price === null ? (kind === "limited" ? "Limited, none for sale" : "Off sale") : (kind === "limited" ? "Limited · " : "") + robux(price);
 };
 
 // ── a look ──
@@ -84,15 +88,15 @@ export function itemGroups(life: Life, assets: readonly WAsset[]): { el: HTMLEle
     }
   } };
 }
-/** What it costs, or why we can't say. `own`: the viewer's own look, so streamer mode hides the sum. */
-export function costBox(life: Life, assets: readonly WAsset[], o: { prices: boolean; own?: boolean; onPrices?(d: ReadonlyMap<number, PriceInfo>): void }): HTMLElement {
+/** What it costs, or why we can't say. Streamer mode leaves it: everybody can add it up. */
+export function costBox(life: Life, assets: readonly WAsset[], o: { prices: boolean; onPrices?(d: ReadonlyMap<number, PriceInfo>): void }): HTMLElement {
   const box = h("div", { class: "cost", role: "status" });
   if (!o.prices) { box.append(h("p", { class: "small muted" }, "Prices are off. Turn on \"Item prices\" in the ROXTRA settings to see what this costs.")); return box; }
   const ask = () => {
     box.replaceChildren(skeleton("text", { count: 2, width: 200 }));
     pricesOf(life, assets.filter((a) => !isBodyPart(a)).map((a) => a.id)).then((d) => {
-      const s = summarizeCost(assets, d), total = h("b", { class: "num" }, costLabel(s) || "Price unknown");
-      void swap(box, h("div", null, o.own ? mask(total, "robux") : total, h("div", { class: "small muted" }, costBreakdown(s)),
+      const s = summarizeCost(assets, d);
+      void swap(box, h("div", null, h("b", { class: "num" }, costLabel(s) || "Price unknown"), h("div", { class: "small muted" }, costBreakdown(s)),
         s.counts.limited ? h("div", { class: "small muted" }, "Limiteds count at their lowest resale price.") : null), { from: "fade" });
       o.onPrices?.(d);
     }, (e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load prices.", e, ask)); });
@@ -103,19 +107,7 @@ export function costBox(life: Life, assets: readonly WAsset[], o: { prices: bool
 
 // ── small things ──
 export const CUBE = "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5";
-/** False when the browser said no. */
-export async function copyText(text: string): Promise<boolean> {
-  try { await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 1500))]); return true; } catch { /* the old way */ }
-  const ta = h("textarea", { style: { position: "fixed", opacity: "0" } });
-  ta.value = text; document.body.append(ta); ta.select();
-  try { return document.execCommand("copy"); } catch (e) { report("avatar copy", e); return false; } finally { ta.remove(); }
-}
-/** A button that says for a moment that it worked. */
-export function copyButton(label: string, text: () => string | Promise<string>): HTMLElement {
-  const b = button({ label, icon: iCopy, kind: "quiet", size: "s", onPress: () => { void (async () => {
-    const ok = await Promise.resolve(text()).then(copyText, () => false);
-    b.set({ label: ok ? "Copied" : "Copy failed" });
-    setTimeout(() => b.set({ label }), 1500);
-  })(); } });
+export function copyButton(label: string, text: () => string): HTMLElement {
+  const b = button({ label, icon: iCopy, kind: "quiet", size: "s", onPress: () => copy(text(), b) });
   return b.el;
 }

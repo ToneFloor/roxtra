@@ -21,6 +21,8 @@ async function stats(ids: number[], f: Fetch) {
     if (Array.isArray(rows)) for (const g of rows) { const id = isObj(g) ? posInt(g.id) : null; if (id) into.set(id, g as Obj); }
     else { const status = r.ok ? null : objectOf({ ok: true, data: r.details }).status; warnings.add(r.ok ? `Roblox did not return ${what}.` : status ? `Roblox answered ${String(status)} for ${what}.` : r.error); }
   });
+  const none = ids.filter((id) => !games.has(id)).length;
+  if (none) warnings.add(`Roblox gave no numbers for ${none} of ${ids.length} experiences. They stay null and are in no total.`);
   const row = (id: number, u?: Obj): Obj => {
     const g = o(games.get(id)), v = o(votes.get(id)), up = num(v.upVotes), down = num(v.downVotes), all = (up ?? 0) + (down ?? 0);
     return {

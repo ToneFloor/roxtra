@@ -58,11 +58,11 @@ function receive(p: chrome.runtime.Port, m: Obj): void {
     if (r) try { p.postMessage({ op: "rpc_result", id: m.id, ...r }); } catch { /* the port closed meanwhile */ }
   });
 }
-function send(op: string, extra: Obj = {}): Promise<Obj> {
+function send(op: string, extra: Obj = {}, ms = 30_000): Promise<Obj> {
   const p = open(); if (!p) return Promise.reject(new Error("no port"));
   const reqId = `rx-${Date.now().toString(36)}-${++asked}`;
   return new Promise((done, fail) => {
-    const timer = unref(setTimeout(() => settle(reqId)?.fail(new Error("The MCP helper did not answer.")), 30_000));
+    const timer = unref(setTimeout(() => settle(reqId)?.fail(new Error("The MCP helper did not answer.")), ms));
     waiting.set(reqId, { done, fail, timer });
     try { p.postMessage({ op, ...extra, reqId }); } catch (e) { settle(reqId); if (port === p) close(false); fail(e instanceof Error ? e : new Error("The MCP helper disconnected.")); }
   });
@@ -80,34 +80,41 @@ const permitted = () => chrome.permissions.contains(MCP_PERM).catch(() => false)
 /** The user asked for it. Chrome gives a running extension no connectNative when its permission is allowed; only a restart does. So: note that we are
  *  wanted and restart, and the start opens the port. Never from a start itself: that could go round for ever. */
 export async function connect(): Promise<McpStatus> {
-  if (typeof chrome.runtime.connectNative === "function" || !await permitted()) return begun();
+  if (typeof chrome.runtime.connectNative === "function" || !await permitted()) return begun(turn, 15_000);
   await remember(true);
   chrome.runtime.reload();
   return DOWN;
 }
-async function begun(mine = turn): Promise<McpStatus> {
+/** `ms`: for both steps together. Somebody who pressed Connect looks at the button all that time; the first start of the helper takes a slow computer some seconds. */
+async function begun(mine = turn, ms = 60_000): Promise<McpStatus> {
+  const end = Date.now() + ms;
   try {
     for (const op of ["connect", "hello"] as const) {
       if (mine !== turn) return DOWN;
-      const r = await send(op);
+      const r = await send(op, {}, Math.min(30_000, end - Date.now()));
       if (r.ok !== true) { close(true); return reply(r); }
       if (op === "hello" && mine === turn) { await remember(true); return { ...toStatus({ ...r, connected: true, live: true }, REFUSED) }; }
     }
   } catch { close(false); }
   return DOWN;
 }
-/** Also opens the port again after a browser start or an update, but only for a bridge the user connected and did not disconnect. */
-export async function status(): Promise<McpStatus> {
-  if (port) try { const s = reply(await send("status")); return s.ok ? { ...s, live: true } : s; } catch { return DOWN; }
-  const mine = turn, stored = await chrome.storage.local.get(FLAG).catch((): Obj => ({}));
-  if (stored?.[FLAG] === true && await permitted()) { const s = await begun(mine); return s.ok || mine !== turn ? s : { ...s, waiting: true }; }
+/** No answer, but the port opens again by itself. */
+const waits = (s: McpStatus): McpStatus => s.ok ? s : { ...s, waiting: true };
+/** Also opens the port again after a browser start or an update, but only for a bridge the user connected and did not disconnect.
+ *  Somebody looks at the popup: a silent helper is called away after 8 s, while the try goes on. */
+export const status = (): Promise<McpStatus> => Promise.race([now(), new Promise<McpStatus>((r) => { unref(setTimeout(() => r(waits(DOWN)), 8000)); })]);
+async function now(): Promise<McpStatus> {
+  const wanted = async () => (await chrome.storage.local.get(FLAG).catch((): Obj => ({})))?.[FLAG] === true;
+  if (port) try { const s = reply(await send("status")); return s.ok ? { ...s, live: true } : s; } catch { return await wanted() ? waits(DOWN) : DOWN; }
+  const mine = turn;
+  if (await wanted() && await permitted()) { const s = await begun(mine); return mine !== turn ? s : waits(s); }
   return { ok: true, connected: false, hasReport: false, takenAt: null, live: false };
 }
 /** The helper owns the shared report, so a dead port proves nothing: open it again and ask. It does not answer: off all the same, and it stays off. */
 export async function disconnect(): Promise<McpStatus> {
   turn++;
   try {
-    const r = await send("disconnect");
+    const r = await send("disconnect", {}, 8000);
     if (r.ok !== true) return reply(r);
     close(true);
     return await remember(false) ? { ok: true, connected: false, hasReport: false, takenAt: null, ...guestsOf(r) } : STUCK;

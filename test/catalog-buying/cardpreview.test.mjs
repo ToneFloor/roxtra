@@ -78,8 +78,8 @@ async function fixture(hint = "Hat") {
   };
   use(world);
   const preview = play.createPreview({
-    api: (url) => world.api(url), emote: async (_, id) => { calls.push(["content/emote-preview.js", id]); return true; },
-    outfit: (id) => world.api(`https://avatar.roblox.com/v3/outfits/${id}/details`),
+    api: (url, ok, signal) => world.api(url, signal), emote: async (_, id) => { calls.push(["content/emote-preview.js", id]); return true; },
+    outfit: (id, signal) => world.api(`https://avatar.roblox.com/v3/outfits/${id}/details`, signal),
     viewer: async () => (...a) => world.mount(...a), fadeIn: async () => {}, leave: (h) => h.remove(),
   });
   return { world, card, link, img, host, calls, watch, ac, show: (controller = ac) => preview(card, link, controller) };
@@ -133,6 +133,14 @@ test("leave during pending lookup, unavailable model and rate limit keep the sti
     if (result.status === 429) await g.show(new AbortController());
     assert.equal(requests, 1);
   }
+});
+
+test("nothing more is asked once the pointer left", async () => { // breaks when a request gets the life of the page instead of the hover's
+  const f = await fixture(""), urls = [];
+  f.link.pathname = "/bundles/10";
+  f.world.api = async (url, signal) => { urls.push(url); f.ac.abort(); signal.throwIfAborted(); return {items:[{type:"UserOutfit", id:12}]}; }; // as the core's read() does
+  await f.show();
+  assert.equal(urls.length, 1);
 });
 
 test("known emotes skip metadata, classic clothes use the mannequin, and unsupported items stay still", async () => {

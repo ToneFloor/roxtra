@@ -58,7 +58,7 @@ export function foundText(o: Opt, q: string): string {
 export function blockText(o: Opt, cur: Values, all: ReadonlyMap<string, Opt>, here: ReadonlyMap<string, Opt>): { text: string; to: string | null } | null {
   const b = blocker(o, cur, all);
   if (!b) return null;
-  if (!here.has(b.id)) return { text: `Requires ${b.title} in full ROXTRA settings`, to: null };
+  if (!here.has(b.id)) return { text: `Requires ${b.title} in All settings`, to: null };
   const hangs = [o, ...[o.parent, map(o.parent)?.parent].map((id) => map(id))].find((x) => x?.parent === b.id && x.parentValue != null), want = ([] as string[]).concat((hangs?.parentValue as string | string[] | undefined) ?? []);
   const names = (b.choices ?? []).filter((c) => want.includes(c.value)).map((c) => c.label);
   return { text: names[2] ? `Choose another option in ${b.title}` : names[0] ? `Choose ${names.join(" or ")} in ${b.title}` : `Turn on ${b.title}`, to: b.id };

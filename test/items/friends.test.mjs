@@ -1,7 +1,7 @@
 // Friends who own this: privacy, rate limits, and honest words. The cache checks are from test/unit/itemextras.test.mjs (0.8.0), unchanged.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { load } from "../kit.mjs";
+import { fakeChrome, fakePage, load } from "../kit.mjs";
 const m = await load("features/items/friends.ts");
 
 assert.equal(m.friendsOwnText(0), "No friend owns this", "a finished check with no owners still answers");
@@ -14,7 +14,7 @@ assert.equal(m.friendsNote({ owners: [], checked: 40, total: 40 }), "", "no name
 assert.equal(m.friendsNote({ owners: [], checked: 100, total: 143 }), "Asked 100 of your 143 friends.");
 assert.equal(m.friendsNote({ owners: [], checked: 97, total: 143 }), "Asked 100 of your 143 friends. 3 have a private inventory.");
 assert.equal(m.friendsNote({ owners: [], checked: 39, total: 40 }), "1 has a private inventory.");
-assert.equal(m.friendsNote({ owners: [], checked: 8, total: 143, stopped: true }), "Checked 8 of 143 friends. Roblox asked us to slow down, so the rest were not checked.");
+assert.equal(m.friendsNote({ owners: [], checked: 8, total: 143, stopped: true }), "Checked 8 of 143 friends. Roblox is limiting requests, so the rest were not checked.");
 assert.equal(m.friendsNote({ owners: [], checked: 0, total: 0 }), "You have no friends to check.");
 // 0.8.0 and the first version here said "No friend owns this" when nobody had answered
 const seen = (checked, total, owners = []) => m.friendsHeadline({ owners, checked, total });
@@ -81,4 +81,12 @@ test("names Roblox left out of the list are looked up, for the three we show", a
 test("leaving the page stops it", async () => {
   const stop = new AbortController(), w = world(people(100), () => { stop.abort(); return false; });
   await assert.rejects(m.friendsOwn(w.ask, 10, item, stop.signal, async () => null), { name: "AbortError" }); assert.equal(w.asked.length, 8);
+});
+test("streamer mode covers the names and every number of friends", async () => { // breaks when the headline, the names or the note is drawn without the "friends" mask
+  globalThis.HTMLButtonElement = class {}; fakeChrome(); fakePage("https://www.roblox.com/catalog/5/x");
+  const { cells } = await load("features/items/cells.ts"), pals = [1, 2, 3, 4].map((id) => ({ id, name: `Pal${id}` })), open = [];
+  world({}, () => true).kept["rx.itm.friends"] = m.writeFriendsCache(null, 10, "Asset:5", { owners: pals, checked: 97, total: 350 }, Date.now());
+  const card = cells({ ctx: { get: (id) => id === "items.friendsOwn", undo() {} }, item, d: {}, me: 10, signal: never }, () => {});
+  (function read(el) { for (const k of el.childNodes) if (k.nodeType === 3) open.push(k.data); else if (k.getAttribute("data-rx-private") !== "friends") read(k); })(card);
+  assert.match(card.textContent, /4 friends own this.*Pal1.*Asked 100 of your 350 friends/); assert.deepEqual(open, ["Who owns this"]);
 });

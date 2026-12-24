@@ -1,38 +1,72 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-97.js (getRefinementBounds ~3675-3695, clamp ~5040-5160).
-// Moving, turning and resizing one accessory, always inside the limits Roblox publishes.
-import type { RefineBound, Rules, WAsset } from "./types";
+// The place, turn and size of one worn accessory, always inside the limits Roblox publishes. Saved numbers keep Roblox's signs.
+import { clamp } from "../editor/engine/math";
+import type { Rules, WAsset } from "./types";
 
-export type Vec = { X: number; Y: number; Z: number };
-export type Refine = { position: Vec; rotation: Vec; scale: Vec };
 export const AXES = ["X", "Y", "Z"] as const;
 export type Axis = (typeof AXES)[number];
-const KINDS = ["position", "rotation", "scale"] as const;
-type Kind = (typeof KINDS)[number];
+export type Vec = Record<Axis, number>;
+export type Refine = { position: Vec; rotation: Vec; scale: Vec };
+type Kind = keyof Refine;
+/** Lowest first. */
 export type Bounds = Record<Kind, Record<Axis, [number, number]>>;
-const all = (n: number): Vec => ({ X: n, Y: n, Z: n });
-export const REFINE_DEFAULT: Refine = { position: all(0), rotation: all(0), scale: all(1) };
-const FALLBACK: Record<Kind, [number, number]> = { position: [-0.25, 0.25], rotation: [-30, 30], scale: [0.8, 1.2] };
 
-export const canRefine = (rules: Rules | null | undefined, typeId: number): boolean => !!rules?.accessoryRefinementTypes?.includes(typeId);
-/** avatar-rules names the types without spaces ("FaceAccessory") and the axes "xPosition". */
-export function refineBounds(rules: Rules | null | undefined, typeName: string): Bounds {
-  const key = typeName.replace(/\s+/g, ""), lo = rules?.accessoryRefinementLowerBounds?.[key], hi = rules?.accessoryRefinementUpperBounds?.[key];
-  const pick = (b: RefineBound | undefined, k: Kind, a: Axis, d: number) => { const v = b?.[k]?.[`${a.toLowerCase()}${k[0]!.toUpperCase()}${k.slice(1)}`]; return typeof v === "number" && Number.isFinite(v) ? v : d; };
-  return Object.fromEntries(KINDS.map((k) => [k, Object.fromEntries(AXES.map((a) => [a, [pick(lo, k, a, FALLBACK[k][0]), pick(hi, k, a, FALLBACK[k][1])]]))])) as Bounds;
-}
-const each = (run: (k: Kind, a: Axis) => number): Refine => Object.fromEntries(KINDS.map((k) => [k, Object.fromEntries(AXES.map((a) => [a, run(k, a)]))])) as Refine;
-export const refineOf = (item: WAsset): Refine => each((k, a) => { const v = (item.meta?.[k] as Partial<Vec> | undefined)?.[a]; return typeof v === "number" && Number.isFinite(v) ? v : REFINE_DEFAULT[k][a]; });
-export const clampRefine = (r: Refine, b: Bounds): Refine => each((k, a) => {
-  const v = r[k][a], [lo, hi] = b[k][a];
-  return Math.round(Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : REFINE_DEFAULT[k][a])) * 1000) / 1000;
+export const AXIS_NAMES: Readonly<Record<Kind, Readonly<Record<Axis, string>>>> = {
+  position: { X: "Left and right", Y: "Up and down", Z: "Forward and back" },
+  rotation: { X: "Tilt", Y: "Turn", Z: "Roll" },
+  scale: { X: "Wider", Y: "Taller", Z: "Deeper" },
+};
+/** An untouched item. Frozen: copy it to change it. */
+export const REFINE_DEFAULT: Readonly<Record<Kind, Readonly<Vec>>> = Object.freeze({
+  position: Object.freeze({ X: 0, Y: 0, Z: 0 }), rotation: Object.freeze({ X: 0, Y: 0, Z: 0 }), scale: Object.freeze({ X: 1, Y: 1, Z: 1 }),
 });
-/** What the user changed (`mine` against `was`, axis by axis) made on what is there `now`. The rest was maybe changed elsewhere and stays. */
-export const mergeRefine = (was: Refine, mine: Refine, now: Refine): Refine => each((k, a) => (Math.abs(mine[k][a] - was[k][a]) > 0.0015 ? mine[k][a] : now[k][a]));
-/** The worn list with this item adjusted, inside its limits. */
-export function withRefine(assets: readonly WAsset[], id: number, r: Refine, rules: Rules | null | undefined): { assets: WAsset[] } | { error: string } {
-  const a = assets.find((x) => x.id === id);
-  if (!a) return { error: "That item is not worn any more." };
-  if (!canRefine(rules, a.assetType.id)) return { error: `${a.assetType.name} items cannot be adjusted (avatar-rules).` };
-  const meta = { ...a.meta, version: typeof a.meta?.version === "number" ? a.meta.version : 1, ...clampRefine(r, refineBounds(rules, a.assetType.name)) };
-  return { assets: assets.map((x) => (x.id === id ? { ...x, meta } : x)) };
+/** What Roblox published on 2026-12-19, for a number its answer lacks. */
+const RANGE: Readonly<Record<Kind, readonly [number, number]>> = { position: [-0.25, 0.25], rotation: [-30, 30], scale: [0.8, 1.2] };
+
+const vec = <T>(f: (a: Axis) => T): Record<Axis, T> => ({ X: f("X"), Y: f("Y"), Z: f("Z") });
+const kinds = <T>(f: (k: Kind, a: Axis) => T): Record<Kind, Record<Axis, T>> => ({ position: vec((a) => f("position", a)), rotation: vec((a) => f("rotation", a)), scale: vec((a) => f("scale", a)) });
+const finite = (v: unknown, or: number): number => Number.isFinite(v) ? Number(v) : or; // isFinite is false for whatever is no number
+/** One number out of what Roblox sent or saved; the holder may be missing. */
+const pick = (from: unknown, field: string, or: number): number => finite((from as Record<string, unknown> | null | undefined)?.[field], or);
+/** To thousandths. + 0: never -0. */
+const tidy = (v: number, round = Math.round): number => round(v * 1000) / 1000 + 0;
+
+/** The avatar looks at the user: its right is the left of the screen, its back is away from the user. */
+export const flip = (kind: Kind, axis: Axis): 1 | -1 => kind === "position" && axis !== "Y" ? -1 : 1;
+export const canRefine = (rules: Rules | null | undefined, typeId: number): boolean => rules?.accessoryRefinementTypes?.includes(typeId) ?? false;
+
+export function refineBounds(rules: Rules | null | undefined, typeName: string): Bounds {
+  const type = typeName.split(/\s+/).join("");
+  return kinds((k, a) => {
+    const [lo, hi] = RANGE[k], half = k === "rotation" && a === "X" && /^(Front|Back)Accessory$/.test(type); // these two turn less far
+    const field = a.toLowerCase() + k[0]!.toUpperCase() + k.slice(1);
+    const x = pick(rules?.accessoryRefinementLowerBounds?.[type]?.[k], field, half ? -15 : lo), y = pick(rules?.accessoryRefinementUpperBounds?.[type]?.[k], field, hi);
+    return x <= y ? [x, y] : [y, x];
+  });
+}
+/** A slider's two ends, as the user counts. */
+export function ends(bounds: Bounds, kind: Kind, axis: Axis): [number, number] {
+  const [lo, hi] = bounds[kind][axis];
+  return flip(kind, axis) === 1 ? [lo, hi] : [0 - hi, 0 - lo];
+}
+
+/** As saved, neither rounded nor limited: looks are compared with it. */
+export const refineOf = (item: WAsset): Refine => kinds((k, a) => pick(item.meta?.[k], a, REFINE_DEFAULT[k][a]));
+
+export const clampRefine = (refine: Refine, bounds: Bounds): Refine => kinds((k, a) => {
+  const [lo, hi] = bounds[k][a];
+  // The limits are rounded inwards, or rounding could step over one. 1e-3: a limit like 0.800000012 is 0.8.
+  return clamp(tidy(finite(refine[k][a], REFINE_DEFAULT[k][a])), tidy(lo, (v) => Math.ceil(v - 1e-3)), tidy(hi, (v) => Math.floor(v + 1e-3)));
+});
+
+/** What the user changed wins, the rest is as it is now. Both rounded: `mine` was already, and that alone is no change. */
+export const mergeRefine = (was: Refine, mine: Refine, now: Refine): Refine => kinds((k, a) => (tidy(mine[k][a]) === tidy(was[k][a]) ? now : mine)[k][a]);
+
+export function withRefine(assets: readonly WAsset[], id: number, refine: Refine, rules: Rules | null | undefined): { assets: WAsset[] } | { error: string } {
+  const at = assets.findIndex((worn) => worn.id === id), item = assets[at];
+  if (!item) return { error: "This item is not on your avatar now." };
+  if (!rules?.accessoryRefinementTypes) return { error: "Roblox's limits for moving items are not loaded, so nothing was changed." };
+  const { id: typeId, name } = item.assetType;
+  if (!canRefine(rules, typeId)) return { error: `Roblox lets nobody adjust this type: ${name}.` };
+  const meta = { ...item.meta, ...clampRefine(refine, refineBounds(rules, name)), version: finite(item.meta?.["version"], 1) };
+  return { assets: [...assets.slice(0, at), { ...item, meta }, ...assets.slice(at + 1)] };
 }

@@ -8,6 +8,7 @@ import { shot } from "./shots.mjs";
 const PNG = { contentType: "image/png" }, about = (q) => q.url().endsWith(`/users/${THEM}`);
 const communities = [["Bravo", 1], ["Charlie", 2], ["Alpha", 3]].map(([n, id]) => `<div id="collection-carousel-item" style="flex:none;width:152px"><div class="base-tile"><a href="https://www.roblox.com/communities/${id}/x"><span style="display:block;width:152px;height:152px;border-radius:8px;background:#7a869a"></span><div class="base-tile-metadata"><div><span>${n}</span></div></div></a></div></div>`).join("");
 const page_ = (light) => profilePage().replace(/(<div class="profile-communities"[^>]*><h2[^>]*>Communities<\/h2>)[\s\S]*?(<\/div><\/div>)\n<script>/, `$1<div style="display:flex;gap:12px;overflow:hidden">${communities}</div>$2\n<script>`)
+  .replace(/<h2[^>]*>Communities<\/h2>/, (h2) => `<a href="/communities/elsewhere" style="display:block;position:relative;margin-top:20px">${h2}</a>`) // as Roblox has it on other rows: a press on Sort must not open it
   .replace(`<div class="user-profile-header">`, `<div class="user-profile-header"><div class="user-profile-header-details-avatar-container" style="padding:8px"><div class="avatar avatar-card-fullbody" style="width:96px;height:96px;border-radius:50%;background:#7a869a"></div></div>`)
   .replace("</head>", light ? "<style>body{background:#fff!important;color:#202227!important}.radius-circle{background:#e3e5e8!important}</style></head>" : "</head>").replace("dark-theme", light ? "light-theme" : "dark-theme");
 const insight = (list) => ({ userInsights: [{ targetUser: String(THEM), profileInsights: list }] });
@@ -63,7 +64,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     await until(page, "the picture can be saved", () => save.isEnabled());
     await page.waitForTimeout(400); await shot(page, `picture-${name}`);
     const file = page.waitForEvent("download"); await press(save);
-    check(`${name}: saved under the name Roblox gives`, (await file).suggestedFilename() === `user${THEM}_full.png`, (await file).suggestedFilename()); await close();
+    check(`${name}: saved under the name Roblox gives`, (await file).suggestedFilename() === `user${THEM} avatar (full).png`, (await file).suggestedFilename()); await close();
     await open("3D avatar"); await until(page, "a model or a plain sentence", async () => await dialog.locator("canvas").count() || /\w/.test(await dialog.locator(".x-3d").innerText({ timeout: 500 }).catch(() => "")));
     await page.waitForTimeout(600);
     const three = await dialog.locator(".x-3d").evaluate((box) => { // sizes from the outside in: says which layer is empty
@@ -74,10 +75,13 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
 
     // communities: with the role lines of the neighbour in the tiles
     await page.locator(".profile-communities").scrollIntoViewIfNeeded();
-    const sort = page.locator("[data-rx=group-sort] button"), tiles = page.locator(".profile-communities #collection-carousel-item"); await sort.waitFor();
+    const sort = page.locator("[data-rx=group-sort] button[aria-haspopup]"), tiles = page.locator(".profile-communities #collection-carousel-item"); await sort.waitFor();
     const seen = () => tiles.evaluateAll((es) => es.map((e) => [e.getBoundingClientRect().left, e.querySelector("span:not([style])").textContent]).sort((p, q) => p[0] - q[0]).map((e) => e[1]).join()), dom = () => tiles.evaluateAll((es) => es.map((e) => e.querySelector("span:not([style])").textContent).join());
-    await press(sort); await press(page.getByRole("menuitemradio", { name: "A to Z" }).or(page.getByRole("menuitemcheckbox", { name: "A to Z" })).or(items.filter({ hasText: "A to Z" })).first());
-    await until(page, "sorted", async () => await seen() === "Alpha,Bravo,Charlie");
+    const says = async (order, names) => (await sort.innerText()).trim() === order && await seen() === names;
+    // the second round is another visit: the order picked in the first one is still on
+    await until(page, "the button shows the order that is on", () => light ? says("Name: A to Z", "Alpha,Bravo,Charlie") : says("Roblox order", "Bravo,Charlie,Alpha"));
+    await press(sort); await press(page.getByRole("menuitemcheckbox", { name: light ? "Name: Z to A" : "Name: A to Z" }));
+    await until(page, "sorted", () => light ? says("Name: Z to A", "Charlie,Bravo,Alpha") : says("Name: A to Z", "Alpha,Bravo,Charlie"));
     check(`${name}: Roblox's tiles did not move in the page`, await dom() === "Bravo,Charlie,Alpha");
     const spot = await page.evaluate(() => { const h = document.querySelector(".profile-communities h2").getBoundingClientRect(), s = document.querySelector("[data-rx=group-sort]").getBoundingClientRect(); return [h.top, h.bottom, s.top + s.height / 2]; });
     check(`${name}: Sort stands on the heading's line`, spot[2] >= spot[0] && spot[2] <= spot[1], spot);
@@ -109,6 +113,19 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     await b.set({ "profile.avatarDownload": true, "profile.passes": true, "profile.hiddenGames": true, "profile.links": true }); await page.close();
   });
 
+  await part("nobody sells a pass", async () => {
+    let go; const held = new Promise((ok) => { go = ok; }), games = Array.from({ length: 50 }, (_, i) => ({ id: 9100 + i, name: `Game ${i}` }));
+    const page = await b.page(`/users/${THEM}/profile`, page_(false), routes([], { [`https://games.roblox.com/v2/users/${THEM}/games*`]: { data: games, nextPageCursor: "p2" },
+      "https://apis.roblox.com/game-passes/v1/universes/*": async (q) => { const n = Number(/universes\/(\d+)/.exec(q.url())[1]) - 9100; if (n >= 12) await held; return n === 49 ? { status: 400, json: {} } : { json: { gamePasses: [] } }; } }));
+    await press(page.locator("[data-rx=explore]")); await press(page.locator("[role=menuitem]").filter({ hasText: "Passes" }));
+    const win = page.getByRole("dialog"), sort = win.getByRole("button", { name: /Price/ });
+    await until(page, "the count of the games it looked in", async () => await win.locator("[role=status]").innerText().catch(() => "") === "Looked in 12 of 50 games");
+    check("while it looks: a count, and the order can be picked", await sort.count() === 1); await shot(page, "passes-looking"); go();
+    await win.getByText("No passes for sale", { exact: true }).waitFor(); await page.waitForTimeout(500);
+    const words = await win.innerText(); check("no pass anywhere: it says where it looked, and there is nothing to sort", words.includes("Looked in the first 50 public games. There may be more. Roblox did not answer for 1 game.") && await sort.count() === 0, words);
+    await shot(page, "passes-none"); await page.close();
+  });
+
   await part("some off", async () => {
     await b.set({ "profile.avatar3d": false, "profile.passes": false, "profile.hiddenGames": false, "profile.links": false, "profile.status": false, "profile.sendTrade": false });
     const log = [], page = await b.page(`/users/${THEM}/profile`, page_(false), routes(log));
@@ -118,7 +135,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     await b.set({ "profile.avatarDownload": false }); await until(page, "all off: gone", async () => await page.locator("[data-rx=explore]").count() === 0);
     await b.set({ "profile.links": true }); const pill = page.locator("[data-rx=explore]"), menu = page.locator("[role=menuitem]"); await pill.waitFor(); check("links alone: the button is Explore", await pill.innerText() === "Explore");
     await b.ctx.grantPermissions(["clipboard-read", "clipboard-write"]); const pick = async (label) => { await press(pill); await press(menu.filter({ hasText: label })); };
-    await pick("Copy ID"); await page.getByText(`ID copied: ${THEM}`).waitFor(); check("the ID is on the clipboard", await page.evaluate(() => navigator.clipboard.readText()) === String(THEM));
+    await pick("Copy ID"); await page.getByText("Copied").waitFor(); check("the ID is on the clipboard", await page.evaluate(() => navigator.clipboard.readText()) === String(THEM));
     await b.ctx.route("https://www.rolimons.com/**", (r) => r.fulfill({ body: "ok" })); const tab = b.ctx.waitForEvent("page"); await pick("Rolimons"); check("Rolimons opens in a new tab", (await tab).url() === `https://www.rolimons.com/player/${THEM}`, (await tab).url()); await (await tab).close();
     // our value line is a link to Rolimons too: never both
     await page.evaluate(() => { const a = document.createElement("a"); a.dataset.rx = "rolimons"; document.body.append(a); }); await press(pill); await menu.first().waitFor(); check("no second way to Rolimons", (await menu.allInnerTexts()).map((t) => t.trim()).join() === "Inventory page,Favorites page,Copy ID", await menu.allInnerTexts()); await page.keyboard.press("Escape");

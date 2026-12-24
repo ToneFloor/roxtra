@@ -98,11 +98,11 @@ test("migration: the same result as 0.8.0 for every old state, and a second run 
   }
 });
 
-test("streamer mode hides the same things as 0.8.0", async () => {
+test("streamer mode hides the same things as 0.8.0, and in Recording every amount too", async () => {
   const old = await import("../fixtures/old-0.8.0.mjs"), { hides } = await load("core/privacy.ts");
   for (const mode of ["off", "recording", "streaming", "custom"]) for (const flip of [null, "robux", "ownName", "friends", "chat", "groups", "amounts", "trades", "servers", "personal", "roxtra"]) {
     const s = { ...old.DEFAULTS, "streamer.preset": mode, ...(flip ? { [`streamer.p.${flip}`]: false } : {}) };
     const parts = ["robux", "ownName", "friends", "chat", "groups", "amounts", "trades", "servers", "personal", "roxtra"];
-    assert.deepEqual(parts.filter((p) => hides(p, (id) => s[id])), parts.filter((p) => [...old.enabledParts(s)].includes(p)), `${mode} ${flip}`);
+    assert.deepEqual(parts.filter((p) => hides(p, (id) => s[id])), parts.filter((p) => [...old.enabledParts(s), ...(mode === "recording" ? ["amounts"] : [])].includes(p)), `${mode} ${flip}`);
   }
 });

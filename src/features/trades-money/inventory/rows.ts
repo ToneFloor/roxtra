@@ -1,4 +1,5 @@
 // The rows of the inventory panel: reading, prices, search, sort, the hidden items and the CSV. No DOM, no requests.
+import { byName } from "../../../core/format";
 import { csv } from "../money/csv";
 import type { Order } from "./categories";
 
@@ -54,24 +55,27 @@ export const normaliseInventory = (list: readonly RawInv[], limited = false, sta
   };
 });
 
-/** Off-sale items come back with price 0, so the flag decides. An off-sale Limited can still be resold. */
-function priceOf(d: Detail, limited: boolean): number | null {
-  const off = d.isOffSale === true || /off\s*sale/i.test(d.priceStatus ?? "");
-  const resale = limited ? above0(d.lowestResalePrice) ?? above0(d.lowestPrice) : null;
-  return resale ?? (off ? null : num(d.price) ?? (limited ? null : num(d.lowestPrice)));
+/** What nobody sells comes back with price 0, so the flag decides. An off-sale Limited can still be resold; without resellers its lowest price is an old one, or 0. */
+function priceOf(d: Detail, limited: boolean): Pick<Row, "price" | "offSale"> {
+  const off = d.isOffSale === true || /off\s*sale|no\s*resellers/i.test(d.priceStatus ?? "");
+  const none = limited && (d.lowestResalePrice === 0 || /no\s*resellers/i.test(d.priceStatus ?? ""));
+  const resale = limited ? above0(d.lowestResalePrice) ?? (none ? null : above0(d.lowestPrice)) : null;
+  const gone = off || (none && !above0(d.price) && !/^free$/i.test(d.priceStatus ?? ""));
+  const price = resale ?? (gone ? null : num(d.price) ?? (limited ? null : num(d.lowestPrice)));
+  return { price, offSale: price === null && (off || none) };
 }
 export const normaliseFavorites = (list: readonly RawFav[], start = 0): Row[] => unique(list, start, (r) => {
   const assetId = above0(r?.id);
   if (assetId === null) return null;
-  const limited = isLimitedFlags(r.itemRestrictions), price = priceOf(r, limited);
-  return { key: `a${assetId}`, assetId, userAssetId: null, name: named(r.name, assetId), at: time(r.itemCreatedUtc), serial: null, stock: null, rap: null, price, offSale: price === null, limited, held: false, creator: r.creatorName ?? "" };
+  const limited = isLimitedFlags(r.itemRestrictions);
+  return { key: `a${assetId}`, assetId, userAssetId: null, name: named(r.name, assetId), at: time(r.itemCreatedUtc), serial: null, stock: null, rap: null, ...priceOf(r, limited), limited, held: false, creator: r.creatorName ?? "" };
 });
-/** New rows. Without an answer from the catalog a row stays as it is: unknown, not "off sale". */
+/** New rows. Where the catalog says nothing about the price, a row keeps what it had: unknown, not "off sale". */
 export const mergeDetails = (rows: readonly Row[], details: ReadonlyMap<number, Detail>): Row[] => rows.map((r) => {
   const d = details.get(r.assetId);
   if (!d) return r;
-  const limited = r.limited || isLimitedFlags(d.itemRestrictions), price = priceOf(d, limited);
-  return { ...r, limited, price, offSale: price === null, creator: r.creator || (d.creatorName ?? "") };
+  const limited = r.limited || isLimitedFlags(d.itemRestrictions), now = priceOf(d, limited);
+  return { ...r, limited, ...(now.price !== null || now.offSale ? now : {}), creator: r.creator || (d.creatorName ?? "") };
 });
 
 /** Every word must be in the name, creator, id or serial. */
@@ -97,7 +101,7 @@ export function sortRows(rows: readonly Row[], key: SortKey): Row[] {
   };
   const cmp: Record<SortKey, (a: Row, b: Row) => number> = {
     api: () => 0, newest: by((r) => r.at, -1), oldest: by((r) => r.at, 1), priceAsc: by((r) => r.price, 1), priceDesc: by((r) => r.price, -1),
-    rapDesc: by((r) => r.rap, -1), valueDesc: by((r) => r.value || null, -1), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+    rapDesc: by((r) => r.rap, -1), valueDesc: by((r) => r.value || null, -1), name: (a, b) => byName(a.name, b.name),
   };
   return [...rows].sort((a, b) => cmp[key](a, b) || a.order - b.order);
 }
@@ -112,12 +116,6 @@ export function totals(rows: readonly Row[]): Totals {
 /** Items hidden on this device, per account. */
 export const ARCHIVE_CAP = 5000;
 export const parseArchive = (v: unknown): number[] => [...new Set(Array.isArray(v) ? v.filter((x): x is number => Number.isSafeInteger(x) && x > 0) : [])];
-/** A full list refuses: the same list comes back. Nothing is ever dropped to make room. */
-export function toggleArchive(list: number[], id: number): number[] {
-  if (!Number.isSafeInteger(id) || id <= 0) return list;
-  if (list.includes(id)) return list.filter((x) => x !== id);
-  return list.length < ARCHIVE_CAP ? [...list, id] : list;
-}
 
 export const CSV_HEADER = ["Name", "Asset ID", "User asset ID", "Serial", "Stock", "Date (UTC)", "Price (Robux)", "RAP", "Limited", "On hold", "Creator", "Archived"];
 export const toCsv = (rows: readonly Row[], archived: ReadonlySet<number> = new Set()): string => csv([CSV_HEADER, ...rows.map((r) =>

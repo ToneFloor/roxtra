@@ -49,7 +49,7 @@ test("likeRatio, ratioText, totals", () => {
   assert.equal(C.likeRatio(0, 0), null);
   assert.equal(C.likeRatio(3, 1), 0.75);
   assert.equal(C.likeRatio(-5, 5), 0, "negatives count as 0");
-  assert.equal(C.ratioText(null), "-");
+  assert.equal(C.ratioText(null), "?");
   assert.equal(C.ratioText(0.75), "75%");
   assert.equal(C.ratioText(0.98765), "98.8%");
   const t = C.totals([
@@ -74,11 +74,7 @@ test("sortGames", () => {
 });
 
 test("number formatting", () => {
-  assert.equal(C.compact(0), "0"); assert.equal(C.compact(999), "999"); assert.equal(C.compact(1234), "1.2K");
-  assert.equal(C.compact(999_999), "1M"); assert.equal(C.compact(1_250_000_000), "1.3B"); assert.equal(C.compact(2000), "2K");
-  assert.equal(C.compact(-1500), "-1.5K"); assert.equal(C.compact(NaN), "0");
-  assert.equal(C.full(1234567), "1,234,567"); assert.equal(C.full(Infinity), "0");
-  assert.equal(C.robux(1500), "R$ 1,500"); assert.equal(C.robux(-20), "-R$ 20");
+  assert.deepEqual([1, 0, 1250, null].map((n) => C.counted(n, "visit")), ["1 visit", "0 visits", "1.2K visits", "? visits"]);
   assert.match(C.day(Date.UTC(2026, 0, 15, 12)), /^2026-01-1[45]$/);
 });
 
@@ -117,7 +113,7 @@ test("hidden games and place visits", () => {
   assert.deepEqual(ids("ratio"), [4, 1, 2, 3]);
   assert.deepEqual(ids("likes"), [2, 1, 4, 3]);
   assert.deepEqual(ids("players"), [3, 1, 4, 2]);
-  assert.equal(g.ratioText(g.likeRatio(1, 2)), "33.3%"); assert.equal(g.ratioText(g.likeRatio(0, 0)), "-", "no votes is not 0% liked (old bug 15)");
+  assert.equal(g.ratioText(g.likeRatio(1, 2)), "33.3%"); assert.equal(g.ratioText(g.likeRatio(0, 0)), "?", "no votes is not 0% liked (old bug 15)");
 });
 
 test("a failed details request gives unknown, not 0, and no extra requests (old bugs 10 and 11)", () => {
@@ -128,7 +124,6 @@ test("a failed details request gives unknown, not 0, and no extra requests (old 
   assert.deepEqual([t.playing, t.visits, t.favorites, t.ratio], [null, 7, null, null]);
   assert.equal(g.unread(games), 2);
   assert.deepEqual(g.noFavorites([], []), [], "only ids whose details arrived are asked again");
-  assert.equal(n.known(null), "–");
   assert.ok(g.gamesCsv(games).split("\r\n")[1].startsWith("1,,A,,,,,,,"), "unknown is an empty cell");
   assert.deepEqual(g.sortGames([...games], "visits", 1).map((x) => x.universeId), [2, 1], "unknown last, also upwards");
 });

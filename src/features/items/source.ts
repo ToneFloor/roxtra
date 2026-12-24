@@ -41,7 +41,7 @@ export async function sourceOf(life: Life, item: ItemRef, k: Kind, mode: Mode, v
   if (mode === "me") {
     const mine = await me(), on = buildItemAvatar(mine, { id: item.id, assetTypeId: k.type });
     if (!on) throw new Cannot(NONE);
-    return { src: renderBody(on), note: mine.assets?.some((a) => a.id === item.id) ? "You are already wearing this item." : "" };
+    return { src: renderBody(on), note: mine.assets?.some((a) => a.id === item.id) ? "You have this on." : "" };
   }
   const own = needsBody(k.type) ? null : await model(life, item.id);
   if (own) return { src: own, note: "" };

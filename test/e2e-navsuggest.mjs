@@ -94,7 +94,7 @@ try {
   page.on("requestfailed", (r) => { if (r.url().includes("searchQuery=slow")) calls.omniAborted++; });
   const scripts = new Set(); page.on("request", (r) => { if (r.url().startsWith("chrome-extension://")) scripts.add(r.url().split("/").pop()); });
   /** Its own file, or a pack of the page that carries it. */
-  const loaded = (name) => [...scripts].some((f) => f === `${name.replace("/", "-")}.js` || f.startsWith("pack-") && fs.readFileSync(path.join(EXT, "f", f), "utf8").includes(`"${name}":`));
+  const F = fs.readdirSync(EXT).find((d) => /^f\d/.test(d)), loaded = (name) => [...scripts].some((f) => f === `${name.replace("/", "-")}.js` || f.startsWith("pack-") && fs.readFileSync(path.join(EXT, F, f), "utf8").includes(`"${name}":`));
   const step = steps(check, () => page), box = page.locator("#navbar-search-input");
   await page.goto("https://www.roblox.com/upgrades/robux", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(800);
@@ -184,7 +184,7 @@ try {
     await page.screenshot({ path: path.join(OUT, "navsuggest-dark.png"), clip: { x: 0, y: 0, width: 860, height: 620 } });
   });
   await step("Power Search", async () => {
-    // "Open in Power Search" row (search.navPower, RoGold #59 Power Search Dropdown): last row, keyboard-reachable, opens Power Search with the text
+    // "Open in Power Search" row (search.navPower): last row, keyboard-reachable, opens Power Search with the text
     await soon(to(ITEM)); // the slowest source: the list is complete
     const foot = { last: (await power.count()) === 1 && (await kinds()).length > 1, text: await opts.last().textContent() };
     check("Power Search row is the last suggestion row", foot?.last && /Open in Power Search/.test(foot.text), JSON.stringify(foot));

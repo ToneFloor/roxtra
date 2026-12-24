@@ -1,74 +1,90 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
-// Bulk unblock, the thinking part: reading the blocked list, unblocking one person at a time, and what may be claimed afterwards.
+// CHANGES THE ACCOUNT: the rules for unblocking several people. Reads Roblox's list, sends one after the other, and says what is known afterwards. No page here.
 import { bulk } from "../../../core/bulk";
+import { many } from "../../../core/format";
 import type { Life, Outcome } from "../../../core/net";
 import { id, obj } from "../parse.shared";
 
-export const PAGE_SIZE = 50, DELAY_MS = 400;
-/** 10,000 people. A list that goes in circles stops earlier. */
-export const MAX_PAGES = 200;
+export const PAGE_SIZE = 50; // the most that is known to work
+export const MAX_PAGES = 200; // 10,000 people
+export const DELAY_MS = 350;
+const ENDS: ReadonlySet<number> = new Set([401, 403]); // everybody after would get the same answer
 
-const idsIn = (list: readonly unknown[]): number[] => list.flatMap((x) => id(obj(x) ? obj(x)?.["userId"] ?? obj(x)?.["id"] : x) ?? []);
-/** User ids from a list of ids or people; null when it is no list. */
-export const parseIds = (v: unknown): number[] | null => Array.isArray(v) ? idsIn(v) : null;
+/** An entry is an id or a person. */
+const idOf = (v: unknown): number | null => typeof v === "object" ? id(obj(v)?.["userId"] ?? obj(v)?.["id"]) : id(v);
+export const parseIds = (v: unknown): number[] | null => Array.isArray(v) ? v.flatMap((x) => idOf(x) ?? []) : null;
+
 export type BlockedPage = { ids: number[]; cursor: string | null };
-/** One page of the list. Roblox never wrote down the field names, so every spelling seen so far counts. null: this is not such a page. */
+/** null when anything in it can't be read: half a page would let someone look unblocked. */
 export function parseBlockedPage(v: unknown): BlockedPage | null {
-  const outer = obj(v), inner = obj(outer?.["data"]);
-  for (const o of [inner, outer]) {
-    const list = o?.["blockedUserIds"] ?? o?.["blockedUsers"] ?? o?.["data"];
-    if (!Array.isArray(list)) continue;
-    const ids = idsIn(list), next = [o, outer].flatMap((x) => [x?.["cursor"], x?.["nextPageCursor"], x?.["nextCursor"]]).find((c) => c !== undefined && c !== null);
-    return ids.length !== list.length || (next !== undefined && typeof next !== "string") ? null : { ids, cursor: next || null }; // half a page is no page
-  }
-  return null;
+  const top = obj(v), boxes = [obj(top?.["data"]), top], all = (keys: string[]) => boxes.flatMap((b) => keys.map((k) => b?.[k]));
+  const lists = all(["blockedUserIds", "blockedUsers", "data"]).filter((x) => Array.isArray(x)), entries: unknown[] = lists.flat();
+  const ids = parseIds(entries) ?? [], cursors = all(["cursor", "nextPageCursor", "nextCursor"]).filter((c) => c !== undefined && c !== null && c !== "");
+  if (!lists.length || ids.length !== entries.length || cursors.some((c) => typeof c !== "string")) return null;
+  return { ids: [...new Set(ids)], cursor: (cursors[0] as string | undefined) ?? null };
 }
 
 export type BlockedList = { ids: number[]; complete: boolean };
-/** Everybody on the list. null: not even the first page could be read. `complete` false: there may be more. */
+/** null: not even the first page. `complete` only when Roblox said that there is no more. */
 export async function readBlockedList(page: (cursor: string) => Promise<unknown>, max = MAX_PAGES): Promise<BlockedList | null> {
-  const ids = new Set<number>(), been = new Set<string>();
-  for (let n = 0, cursor = ""; n < max; n++) {
-    const p = parseBlockedPage(await page(cursor).catch(() => null));
-    if (!p) return n ? { ids: [...ids], complete: false } : null;
-    for (const x of p.ids) ids.add(x);
-    if (!p.cursor) return { ids: [...ids], complete: true };
-    if (been.has(p.cursor)) break;
-    been.add(cursor = p.cursor);
+  const ids = new Set<number>(), asked = new Set<string>();
+  let cursor: string | null = "", complete = false;
+  while (cursor !== null && asked.size < max && !asked.has(cursor)) {
+    asked.add(cursor);
+    let got: BlockedPage | null = null;
+    try { got = parseBlockedPage(await page(cursor)); } catch { /* lost: as good as unreadable */ }
+    if (!got) { if (asked.size === 1) return null; break; }
+    for (const n of got.ids) ids.add(n);
+    cursor = got.cursor; complete = cursor === null;
   }
-  return { ids: [...ids], complete: false };
+  return { ids: [...ids], complete };
 }
-/** Who is really gone from the list. null: the new list has holes, so nothing may be claimed. */
+
+/** Who of `asked` is gone from the list that was read afterwards. null: that list can't tell. */
 export function diffAfter(asked: readonly number[], after: BlockedList | null): { unblocked: number[]; stillBlocked: number[] } | null {
   if (!after?.complete) return null;
-  const now = new Set(after.ids);
-  return { unblocked: asked.filter((x) => !now.has(x)), stillBlocked: asked.filter((x) => now.has(x)) };
+  const on = new Set(after.ids), sides = { unblocked: [] as number[], stillBlocked: [] as number[] };
+  for (const n of asked) sides[on.has(n) ? "stillBlocked" : "unblocked"].push(n);
+  return sides;
 }
-/** The people a confirm names and a run acts on: chosen and really on the list, in its order. */
-export const resolveSelection = <T extends { id: number }>(list: readonly T[], chosen: Iterable<number>): T[] => { const set = new Set(chosen); return list.filter((p) => set.has(p.id)); };
+
+export function resolveSelection<T extends { id: number }>(list: readonly T[], chosen: Iterable<number>): T[] {
+  const open = new Set(chosen);
+  return list.filter(({ id }) => open.delete(id)); // true only the first time, so nobody is in it twice
+}
 
 export type State = "waiting" | "working" | "done" | "failed" | "skipped";
 export type RunResult = { done: number[]; failed: { id: number; status: number }[]; skipped: number[] };
-/** One person at a time, through the core's one runner. It ends when `life` ends, and when Roblox says "logged out" or "not allowed": every next
- *  one would fail too. "skipped": never sent. null: another run is still going. */
-export async function runBulkUnblock(life: Life, as: number, who: readonly number[], act: (id: number) => Promise<Outcome<unknown>>, onStatus: (id: number, s: State, info?: string) => void = () => {}, gap = DELAY_MS): Promise<RunResult | null> {
-  const list = [...new Set(who)], out: RunResult = { done: [], failed: [], skipped: [] }, end = new AbortController(), signal = AbortSignal.any([life.signal, end.signal]);
+
+/** Without an outcome, or refused by our own check before it left: never sent. */
+const stateOf = (o: Outcome<unknown> | undefined): "done" | "failed" | "skipped" =>
+  !o || (o.state === "refused" && (o.why === "cancelled" || o.why === "account" || o.why === "unchecked")) ? "skipped" : o.state === "done" ? "done" : "failed";
+
+export async function runBulkUnblock(life: Life, as: number, who: readonly number[], act: (id: number) => Promise<Outcome<unknown>>, onStatus?: (id: number, s: State, info?: string) => void, gap = DELAY_MS): Promise<RunResult | null> {
+  const all = [...new Set(who)], over = new AbortController();
   let now = 0;
-  const got = await bulk({ signal }, list, (p) => { now = p; onStatus(p, "working"); return act(p); }, { as, gap,
-    onWait: (s) => onStatus(now, "working", `Roblox asked to slow down. Waiting ${Math.round(s)} s`),
+  const sent = await bulk({ signal: AbortSignal.any([life.signal, over.signal]) }, all, (n) => { now = n; onStatus?.(n, "working"); return act(n); }, {
+    as, gap,
+    onWait: (s) => onStatus?.(now, "working", `Roblox asks to wait ${many(Math.ceil(s), "second")}`),
     onResult: ({ item, outcome: o }) => {
-      if (o.state === "done") out.done.push(item); else out.failed.push({ id: item, status: o.status });
-      onStatus(item, o.state === "done" ? "done" : "failed");
-      if (o.state === "refused" && (o.status === 401 || o.status === 403)) end.abort();
-    } });
-  if (!got) return null;
-  const sent = new Set(got.map((r) => r.item));
-  for (const p of list) if (!sent.has(p)) { out.skipped.push(p); onStatus(p, "skipped"); }
-  return out;
+      onStatus?.(item, stateOf(o));
+      if (o.state === "refused" && ENDS.has(o.status)) over.abort();
+    },
+  });
+  if (!sent) return null;
+  const got = new Map(sent.map((r) => [r.item, r.outcome])), r: RunResult = { done: [], failed: [], skipped: [] };
+  for (const n of all) {
+    const o = got.get(n), s = stateOf(o);
+    if (s === "failed") r.failed.push({ id: n, status: o && o.state !== "done" ? o.status : 0 }); else r[s].push(n);
+    if (!o) onStatus?.(n, "skipped");
+  }
+  return r;
 }
-/** Why a run ended before its last person, or null. */
-export const stopReason = (r: RunResult, why: "you" | "account" | null): string | null => {
-  const s = r.failed.at(-1)?.status;
-  return why === "you" ? "You stopped it." : why === "account" ? "Your Roblox account changed, so ROXTRA stopped."
-    : s === 401 ? "Roblox says you are logged out, so ROXTRA stopped." : s === 403 ? "Roblox did not allow it, so ROXTRA stopped." : null;
-};
+
+/** Why the run ended early. It says "stopped" only when `skipped` holds somebody: give it only those the stop left out. */
+export function stopReason(r: RunResult, why: "you" | "account" | null): string | null {
+  const left = r.skipped.length > 0, said = (status: number) => r.failed.some((f) => f.status === status), stopped = (text: string) => left ? `Stopped early. ${text}` : text;
+  if (why === "you") return left ? "You stopped it before everybody was sent." : "When you pressed Stop, nobody else was left.";
+  if (why === "account") return stopped("You're no longer signed in to the same account. Reload the page.");
+  if (said(401)) return stopped("Roblox says you're logged out.");
+  return said(403) ? stopped("Roblox didn't allow it.") : null;
+}

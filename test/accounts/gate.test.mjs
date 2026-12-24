@@ -26,14 +26,16 @@ const on = {};
 Object.assign(globalThis, { Element, KeyboardEvent: class {}, addEventListener: (t, f) => { on[t] = f; },
   document: { documentElement: { lang: "en" }, querySelector: () => gear, getElementById: (id) => (id === "radix-1" ? menu : null) } });
 let opened = 0, back;
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// What the gate does "a moment later" runs in later(), step by step: a busy computer cannot change the outcome.
+const late = [], after = (_, run) => { late.push(run); };
+const later = async () => { for (let i = 0; i < 12; i++) { await new Promise(setImmediate); for (const run of late.splice(0)) run(); } };
 
 let n = 0;
 // The core loads this feature only while the setting is on, and only when its files load; until then there is no listener at all.
 async function start({ enabled = true, module = true } = {}) {
   globalThis.window = globalThis; globalThis.chrome = { runtime: { id: "x" } };
   opened = 0; back = null; for (const t in on) on[t] = () => {};
-  if (enabled && module) gate({ on: (_, type, run) => { on[type] = run; }, after: (ms, run) => setTimeout(run, ms), undo() {} }, async () => (trigger) => { opened++; back = trigger; return () => {}; });
+  if (enabled && module) gate({ on: (_, type, run) => { on[type] = run; }, after, undo() {} }, async () => (trigger) => { opened++; back = trigger; return () => {}; });
 }
 const item = new Element("Switch Accounts", { role: "menuitem" });
 const logout = new Element("Logout", { role: "menuitem" });
@@ -51,19 +53,19 @@ const press = (type, extra = {}) => {
 // 1. normal: the press and the click it turns into are both taken, and ONE window opens
 await start();
 assert.equal(press("pointerup"), true); assert.equal(press("click"), true, "the click after the press must not reach Roblox either");
-await wait(120); assert.equal(opened, 1, "one window, not two");
+await later(); assert.equal(opened, 1, "one window, not two");
 assert.equal(back, gear);
-assert.equal(press("click"), true); await wait(120); assert.equal(opened, 1, "already open: no second window");
+assert.equal(press("click"), true); await later(); assert.equal(opened, 1, "already open: no second window");
 
 // The event may start on the chevron or decorative layer. Focus belongs to the button.
 await start();
 assert.equal(press("pointerup", { target: icon }), true, "nested sidebar press opens the chooser");
 assert.equal(press("click", { target: arrow }), true);
-await wait(120); assert.equal(opened, 1); assert.equal(back, arrow);
+await later(); assert.equal(opened, 1); assert.equal(back, arrow);
 for (const key of ["Enter", " "]) {
   await start();
   assert.equal(press("keydown", { key, target: arrow }), true);
-  await wait(120); assert.equal(opened, 1); assert.equal(back, arrow);
+  await later(); assert.equal(opened, 1); assert.equal(back, arrow);
 }
 await start();
 for (const change of [{ sidebar: false }, { label: "More" }, { label: null }, { chevron: false }, { parentElement: null }, { disabled: true }])
@@ -72,25 +74,25 @@ assert.equal(press("keydown", { key: "Escape", target: arrow }), false);
 assert.equal(press("pointerup", { button: 2, target: icon }), false);
 assert.equal(press("click", { isTrusted: false, target: icon }), false);
 assert.equal(press("click", { target: new Element("", { ...arrow, label: "Changer de compte" }) }), true);
-await wait(120); assert.equal(opened, 1);
+await later(); assert.equal(opened, 1);
 
 // 2. setting off, or a script-made click: Roblox's own entry runs
-await start({ enabled: false }); assert.equal(press("click"), false); await wait(120); assert.equal(opened, 0);
+await start({ enabled: false }); assert.equal(press("click"), false); await later(); assert.equal(opened, 0);
 assert.equal(press("click", { target: icon }), false);
 await start(); assert.equal(press("click", { isTrusted: false }), false); assert.equal(press("click", { target: new Element("Logout") }), false);
 
 // 3. the window module failed to load: nothing could open, so Roblox's switcher must run (fails on a swallowed click)
 await start({ module: false });
 assert.equal(press("click", { target: icon }), false);
-assert.equal(press("click"), false, "dead click: taken although the window cannot open"); await wait(120); assert.equal(opened, 0);
+assert.equal(press("click"), false, "dead click: taken although the window cannot open"); await later(); assert.equal(opened, 0);
 // The gate is there, but the window's own file does not load. Fails if the press is lost, or if the gear menu is closed and opened instead.
 const broken = await load("features/accounts/window/switcher.feature.ts", { stub: { "features/accounts/window/window": 'throw new Error("gone"); export const open = null;' } });
 await start({ module: false });
-broken.start({ on: (_, type, run) => { on[type] = run; }, after: (ms, run) => setTimeout(run, ms), undo() {}, each() {} });
+broken.start({ on: (_, type, run) => { on[type] = run; }, after, undo() {}, each() {} });
 let native = [];
 for (const [name, el] of Object.entries({ item, arrow, gear })) el.click = () => native.push(name);
 for (const [name, target] of [["item", item], ["arrow", arrow], ["item", item]]) {
-  native = []; assert.equal(press("pointerup", { target }), true); assert.equal(press("click", { target }), true); await wait(120);
+  native = []; assert.equal(press("pointerup", { target }), true); assert.equal(press("click", { target }), true); await later();
   assert.deepEqual(native, [name], "Roblox's own switcher opens, once, and the gear menu is left alone");
 }
 for (const el of [item, arrow, gear]) delete el.click;
@@ -98,7 +100,7 @@ for (const el of [item, arrow, gear]) delete el.click;
 // 4. the extension was reloaded under this tab (orphaned content script: chrome.runtime.id is gone)
 await start(); delete globalThis.chrome.runtime.id;
 assert.equal(press("click", { target: icon }), false);
-assert.equal(press("click"), false, "dead click after an extension update"); await wait(120); assert.equal(opened, 0);
+assert.equal(press("click"), false, "dead click after an extension update"); await later(); assert.equal(opened, 0);
 // 5. M2 (security report 2026-12-19): only Roblox's item inside the OPEN gear menu, and only when visible. Each line fails before
 // the fix, where any element whose text was "Switch Accounts" was taken (a page script's invisible look-alike under the cursor).
 await start();
@@ -108,8 +110,8 @@ gear.state = "closed"; assert.equal(press("click"), false, "the gear menu is not
 item.role = "button"; assert.equal(press("click"), false, "not a menu item"); item.role = "menuitem";
 item.hidden = true; assert.equal(press("click"), false, "an invisible item (opacity 0 / visibility hidden)"); item.hidden = false;
 assert.equal(press("click", { target: new Element("", { ...arrow, hidden: true }) }), false, "an invisible sidebar arrow");
-await wait(120); assert.equal(opened, 0);
-assert.equal(press("click"), true, "the real item still works"); await wait(120); assert.equal(opened, 1);
+await later(); assert.equal(opened, 0);
+assert.equal(press("click"), true, "the real item still works"); await later(); assert.equal(opened, 1);
 
 // Other languages: the arrow by its place, never a second button beside it.
 const row = { querySelector: (sel) => sel === "button" ? german : sel.includes("/profile") }, german = new Element("", { ...arrow, label: "Konto wechseln", parentElement: row });

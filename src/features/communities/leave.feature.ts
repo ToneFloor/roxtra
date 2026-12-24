@@ -10,7 +10,7 @@ export const start: Start = (ctx) => {
   const me = viewer();
   if (!me || !isListPath(location.pathname)) return;
   const host = h("div", { id: "rx-gx-leave", "data-rx-row": "1", style: { padding: "8px" } });
-  const open = button({ label: "Leave communities…", size: "s", wide: true, onPress: () => import("./leave-window").then((m) => { if (!ctx.signal.aborted) m.show(ctx, me); }) });
+  const open = button({ label: "Leave communities", size: "s", wide: true, onPress: () => import("./leave-window").then((m) => { if (!ctx.signal.aborted) m.show(ctx, me); }) });
   mount(host, { signal: ctx.signal, closed: true }).box.append(open.el);
   ctx.place(host, { at: SIDE, where: "first" });
 };

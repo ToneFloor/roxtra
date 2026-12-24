@@ -4,6 +4,7 @@
 // of the switch differ in where the title, the menu rows and the card are, or in how they look.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { press } from "../look/page.mjs"; // waits until it has faded in: before that a press does not count
 import { ACCOUNT, LAYOUT, TABS } from "./account.mock.mjs";
 
 const b = await openBrowser();
@@ -11,7 +12,7 @@ const b = await openBrowser();
 for (let i = 0, t; i < 80 && !t; i++) { t = b.ctx.pages().find((x) => /options\.html/.test(x.url())); await (t ? t.close() : new Promise((r) => setTimeout(r, 100))); }
 const stored = () => b.worker.evaluate(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {});
 try {
-  const files = []; b.ctx.on("request", (r) => { const f = r.url().split("/f/")[1]; if (f && r.url().startsWith("chrome-extension:")) files.push(f); });
+  const files = []; b.ctx.on("request", (r) => { const f = r.url().split(/\/f[\d.]+\//)[1]; if (f && r.url().startsWith("chrome-extension:")) files.push(f); });
   const p = await b.page("/my/account", ACCOUNT), row = (id) => p.locator(`#roxtra-panel [data-id="${id}"]`), sw = (id) => row(id).locator("[role=switch]");
   await p.locator("#roxtra-panel #bar").waitFor();
   assert.deepEqual([...new Set(files.filter((f) => /settings/.test(f)))], [], "the header comes with the page, the rest waits");
@@ -21,7 +22,7 @@ try {
   await p.locator("#roxtra").click(); await sw("peek.enabled").waitFor();
   assert.ok(await p.locator("#draft").isHidden(), "Roblox's form is hidden, not removed");
   assert.equal(await p.locator("#roxtra").getAttribute("aria-pressed"), "true");
-  await sw("peek.enabled").click(); await p.waitForTimeout(300);
+  await press(sw("peek.enabled")); for (let i = 0; i < 50 && !("peek.enabled" in await stored()); i++) await p.waitForTimeout(100);
   assert.deepEqual(await stored(), { "peek.enabled": false }, "one changed value is stored, no defaults");
 
   // hostile page: made-up events change nothing
@@ -38,7 +39,7 @@ try {
   assert.deepEqual(await p.locator("#site-results button").allTextContents(), ["Privacy & content restrictions"]);
   await p.locator("#q").fill("quick buy"); await p.waitForTimeout(400);
   assert.equal(await row("catalog.quickBuy").count(), 0, "account actions are not offered");
-  assert.match(await p.locator("#root").textContent(), /in full ROXTRA settings/);
+  assert.match(await p.locator("#root").textContent(), /in All settings/);
   await p.locator("#q").fill("privacy"); await p.locator("#site-results button").first().click();
   assert.equal(await p.evaluate(() => location.hash), "#!/privacy");
   assert.equal(await p.locator("#draft").inputValue(), "half typed");
@@ -49,9 +50,7 @@ try {
   assert.equal(await p.locator("#roxtra-panel").count(), 1); assert.equal(await p.locator("#root h1").textContent(), "Your changes");
   assert.equal(await p.locator(".rx-section-icon").count(), TABS.length);
   await row("peek.enabled").getByRole("button", { name: /^Reset/ }).click(); await p.waitForTimeout(400);
-  assert.equal((await stored())["peek.enabled"], false, "the first press only asks");
-  await p.getByRole("button", { name: "Reset", exact: true }).click(); await p.waitForTimeout(400);
-  assert.deepEqual((await stored())["peek.enabled"] ?? true, true);
+  assert.deepEqual((await stored())["peek.enabled"] ?? true, true, "a reset is done at once, with an Undo");
   await p.getByRole("button", { name: "Undo" }).click(); await p.waitForTimeout(400);
   assert.equal((await stored())["peek.enabled"], false);
 

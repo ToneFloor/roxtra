@@ -11,6 +11,11 @@ const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, {
 const ctx = await launchTempContext("rx-ix-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const { check, step, part, go, results, errs } = live(ctx);
+// Roblox answers 429 to a computer that opens a few pages in a row, and this script opens the same four pages thirteen times.
+// So each page comes live once and is given again from here after that, like the game page in e2e-servers.mjs. Its scripts and all data stay live.
+const kept = new Map(), PAGES = /^https:\/\/www\.roblox\.com\/(catalog|bundles)\b/;
+ctx.on("response", async (r) => { if (r.status() === 200 && !kept.has(r.url()) && PAGES.test(r.url()) && r.request().isNavigationRequest()) { const html = await r.text().catch(() => ""); if (html) kept.set(r.url(), html); } });
+await ctx.route(PAGES, (r) => { const html = r.request().isNavigationRequest() && kept.get(r.request().url()); return html ? r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }) : r.fallback(); });
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "x-csrf-token", "content-type": "application/json" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
@@ -63,7 +68,7 @@ await part("a Limited, signed out", async (page) => {
   const base = Number((await tip.innerText()).replace(/\D/g, ""));
   const amounts = (await sell(page)).match(/R\$ [\d,]+/g).map(v => Number(v.replace(/\D/g, "")));
   const [net, fee] = amounts.slice(-2);
-  check("fee calculator floors proceeds and adds back to lowest resale", base > 0 && net === Math.floor(base * 0.7) && net + fee === base, amounts);
+  check("fee calculator floors proceeds and adds back to lowest resale", base > 0 && net === Math.floor(base * 70 / 100) && net + fee === base, amounts);
   const price = page.locator(`${CARD} .sell input`);
   await price.fill("1,584");
   check("calculator: 1,584 -> R$ 1,108", await soon(async () => (await sell(page)).includes("You receive R$ 1,108"), 3000), await sell(page));
@@ -105,7 +110,7 @@ await part("recently viewed", async (pr) => {
   await step("Remove and Clear", async () => {
   await press(pr, button(pr, /^Remove from the list$/).first());
   check("remove button drops an entry from the list and from storage", await soon(async () => (await seen.count()) === 1 && ((await getRecent())["10"] ?? []).length === 1, 3000));
-  await press(pr, button(pr, "Clear history"));
+  await press(pr, button(pr, "Clear history")); await yes(pr).click();
   await soon(async () => ((await getRecent())["10"] ?? []).length === 0, 3000);
   const after = await getRecent();
   check("clear history empties account 10's storage only (77 and anon untouched)", (after["10"] ?? []).length === 0 && after["77"]?.[0]?.name === "Secret77 Hat" && after.anon?.[0]?.name === "Old Anon Hat", JSON.stringify(after));
@@ -116,25 +121,24 @@ await part("recently viewed", async (pr) => {
 await part("a bundle", async (page) => {
   await go(page, "/bundles/192/Korblox-Deathspeaker");
   await reveal(page);
-  await cellsIn(page);
-  // not a Limited, so not resellable: no "If you sell at" calculator (owner 2026-12-19); the "You receive" fee cell stays
-  check("bundle page: strip + fee cell, no sell calculator, no 'comes in' row", (await strip(page).getByText(/^Comes in \d+ bundle/).count()) === 0 && (await page.locator(`${CARD} input`).count()) === 0 && (await page.locator(FACT, { hasText: "You receive" }).count()) >= 1);
-  // RoGold "Bundle Item IDs" (shared/bundleids.ts): every item with its asset id, Copy all IDs
-  const ids = button(page, /^Items in this bundle \(\d+\)$/), bidOk = await ids.waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
+  // every item of the bundle with its id, and one button that copies them all
+  const ids = strip(page).locator(".split .k-ds > button"), bidOk = await ids.waitFor({ timeout: 25000 }).then(() => true).catch(() => false);
+  // not a Limited, so not resellable: no "If you sell at" calculator (owner 2026-12-19)
+  check("bundle page: no sell calculator, no 'You receive', no 'comes in' row", bidOk && (await strip(page).getByText(/^Comes in \d+ bundle|You receive/).count()) === 0 && (await page.locator(`${CARD} input`).count()) === 0);
   if (bidOk) {
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
-    await press(page, button(page, "Copy all IDs")); await strip(page).getByText("Copied", { exact: true }).waitFor({ timeout: 3000 }).catch(() => {});
+    await press(page, strip(page).locator(".split > .k-btn")); await strip(page).getByText("Copied", { exact: true }).waitFor({ timeout: 3000 }).catch(() => {});
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");
-    check("bundle page: Copy all IDs copies the asset IDs, list stays shut", /^\d+(, \d+)+$/.test(clip) && (await ids.getAttribute("aria-expanded")) === "false", clip);
+    check("bundle page: one press copies all asset IDs, list stays shut", /^\d+(\D+\d+)+$/.test(clip) && (await ids.getAttribute("aria-expanded")) === "false", clip);
     await press(page, ids); await page.locator(`${CARD} .ids > li`).first().waitFor({ timeout: 5000 }).catch(() => {});
     await strip(page).screenshot({ path: path.join(OUT, "itemextras-bundle-ids.png") });
   }
   const bidIds = await page.locator(`${CARD} .ids > li .num`).allTextContents(); // the list is drawn when it opens
-  check("bundle page: Items in this bundle lists each item with its ID", bidOk && bidIds.length >= 5 && bidIds.every((x) => /^\d+$/.test(x)), JSON.stringify(bidIds));
+  check("bundle page: the list shows each item with its ID", bidOk && bidIds.length >= 5 && bidIds.every((x) => /^\d+$/.test(x)), JSON.stringify(bidIds));
 
 });
 await part("the catalog, signed out", async (page) => {
-  // catalog landing (selector .catalog-results is from RoValra, unverified logged in)
+  // catalog landing (selector .catalog-results is unverified logged in)
   await go(page, "/catalog");
   await page.waitForTimeout(4000);
   check("catalog landing page (logged out): no recently viewed section", (await page.locator("#rx-recent").count()) === 0);
@@ -235,8 +239,8 @@ await part("a price at the floor, and a full history", async (page) => {
   await setRecent({ 10: Array.from({ length: 30 }, (_, i) => ({ id: 1000 + i, type: "Asset", name: "Seed " + i, price: 1, at: 1000 + i })) });
   await go(page, "/catalog/1028606/Red-Baseball-Cap");
   await reveal(page); await cellsIn(page);
-  await strip(page).getByText("Sells at the floor").first().waitFor({ timeout: 20000 });
-  check("price == floor says 'Sells at the floor'", true);
+  await strip(page).getByText("This costs exactly that").first().waitFor({ timeout: 20000 });
+  check("price == floor says 'This costs exactly that'", true);
   // a visit is saved when Roblox has drawn the heading, up to 6 s later
   await soon(async () => (await getRecent())["10"][0].id === 1028606, 8000);
   const capped = (await getRecent())["10"];
@@ -245,7 +249,7 @@ await part("a price at the floor, and a full history", async (page) => {
 });
 
 // ── Phase C (WP2): sale timer, owned price, RAP tip, friends who own it, sold-in games, Wear / Take off ──
-// the countdown floors (unit-tested: 3d 4h 59 s -> "3d 4h"), so 30 minutes of margin: exactly 2d 1h read "2d 0h" a moment later
+// the countdown floors, so some margin: exactly 2 days read "47 hours" a moment later
 const inTwoDays = new Date(Date.now() + 2 * 86400_000 + 3600_000 + 30 * 60_000).toISOString();
 const limited = (details) => ({ ...details, offSaleDeadline: inTwoDays, itemRestrictions: ["Collectible"], lowestResalePrice: 100, saleLocation: { saleLocationType: "ExperiencesDevApiOnly", universeIds: [55] } });
 await part("facts that wait for a press", async (page) => {
@@ -259,7 +263,7 @@ await part("facts that wait for a press", async (page) => {
   await strip(page).getByText("2 friends own this").first().waitFor({ timeout: 25000 });
   await strip(page).getByText("Estimated RAP if you buy").first().waitFor({ timeout: 15000 });
   const txt = await facts(page);
-  check("sale timer: 'Leaves sale in 2d 1h' with the exact date underneath", txt.some((c) => /^Leaves sale in 2d 1h/.test(c)), JSON.stringify(txt));
+  check("sale timer: 'Leaves sale in 2 days' with the exact date underneath", txt.some((c) => /^Leaves sale in 2 days/.test(c)), JSON.stringify(txt));
   check("owned price: R$ 100 shown on an item you own", txt.some((c) => /^Price \(you own this\) R\$ 100/.test(c)));
   const tip = txt.find((c) => /RAP/.test(c)) ?? "";
   check("RAP 200 and lowest resale 100 -> estimated RAP 190", /R\$ 190/.test(tip) && /estimate/i.test(tip), tip);

@@ -1,5 +1,6 @@
 // The Activity page: friend activity, and the friends, items and creators that are watched. Everything is kept on this device, per account.
-import { h, setting, settingsReady, watchSettings } from "../../../core";
+import { h, hides, setting, settingsReady, watchSettings } from "../../../core";
+import { back } from "../../../core/again";
 import { readFor, readKeys, watchFor, watchKeys } from "../../../core/store";
 import { button, mount } from "../../../ui";
 import { badge, emptyState, failed, skeleton, tabs } from "../../../ui/flow.shared";
@@ -11,8 +12,8 @@ import { PANELS, type Data, type Env, type Panel } from "../activity/view";
 import { maskOwnPage } from "../../look/public";
 import { accountBar, accountsWithData, pageHead, personLabel } from "../public";
 
-const CSS = `main{width:min(100%,900px);margin:0 auto;padding:32px 20px 72px}
-header{margin-bottom:24px}
+const CSS = `main{width:min(100%,900px);margin:0 auto;padding:32px 24px 64px}
+header{margin-bottom:32px}
 #ac-state{margin:16px 0 20px}section h2{margin-bottom:8px}
 .ac-top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin:12px 0}.grow{flex:1 1 200px}
 .rows{position:relative}.ac-row,.ac-fr,.ac-it,.ac-cr{display:flex;align-items:center;gap:12px;min-height:44px;box-shadow:inset 0 -1px var(--rx-line)}
@@ -21,33 +22,39 @@ header{margin-bottom:24px}
 .price{display:flex;align-items:center;gap:8px}.price .k-fd{width:120px}
 a:not(.k-btn){color:var(--rx-text-strong);font-weight:600;text-decoration:none}a:not(.k-btn):hover{text-decoration:underline}
 #ac-picker{max-height:320px;overflow-y:auto;scrollbar-width:thin}
-@media (max-width:600px){.ac-row{height:auto;min-height:44px;flex-wrap:wrap;gap:0 12px}.ac-row>time{flex-basis:100%}.ac-it{flex-wrap:wrap}}`;
+@media (max-width:640px){main{padding:24px 16px 48px}.ac-row{height:auto;min-height:44px;flex-wrap:wrap;gap:0 12px}.ac-row>time{flex-basis:100%}.ac-it{flex-wrap:wrap}}`;
 ownPage();
 const host = h("div");
 document.body.append(host);
 const root = mount(host, { css: CSS }), life = { signal: root.signal };
 const KEYS = Object.values(K);
 
-let who: Awaited<ReturnType<typeof accountsWithData>> = { ids: [], names: {}, signedIn: null }, viewing: number | null = null, picked = false, looked = 0, tries = 0;
+let who: Omit<Awaited<ReturnType<typeof accountsWithData>>, "later"> = { ids: [], names: {}, signedIn: undefined }, viewing: number | null = null, picked = false, looked = 0, tries = 0, newest = 0;
 let data: Data | null = null, panel: Panel | null = null, turn = new AbortController();
 const bar = h("div"), state = h("p", { id: "ac-state", class: "muted" }), view = h("div");
 const main = h("main", null, pageHead("Activity", "Kept on this device only. Nothing is uploaded.", button({ label: "Notification settings", kind: "quiet", href: "options.html#g-Notifications" }).el), bar, state, view);
 
+let topKey = "";
 function top(): void {
-  bar.replaceChildren(accountBar({ select, badge }, { ...who, viewing, what: "activity", onPick: (id) => { picked = true; void show(id); } }));
-  dispatchEvent(new Event("resize")); // a list of names that is still open closes: its button is gone
+  const key = JSON.stringify([!looked, who, viewing, hides("ownName")]);
+  if (key !== topKey) { // else an open picker and the focus stay
+    topKey = key;
+    bar.replaceChildren(accountBar({ select, badge }, { ...who, signedIn: looked ? who.signedIn : undefined, viewing, what: "activity", onPick: (id) => { picked = true; void show(id); } }));
+    dispatchEvent(new Event("resize")); // a list of names that is still open closes: its button is gone
+  }
   const on = (v: unknown) => (v ? "On" : "Off");
   state.textContent = [`Friend activity alerts: ${on(setting("notify.friends"))}`, `Trade alerts: ${on(setting("notify.trades"))}`, `Item price and stock alerts: ${on(setting("notify.items"))}`,
     `Mute alerts on a schedule: ${setting("notify.quiet") ? `${setting("notify.quietFrom")}:00 to ${setting("notify.quietTo")}:00` : "Off"}`].join(" · ");
 }
-const parse = (uid: number, v: Record<string, unknown>, names: unknown): Data => ({ uid, log: logOf(v[K.log]), alerts: alertsOf(v[K.alerts], Date.now()), friends: idsOf(v[K.friends]), pins: idsOf(v[K.pins]), items: itemsOf(v[K.items]), creators: creatorsOf(v[K.creators]), names: namesOf(names) });
+const parse = (uid: number, v: Record<string, unknown>, all: unknown, names = namesOf(all)): Data => ({ uid, log: logOf(v[K.log]).map((r) => r.n ? r : { ...r, ...names[r.id] }), // a name that came later
+  alerts: alertsOf(v[K.alerts], Date.now()), friends: idsOf(v[K.friends]), pins: idsOf(v[K.pins]), items: itemsOf(v[K.items]), creators: creatorsOf(v[K.creators]), names });
 
 async function show(uid: number | null): Promise<void> {
   turn.abort();
   const mine = turn = new AbortController(), { signal } = mine;
   viewing = uid; data = null; panel = null;
   top(); view.replaceChildren(skeleton("text", { count: 8, height: 44 })); // never the lists of the account before under the new name
-  if (uid === null) { view.replaceChildren(emptyState({ title: "No activity saved", text: "Log in to Roblox in this browser to start." })); return; }
+  if (uid === null) { view.replaceChildren(emptyState({ title: "No activity saved", ...(who.signedIn === null ? { text: "Log in to Roblox in this browser to start." } : {}) })); return; }
   let stored: Record<string, unknown> = {}, names: unknown;
   const ready = () => { data = parse(uid, stored, names); panel?.sync(); };
   // listen first: a change during the read is newer than the read
@@ -73,14 +80,19 @@ async function show(uid: number | null): Promise<void> {
 
 async function people(): Promise<void> {
   looked = Date.now();
-  const before = who.signedIn;
-  who = await accountsWithData(life, "rx.nt.");
-  if (who.signedIn === null) { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void people().catch(() => {}); }, 15_000); } // maybe only a lost answer
+  const mine = ++newest, now = await accountsWithData(life, "rx.nt.");
+  if (mine !== newest) return; // asked before the user came back once more: maybe the account before
+  const before = who.signedIn, me = now.signedIn === undefined ? before : now.signedIn;
+  who = { ...now, signedIn: me, ids: me && !now.ids.includes(me) ? [...now.ids, me] : now.ids };
+  // Roblox did not say who is signed in: the lists on screen stay, and the line above them says so. Asked once more, then whenever the user comes back
+  if (now.signedIn !== undefined) tries = 0;
+  else { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void people().catch(() => {}); }, 15_000); }
   bar.style.visibility = "";
   if (who.signedIn) await adoptOld(who.signedIn).catch(() => {}); // the old lists stay where they are and are tried again next time
-  // Roblox did not say who is signed in: what is on screen stays
-  const next = (picked || who.signedIn === null) && viewing !== null && who.ids.includes(viewing) ? viewing : who.signedIn ?? who.ids[0] ?? null;
-  if (next !== viewing || before !== who.signedIn || !data) await show(next); else top();
+  const next = (picked || !who.signedIn) && viewing !== null && who.ids.includes(viewing) ? viewing : who.signedIn ?? who.ids[0] ?? null;
+  // the lists are only drawn again when they are another account's, or may now be changed: a search or a price may be half typed
+  if (next !== viewing || (next === before) !== (next === who.signedIn) || !data) await show(next); else top();
+  void now.later.then((names) => { if (mine !== newest) return; who = { ...who, names }; if (!bar.querySelector("[aria-expanded=true]")) top(); });
 }
 settingsReady().then(async () => {
   maskOwnPage();
@@ -91,5 +103,5 @@ settingsReady().then(async () => {
   bar.style.visibility = "hidden"; top(); view.replaceChildren(skeleton("text", { count: 8, height: 44 }));
   await people();
 }).catch(() => { root.box.replaceChildren(failed("Couldn't load activity. Nothing was changed.", null, () => location.reload())); });
-// the account may have been switched in another tab: look again when this one is shown, at most once a minute
-document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - looked > 60_000) void people().catch(() => {}); });
+// the account may have been switched in another tab: look again when this one is shown, at most every five seconds
+back(() => { void people().catch(() => {}); return true; }, undefined, 5_000);

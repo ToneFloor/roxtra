@@ -1,7 +1,7 @@
 // Your own pictures, font and scrollbar, plain avatar pictures, names on pasted links, layout fixes, Plus ads, the 2016 page:
 // node build.mjs --test && RX_OUT=dist-test node test/look/site.browser.mjs (pictures: SHOTS, or test/shots)
 // Breaks if: a choice comes after the first paint or stays after it is switched off, a picture is asked from another server, one of these fights
-// a neighbour (accent, AMOLED, retro, a worn pack, streamer mode), or Roblox's own requests or links are damaged.
+// a neighbour (accent, AMOLED, retro, a worn pack, streamer mode), names on pasted links load for Roblox's own links or another site's, or Roblox's own requests or links are damaged.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -24,7 +24,7 @@ const TOKENS = `.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1
 body.rbx-body{background-color:var(--color-surface-0);color:var(--color-content-emphasis);font:14px/20px Arial}#header{background:var(--color-surface-100)!important;z-index:5}#left-navigation-container{background:var(--color-surface-100)}.content{margin:0 24px 0 324px!important;padding-top:24px;min-height:560px!important}#container-main{padding-top:64px;min-height:1500px}
 .icon-logo{width:118px;height:30px;background:#888}.muted{color:var(--color-content-muted)}.text-link{color:#528bff}.section-content{padding:15px;background:var(--color-surface-300);margin:12px 0}.navbar-stream{margin:0 10px}.tile{width:120px;height:120px;background:#5a7;display:inline-block;margin-right:12px}`;
 const CONTENT = `<h1>Tower Climb</h1><p>Plain text on the page.</p><p class="muted">Small grey text: 12 online, 87% liked</p><div class="section-content"><h3>About</h3><p id="about">Add me ${link(U)} and play ${link(G)} with ${link(C)} or ${link(U, "my profile")}. ${link(EVIL)} ${link(INVITE)}</p></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
-<div class="subscribe-upsell-container subscribe-upsell-banner">Subscribe to Plus</div><div id="game-instances"><div class="padding-bottom-large" id="upsell"><i class="icon-regular-roblox-plus"></i>Get Plus</div><div class="padding-bottom-large" id="price"><i class="icon-regular-roblox-plus"></i><span class="create-server-banner-text">100 Robux</span></div></div><button class="btn-primary-md">Play</button>`;
+<div class="subscribe-upsell-container subscribe-upsell-banner"><a href="https://www.roblox.com/plus?ctx=banner">Subscribe to Plus</a></div><div id="game-instances"><div class="padding-bottom-large" id="upsell"><a href="/plus">Get Plus</a></div><div class="padding-bottom-large" id="price"><a href="/plus">Free with Plus</a><span class="create-server-banner-text"><span class="private-server-price">100 Robux</span></span></div></div><button class="btn-primary-md">Play</button>`;
 const html = (mode = "dark", content = CONTENT) => sitePage({ mode, css: TOKENS, content })
   .replace("<title>", '<link rel="icon" href="https://images.rbxcdn.com/theirs.ico"><script src="https://js.rbxcdn.com/head.js"></script><title>')
   .replace('<div class="content">', '<main class="container-main" id="container-main"><div class="content" id="content">').replace('<div id="header" class="rbx-header">', '<div id="header" class="rbx-header"><span class="icon-logo"></span><div id="navbar-stream" class="navbar-stream notification-margins">Bell</div>');
@@ -65,7 +65,7 @@ await checks(() => b.close(), tidy({
     for (const mode of ["dark", "light"]) {
       const p = await open("/x", mode); assert.equal(await p.locator("html").getAttribute("data-first"), "true true"); assert.equal(await count(p, "link[rel=icon]"), 1);
       assert.match(await style(p.locator(".icon-logo"), "background-image"), /^url\("data:image\/png/); assert.equal(await p.evaluate(() => getComputedStyle(document.documentElement, "::-webkit-scrollbar").width), "8px");
-      assert.equal(await style(p.locator(".muted"), "color"), mode === "dark" ? "rgb(213, 215, 221)" : "rgb(73, 77, 90)", "small text is stronger"); await p.waitForTimeout(400); await shot(p, `background-${mode}`);
+      assert.equal(await style(p.locator(".muted"), "color"), mode === "dark" ? "rgb(213, 215, 221)" : "rgb(73, 77, 90)", "small text is stronger"); assert.notEqual(await style(p.locator("#content"), "background-color"), "rgba(0, 0, 0, 0)", "the text keeps its plate: breaks when the rule for the big boxes outweighs it"); await p.waitForTimeout(400); await shot(p, `background-${mode}`);
       if (mode === "dark") { await b.set({ "theme.backgroundBlur": 12, "theme.backgroundDim": 60 }); await until(() => p.evaluate(() => getComputedStyle(document.body, "::before").filter), "blur(12px)", "live"); await shot(p, "background-blur-dark"); await b.set({ "theme.backgroundBlur": 0, "theme.backgroundDim": 30 }); }
       else { await b.set(look); await until(() => under(p), "none", "gone"); assert.equal(await p.locator("link[rel=icon]").getAttribute("href"), "https://images.rbxcdn.com/theirs.ico"); await until(() => style(p.locator(".icon-logo"), "background-image"), "none", "logo"); }
       await p.close();
@@ -108,7 +108,7 @@ await checks(() => b.close(), tidy({
     for (const [background, frame, want] of [[true, false, [0, 1, 0, 1]], [true, true, [0, 1, 1, 1]], [false, true, [0, 0, 1, 1]], [false, false, [0, 0, 0, 0]]]) { await b.set({ "theme.noThumbBackground": background, "theme.noProfileFrame": frame }); await b.worker.evaluate((k) => __rxPing([k]), KEY); /* what a save on the settings page does */ await until(see, want, `${background} ${frame}`); }
   },
   async "pasted links: named once, only where the text is the address; the link stays Roblox's"() {
-    asked.length = 0; const p = await open("/users/7/profile"), pills = p.locator(".rx-rich"); await until(() => pills.allInnerTexts(), ["Mika", "Tower Climb", "Builders"], "three names"); await until(() => count(p, ".rx-rich img"), 3, "pictures"); await until(() => pills.first().evaluate((e) => e.offsetHeight), 20, "no higher than a line of text");
+    asked.length = 0; const p = await open("/users/7/profile"), pills = p.locator(".rx-rich"); await until(() => pills.allInnerTexts(), ["Mika", "Tower Climb", "Builders"], "three names"); await until(() => count(p, ".rx-rich img"), 3, "pictures"); await until(() => pills.first().evaluate((e) => e.offsetHeight), 20, "as high as a line of text"); assert.equal(await p.locator("#about").evaluate((e) => e.offsetHeight % 20), 0, "the lines around it do not move apart");
     assert.equal(asked.filter((u) => /multiget|v2\/groups|v1\/users$|v1\/games\?/.test(u)).length, 4, asked.join("\n")); assert.equal(await p.locator(`a[href="${G}"]`).evaluate((a) => a.firstChild.data), G);
     assert.deepEqual(await p.locator("#about a:not(:has(.rx-rich))").allInnerTexts(), ["my profile", EVIL, INVITE]); await p.waitForTimeout(300); await shot(p, "links-dark");
     await pills.nth(2).hover(); await until(() => b.leaks.some((u) => u.includes("groups.roblox.com/v1/groups/12")), true, "the hover card still opens on it"); await p.mouse.move(0, 0);
@@ -116,6 +116,17 @@ await checks(() => b.close(), tidy({
     await b.set({ "streamer.preset": "streaming" }); await until(() => style(pills.first(), "filter"), (f) => f !== "none", "a player's name is private"); await b.set({ "streamer.preset": "off" });
     await b.set({ "ui.richLinks": false }); await until(() => pills.count(), 0, "off"); assert.equal(await p.locator(`a[href="${U}"]`).first().innerText(), U); await b.set({ "ui.richLinks": true }); await p.close();
     const l = await open("/users/7/profile", "light"); await until(() => count(l, ".rx-rich img"), 3, "light"); await l.waitForTimeout(300); await shot(l, "links-light"); await l.close();
+  },
+  async "pasted links: Roblox's own links load nothing of it; words that come later and a link that gets another address still count"() {
+    const other = "https://devforum.roblox.com/t/credits/1", p = await open("/users/7/profile", "dark", `<p id="about"><a class="text-link dynamic-overflow-container" href="${U}"><span>me</span></a> <a class="creator-name text-link" href="${C}">Builders</a> ${link(INVITE)} ${link(EVIL)}</p>`);
+    const names = () => p.locator(".rx-rich").allInnerTexts(), there = () => p.evaluate(() => [...document.querySelectorAll("style")].some((s) => s.textContent.includes(".rx-rich{")));
+    await p.waitForTimeout(1500); assert.equal(await there(), false, "the header, a creator, an invite and another site have no name to show");
+    await p.locator("#about").evaluate((e, href) => { const a = document.createElement("a"); a.className = "text-link"; a.href = href; a.append("soon"); e.append(a); }, G); await until(there, true, "a link that can have a name"); assert.deepEqual(await names(), [], "its words are not the address");
+    await p.locator("#about a").last().evaluate((a) => { a.firstChild.data = a.href; }); await until(names, ["Tower Climb"], "now they are");
+    // what React does when it uses a link again: no element comes or goes
+    const again = (href) => p.locator("#about a").nth(3).evaluate((a, h) => { a.setAttribute("href", h); if (a.firstChild === a.lastChild) a.firstChild.data = h; else a.textContent = h; }, href);
+    for (const [href, name] of [[U, "Mika"], [C, "Builders"], [other, null], [U, "Mika"]]) { await again(href); await until(names, [...(name ? [name] : []), "Tower Climb"], href); }
+    await p.close();
   },
   async "layout fixes: on by default where they belong, off with their switch"() {
     const p = await open("/home", "dark", '<a data-testid="section-header-title-subtitle-container" style="display:flex;width:600px"><h2>Continue</h2></a>'), head = p.locator("#content [data-testid]"), wide = () => head.evaluate((e) => e.offsetWidth);

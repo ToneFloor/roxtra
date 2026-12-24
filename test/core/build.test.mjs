@@ -12,6 +12,7 @@ import { isOnByDefault, wakers } from "../../build/budget.mjs";
 import { packMatches } from "../../build/packs.mjs";
 import { pageTables } from "../../build/tables.mjs";
 
+const F = `f${JSON.parse(fs.readFileSync("package.json", "utf8")).version}`; // where the build puts f/
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "rx-build-"));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 let n = 0;
@@ -40,17 +41,17 @@ const good = build({
 test("each piece of code is in its own file, once, and is loaded with what it needs", async () => {
   const b = await good;
   assert.ok(b.ok, b.text);
-  const files = ["chrome/content/core.js", "chrome/f/zz-a.js", "chrome/f/zz-s.js", "chrome/f/zz-big.js", "chrome/f/yy-public.js", "chrome/f/yy-later.js", "chrome/background.js", "chrome/w/zz-heavy.js", "chrome/w/zz-heavier.js"];
+  const files = ["chrome/content/core.js", ...["zz-a", "zz-s", "zz-big", "yy-public", "yy-later"].map((f) => `chrome/${F}/${f}.js`), "chrome/background.js", "chrome/w/zz-heavy.js", "chrome/w/zz-heavier.js"];
   for (const [mark, at] of [["SHARED_CODE", 2], ["BIG_CODE", 3], ["HELLO_CODE", 4], ["LATER_CODE", 5], ["HEAVY_CODE", 7], ["HEAVIER_CODE", 8]]) assert.deepEqual(files.filter((f) => b.read(f).includes(mark)), [files[at]], mark);
   assert.ok(b.read(files[1]).includes(`__rx.load("zz/big",["zz/s","format"])`) || b.read(files[1]).includes(`__rx.load("zz/big",["format","zz/s"])`), b.read(files[1]));
-  assert.match(b.read("chrome/f/yy-later.js"), /__rx\.load\("zz\/public",\["yy\/public"\]\)/);
-  const row = (0, eval)(/ROWS:(.*)\}\);/.exec(b.read("chrome/f/page-game.js"))[1]).find((r) => r[0] === "zz/a");
+  assert.match(b.read(`chrome/${F}/yy-later.js`), /__rx\.load\("zz\/public",\["yy\/public"\]\)/);
+  const row = (0, eval)(/ROWS:(.*)\}\);/.exec(b.read(`chrome/${F}/page-game.js`))[1]).find((r) => r[0] === "zz/a");
   assert.deepEqual(row[4].sort(), ["net", "yy/public", "zz/s"]);
   assert.ok(files.every((f) => !b.read(f).includes("rx-part:")));
   assert.ok(b.read(files[6]).includes("PLAIN") && !b.has("chrome/w/yy-later.js"), "page code loaded by a public.ts function the worker does not use stays out of it");
   assert.ok(b.read(files[6]).includes(`__rxPart("zz/heavy")`) && b.read(files[7]).includes(`__rxPart("zz/heavier")`) && b.read(files[7]).startsWith(`__rxPut("zz/heavy",`));
   assert.match(b.read(files[6]), /\["zz\/heavier","zz\/heavy"\]/);
-  for (const f of [...files.filter((f) => /core\.js|background|\/w\//.test(f)), "chrome/f/pack-all.js", "chrome/f/pack-game.js"]) new vm.Script(b.read(f), { filename: f }); // a browser says nothing about a worker part it can't read
+  for (const f of [...files.filter((f) => /core\.js|background|\/w\//.test(f)), `chrome/${F}/pack-all.js`, `chrome/${F}/pack-game.js`]) new vm.Script(b.read(f), { filename: f }); // a browser says nothing about a worker part it can't read
   assert.equal(b.read(files[7]).includes("x-csrf-token"), false, "a part uses the worker's request layer, not a second one");
   assert.deepEqual(JSON.parse(b.read("firefox/manifest.json")).background.scripts, ["background.js", "w/zz-heavier.js", "w/zz-heavy.js"]);
   assert.equal(JSON.parse(b.read("chrome/manifest.json")).web_accessible_resources.some((r) => r.resources.some((x) => x.startsWith("w/"))), false, "web pages can't see worker files");
@@ -101,22 +102,22 @@ export const feature: Feature = { on: ${on}, pages: ${pages}, when: ${when} }; e
     "features/zz/hover.feature.ts": one('["game"]', '{ hover: "#x" }'), "features/zz/off.feature.ts": one('["game"]', '"now"', '{ id: "games.badges", not: true }'),
   }, "--test");
   assert.ok(b.ok, b.text);
-  const pack = (name) => { let got; new Function("__rx", b.read(`chrome/f/pack-${name}.js`))({ pack: (n, files, near = []) => { got = [n, Object.keys(files), near]; } }); return got; };
+  const pack = (name) => { let got; new Function("__rx", b.read(`chrome/${F}/pack-${name}.js`))({ pack: (n, files, near = []) => { got = [n, Object.keys(files), near]; } }); return got; };
   assert.deepEqual(pack("all"), ["all", ["page-all", "yy/public", "zz/all"], []]);
   assert.deepEqual(pack("game"), ["game", ["page-game", "zz/own", "zz/game"], ["zz/near"]]);
-  const list = (name) => new Function(b.read(`chrome/f/${name}.js`).replace("export default", "return"))()();
+  const list = (name) => new Function(b.read(`chrome/${F}/${name}.js`).replace("export default", "return"))()();
   const names = (f) => list(f).ROWS.map((r) => r[0]).filter((n) => n.startsWith("zz/")); // foundation's own feature is in every build
   assert.deepEqual([names("page-game"), names("later-game")], [["zz/game", "zz/hover", "zz/near"], ["zz/off"]]);
   assert.ok(pack("later-game")[1].includes("later-game") && pack("later-game")[1].includes("zz/off"), "a theme comes in one fetch with its list");
-  assert.ok(list("page-game").LATER.split(" ").includes((await load("core/settings/code.ts")).codeOf("games.badges")));
+  assert.ok(list("page-game").LATER.match(/.../g).includes((await load("core/settings/code.ts")).codeOf("games.badges")));
   assert.deepEqual([...list("page-game").ROWS, ...list("later-game").ROWS].filter((r) => String(r[2]) !== "game"), [], "a list names its own page only");
-  assert.deepEqual([b.has("chrome/f/later-all.js"), list("page-all").LATER], [false, undefined]);
+  assert.deepEqual([b.has(`chrome/${F}/later-all.js`), list("page-all").LATER], [false, undefined]);
   assert.deepEqual(pack("game-near"), ["game-near", ["zz/late", "zz/near"], []], "fetched by the first feature whose place is near");
-  for (const f of ["yy-public", "zz-all", "zz-own", "zz-game", "zz-hover", "zz-off", "page-game"]) assert.ok(b.has(`chrome/f/${f}.js`), `${f} is there on its own too`);
+  for (const f of ["yy-public", "zz-all", "zz-own", "zz-game", "zz-hover", "zz-off", "page-game"]) assert.ok(b.has(`chrome/${F}/${f}.js`), `${f} is there on its own too`);
   for (const t of ["chrome", "firefox"]) {
     const scripts = JSON.parse(b.read(`${t}/manifest.json`)).content_scripts, at = (f) => scripts.findIndex((c) => c.js.includes(f));
-    assert.deepEqual(scripts[0].js, ["content/core.js", "f/pack-all.js"]);
-    assert.ok(at("f/pack-game.js") > 0 && scripts[at("f/pack-game.js")].run_at === "document_start" && scripts[at("f/pack-game.js")].matches.includes("https://www.roblox.com/games/*"));
+    assert.deepEqual(scripts[0].js, ["content/core.js", `${F}/pack-all.js`]);
+    assert.ok(at(`${F}/pack-game.js`) > 0 && scripts[at(`${F}/pack-game.js`)].run_at === "document_start" && scripts[at(`${F}/pack-game.js`)].matches.includes("https://www.roblox.com/games/*"));
   }
 });
 

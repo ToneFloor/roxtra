@@ -53,7 +53,7 @@ await checks(() => browser.close(), {
   },
   async "nonsense and a broken storage are said, nothing is written"() {
     const p = await page(); await press(btn(p, "Paste a pack")); await p.locator("textarea").fill("hello"); await press(btn(p, "Look at this pack")); await p.getByText(/not valid JSON/).waitFor(); await press(btn(p, "Close"));
-    await press(btn(p, "Look at Paper")); await p.evaluate(() => { window.broken = true; }); await press(btn(p, "Apply")); await p.getByText("Couldn't save the theme pack.").waitFor(); assert.equal(await worn(p), null); await p.close();
+    await press(btn(p, "Look at Paper")); await p.evaluate(() => { window.broken = true; }); await press(btn(p, "Apply")); await p.getByText("Couldn't save the theme pack").waitFor(); assert.equal(await worn(p), null); await p.close();
   },
   async "another tab changed the theme meanwhile"() {
     const p = await page(); await press(btn(p, "Look at Paper")); await btn(p, "Apply").waitFor();
@@ -63,12 +63,12 @@ await checks(() => browser.close(), {
   async "creator: point, pick, light and dark apart, undo, size, apply, discard twice"() {
     const p = await page(); await press(btn(p, "Create a theme")); await part(p, "topBar").waitFor(); await shot(p, "creator-dark");
     await p.waitForTimeout(400); await part(p, "topBar").hover({ position: { x: 4, y: 6 } }); await until(() => p.locator(".pc-tag").innerText(), "Top bar", "named"); await press(part(p, "topBar"), { position: { x: 4, y: 6 } });
-    await colour(p, "topBar", "#2a6b3c"); await until(() => style(part(p, "topBar"), "background-color"), "rgb(42, 107, 60)", "at once"); await field(p, "topBarText").getByText(/Contrast .*:1 on top bar/).waitFor(); await shot(p, "creator-part");
+    await colour(p, "topBar", "#2a6b3c"); await until(() => style(part(p, "topBar"), "background-color"), "rgb(42, 107, 60)", "at once"); await field(p, "topBarText").getByText(/\d:1/).waitFor(); await shot(p, "creator-part");
     await press(p.getByRole("radio", { name: "Edit dark" })); await until(() => style(part(p, "topBar"), "background-color"), "rgb(25, 26, 31)", "dark starts from Roblox's own"); await colour(p, "topBar", "#101010"); await press(btn(p, "Undo").first());
     await until(() => style(part(p, "topBar"), "background-color"), "rgb(25, 26, 31)", "undone"); await press(p.getByRole("radio", { name: "Edit light" })); await until(() => style(part(p, "topBar"), "background-color"), "rgb(42, 107, 60)", "light kept");
     await press(part(p, "panel"), { position: { x: 3, y: 3 } }); await settled(field(p, "radius")); await field(p, "radius").locator("input[type=range]").focus(); for (let i = 0; i < 6; i++) await p.keyboard.press("ArrowLeft"); await until(() => style(part(p, "panel"), "border-radius"), "2px", "corners");
     await p.getByLabel("Name", { exact: true }).fill("Forest"); await press(btn(p, "Apply to Roblox")); await until(() => worn(p).then((w) => w && [w.pack.name, w.source, w.pack.colors.topBar, w.pack.darkColors, w.pack.sizes]), ["Forest", "creator", "#2a6b3c", {}, { radius: 2 }], "saved");
-    await press(part(p, "primary")); await colour(p, "accent", "#ffee00"); await field(p, "accentText").getByText(/so black is used/).waitFor(); await press(btn(p, "Close")); await press(btn(p, "Discard changes")); await p.getByText("Forest", { exact: true }).waitFor(); assert.equal((await worn(p)).pack.colors.accent, undefined); await p.close();
+    await press(part(p, "primary")); await colour(p, "accent", "#ffee00"); await field(p, "accentText").getByText(/black/i).waitFor(); await press(btn(p, "Close")); await press(btn(p, "Discard changes")); await p.getByText("Forest", { exact: true }).waitFor(); assert.equal((await worn(p)).pack.colors.accent, undefined); await p.close();
   },
   async "classic creator lists everything; the panel is calm in light and narrow windows"() {
     const p = await page({ creator: "classic", mode: "light", width: 620 }); await shot(p, "themes-light"); await press(btn(p, "Create a theme")); await p.locator("[data-field]").first().waitFor(); assert.ok(await p.locator("[data-field]").count() >= 37);

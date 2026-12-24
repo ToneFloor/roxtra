@@ -29,7 +29,7 @@ Pages: "all" = every `https://www.roblox.com/*` page (not `create.roblox.com`, n
 | `theme.roundness` | `default` | `sharp` 2px, `round` 18px, `square` 0 (also inputs, menus, `[class*=radius-]`) | all |
 | `theme.font` | `default` | `system`, `verdana`, `mono`; icons (`i`, `[class*=icon]`) are left alone | all |
 | `layout.width` | 100 (80 to 140, step 5) | Content max width = 1040px x value | all |
-| `ui.classicPlaceIcons` | off | Nine classic icons for Roblox's `/GameIcon<1-11>/` placeholders | all |
+| `ui.classicPlaceIcons` | off | Nine small pictures of our own in place of Roblox's `/GameIcon<1-11>/` placeholders | all |
 | `theme.creatorMode` | `visual` | Theme creator: `visual` or `classic` | settings |
 | `adv.customCss` | empty | User CSS, added last, never blocked | all |
 | Theme packs (no setting id; own storage keys) | none | Import, paste, preview, apply, remove, export; 4 built in; creator | settings; applied on all |
@@ -145,7 +145,7 @@ New, cache only, safe to delete: `roxtra.lookCache` = `{stamp, css}` (5.1).
 | `GET voice.roblox.com/v1/settings` | `bar.voiceBan` | `{isBanned, bannedUntil}`. `bannedUntil` may be seconds, ms, ISO text or `{Seconds}`. Kept 10 min per account, no retry on 429 |
 | `GET users.roblox.com/v1/users/authenticated/age-bracket` | `bar.ageGroup` | `{ageBracket}`: 0 = 13+, 1 = <13, anything else shows nothing. Same cache |
 
-Themes, layout, streamer mode and all hide switches send nothing. Both answer shapes come from RoGold, never seen live.
+Themes, layout, streamer mode and all hide switches send nothing. Neither answer shape was ever seen live.
 
 ### 2.4 The exact theme pack format
 
@@ -339,7 +339,7 @@ If anything fails, the page keeps Roblox's own look. Streamer mode does not depe
 | `public.ts` | The only file others import: open the editor, themes block for `settings-ui`, streamer part ids and preset switch, Home model, greeting messages. Types and lazy imports only | nothing runs on import |
 | `boot.ts` | Inject cache and pack, mode class, streamer mirror, open the editor | with core, target 3 KB or less |
 | `compile.ts`, `hideRules.ts` | Settings and layout to CSS, small sheets inlined | after a change |
-| `classicicons.css` | 60 KB of pictures, stays a file | only while on |
+| `classicicons.ts` | nine drawings of our own, about 3 KB | only while on |
 | `streamer/parts.ts`, `streamer/mode.ts` | Selector lists, pill, toggle | only while streamer mode is on, or on the first switch |
 | `nav.ts` | Tags sidebar and top-bar rows, custom links, tooltips, menu button, age chip, voice line | only while one of these is used |
 | `lists.ts` | Card size and lock | those pages, while on |
@@ -441,7 +441,7 @@ Money and logins: this area makes no purchase and reads no login. Its only risks
 | `scripts/icons.mjs` | Used as reference; build step, hand to `foundation`. Icon output must not change |
 | `scripts/motd.mjs` | Merged into the message build step |
 | `src/content/bars.ts` | Split: `nav.ts`, `lists.ts` |
-| `src/content/css/classicicons.css` | Used, same pictures, own file |
+| `src/content/css/classicicons.css` | Gone: nine new pictures of our own in `look/classicicons.ts` |
 | `src/content/css/hide.css` | Merged into `hideRules.ts`, without `:has()` |
 | `src/content/css/lighter.css` | Merged into `compile.ts` |
 | `src/content/css/motion.css` | Merged into `compile.ts`, on `ui` tokens |
@@ -588,7 +588,9 @@ Gaps these scripts showed, now built:
 
 **For FEATURES.md at cut-over** (decision 41): section 1.5, all lines.
 
-### Your own pictures, scrollbar, pasted links (RoValra, PR #34; 2026-12-21)
+### Your own pictures, scrollbar, pasted links (features RoValra has too; PR #34, 2026-12-21)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 
 Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` = Google Font + `theme.googleFont`, `theme.logo`, `theme.background` (+ 2), `theme.noThumbBackground`, `theme.noProfileFrame`, `retro.page2016`, `ui.siteFixes`, `ui.richLinks`, `hide.plusAds`.
 
@@ -628,7 +630,9 @@ Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` =
 
 **Not checked on the real site:** the names in `fixes.feature.ts` and `PLUS_ADS` (only shown signed in).
 
-### From RoValra: top bar and left menu (2026-12-21)
+### Top bar and left menu (features RoValra has too; 2026-12-21)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 Built: `bar.friendsButton`, `bar.messagesButton`, `bar.privacy`, `bar.betaPrograms`, `bar.ageTheme`, `bar.ageBadge`, `bar.ageBadgeText`, `bar.webClient`, `ui.verifiedBadge`.
 - One group in the top bar, `nav/button.shared.ts`, left of your name: friends, messages, funds, privacy, beta, whichever loads first. Other areas add theirs with `(await topBar()).topBarButton(ctx, {...})` from `public.ts`. Keys `bar:<id>` are in the top bar's saved layout; Roblox's own icons are not. The blue retro bar colours them too.
 - No number while `hide.friendCount` or `hide.messageCount` is on.

@@ -9,7 +9,7 @@ Comments and notes call this "the plan" or PLAN. How the work was split over peo
 3. **MCP:** tool names, arguments, results, the native messaging protocol, and the files installed on the user's computer.
 4. **Manifest permissions:** none added. The auto-updater refuses a release that asks for new ones.
 5. **Release shape:** `dist/chrome` layout, version in `manifest.json`, the Firefox build, `scripts/update.py`.
-6. **Every feature in `FEATURES.md`** and every row marked done in `docs/rovalra-parity.md`.
+6. **Every feature in `FEATURES.md`**.
 7. **Theme packs** (`docs/theme-pack.schema.json`).
 
 ## Safety (this extension handles Roblox logins and can spend Robux)
@@ -72,7 +72,7 @@ Comments and notes call this "the plan" or PLAN. How the work was split over peo
 12. `discover-chat` owns moving old bookmarks over (`normalizeBookmarks`). `profile` keeps the bot check and the user data store, and shares them through its `public.ts`.
 13. Copy outfit stays on by default.
 14. Every Robux amount and private count we draw is masked in streamer mode.
-15. **Unknown is never shown as zero, safe or fine.** A value we can't read, or a source that stopped updating, says so. The trade risk score never says "No Risk" on stale sales data, and trade rules don't judge a trade while its values are missing.
+15. **Unknown is never shown as zero, safe or fine.** A value we can't read, or a source that stopped updating, says so. The trade risk score never gives its calmest level on stale sales data, and trade rules don't judge a trade while its values are missing.
 16. **A failed read never leads to a write.** If saved data can't be read, keep it and stop. Never replace it with an empty default.
 17. `home-friends` owns `homePlus.ts` (it is Home page code).
 18. **Moved files:** `userPicker.ts` to `settings-ui` (shared through its `public.ts`), `copyUniverse.ts` to `profile`, `moderationLink.ts` to `accounts`, `createStore.ts` to `items`.
@@ -80,7 +80,7 @@ Comments and notes call this "the plan" or PLAN. How the work was split over peo
 20. **Bulk actions on the account:** one run at a time, the list is fixed when the run starts, and Stop is checked before every single request. Changing a filter never changes a running job.
 21. A full list (such as 50 saved community layouts) refuses with a clear message. It never drops an old entry silently.
 22. "Leave communities" stays where it is today. If Roblox no longer shows members that page, report it as a bug.
-23. **Credits survive.** Lists, labels, weights or logic taken from RoGold, RoValra, BTRoblox or RoAvatar keep their source line in the file and in CREDITS.md, with the same licence note as today.
+23. **Nothing is copied.** An idea may come from another extension. Code, texts, numbers, lists and pictures never do, also not from ROXTRA's own files up to version 1.0.1 (`CLEANROOM.md`). Replaced on 24 December 2026; before, parts that followed RoGold kept a source line.
 24. **The payment gate (10) also covers private server purchases and renewals.** Every write to Roblox ends as done, refused or unknown. A lost connection is unknown.
 25. **Queue to join is gone** (owner, 2026-12-22). With it went the one exception for hidden tabs.
 26. Server region stays, with today's default. Server cards may use our own markup; list the one changed test check in your area file.
@@ -105,7 +105,15 @@ Comments and notes call this "the plan" or PLAN. How the work was split over peo
 45. **Buying, sending, deleting, unfriending, leaving and account switching always go through the kit's `confirm`**, never a plain button. Its press button is asleep for the first half second: tests wait until it is enabled.
 46. When the worn avatar can't be read, the avatar editor gives way to Roblox's own, with one line saying why, as 0.8.0 did. A read that fails later keeps the draft and never closes the editor.
 47. `on: { any: [...] }` does not restart a feature when one of its settings flips while another stays on: `watch` every one you read (CORE.md).
-48. **45 more RoValra features (PR #34) are part of the rewrite.** The PR's settings (`test/core/new-settings.json`) are fixed: same ids, types, defaults, risks. Its code is only the reference for what a feature does. Page limits grew by half of what the same features cost in the old build, and `core.js` by 1 KB for the 88 new settings; the "half of 0.8.0" rule stands.
+48. **45 more features (PR #34) are part of the rewrite.** The PR's settings (`test/core/new-settings.json`) are fixed: same ids, types, defaults, risks. Its code is only the reference for what a feature does. Page limits grew by half of what the same features cost in the old build, and `core.js` by 1 KB for the 88 new settings; the "half of 0.8.0" rule stands.
 49. **New features that act on the account** (send Robux, bulk badge removal, private server switches, status edit, favourite, presence, beta programs, privacy, theme switch, quick outfits) go through the kit's `confirm`, core's `write`, and the per-account run records; sending Robux also goes through the payment gate (10, 24, 45). Deleting badges can't be undone: the confirm lists them.
 50. **Our view of the Messages page is gone** (owner, 2026-12-22): only Roblox's own page stands there. Pop-ups for new messages stay, off by default.
 51. **A game page says nothing twice** (owner, 2026-12-22): the strip under the title keeps Details and the playtime only, our Events tab and Notify me are gone, past events are a button beside Roblox's own Events.
+52. **One place writes numbers, Robux, counts, clock times and the order of names:** `src/core/format.ts` (`number robux short players many clock date ago byName`). What we don't know reads "?", never 0 and never "Free".
+53. **A lost answer asks again by itself** (`ctx.again`: after 15 s, after 60 s, and when the user comes back). A clear no from Roblox does not. Where the user waits for the answer there is also "Try again". What writes, buys or sends is never sent a second time by itself.
+54. **"Nothing there" is only said after an answer that says so.** Until then the part waits, or says that it could not be read.
+55. **One word for one thing, and the page's word first:** games (not experiences), Marketplace (not catalog), "Save as outfit", "View servers", "Min players". Errors read "Couldn't … Try again.", a wait reads "Roblox is limiting requests. Going on in 9 s…". A window is called what its button says. No "…" at the end of a button.
+56. **What can't be had again with one press asks first,** also when it only sits on this device: viewing history, recent searches.
+57. **A window, question or menu belongs to the page it was opened on.** It closes when the user goes to another page or tab (`elsewhere` in `src/core/pages.ts`), not when Roblox tidies its own address or when only its button goes away. Panels at the side stay. A question that closes this way is a no, except where nobody meant to say no: "Appear offline?" and the question before a new private server come once more. A run stops before its next request, and a message says what was done.
+58. **Recording hides every Robux amount**, not only the balance: what a creator earns is more private than what is in the top bar. "amounts" is part of that preset; Custom still tells the two apart.
+59. **A page of ours that asks for money by remote control names the price first.** Turning a paid private server on can cost Robux, so `update` with `active: true` needs `expectedPrice` and goes through the payment record, like the renewal does: a guest's daily limit counts it. A price we can't read is null there, never 0.

@@ -33,6 +33,9 @@ test("pictures: one still being drawn is asked again, alone; other hosts are ref
   const asked = fakeRoblox(() => ({ json: { data: round++ ? [{ targetId: 2, state: "Completed", imageUrl: "https://tr.rbxcdn.com/2" }] : [{ targetId: 1, state: "Completed", imageUrl: "https://tr.rbxcdn.com/1" }, { targetId: 2, state: "Pending" }, { targetId: 3, state: "Blocked" }, { targetId: 4, state: "Completed", imageUrl: "https://evil.test/x.rbxcdn.com/" }] } }));
   assert.deepEqual(await Promise.all([1, 2, 3, 4].map((n) => thumb(life, "assets", n))), ["https://tr.rbxcdn.com/1", "https://tr.rbxcdn.com/2", null, null]);
   assert.deepEqual(asked.map((q) => new URL(q.url).searchParams.get("assetIds")), ["1,2,3,4", "2"]);
+  const long = "9007199254740993", looks = fakeRoblox(() => ({ json: { data: [{ requestId: long, targetId: 0, state: "Completed", imageUrl: "https://tr.rbxcdn.com/look" }] } }));
+  assert.equal(await thumb(life, "looks", long), "https://tr.rbxcdn.com/look", "a published look, whose id is too long for a number");
+  assert.deepEqual([looks[0].body[0].targetId, looks[0].body[0].type], [long, "Look"]);
 });
 
 // Fails if one picture that Roblox is still drawing keeps the others waiting, or if an old picture can't be forgotten.
@@ -90,9 +93,11 @@ test("dates, numbers and CSV", async () => {
   const f = await load("core/format.ts"), day = new Date(2026, 11, 3, 15, 4);
   const old = await import("../fixtures/old-0.8.0.mjs");
   for (const s of ["default", "mm/dd/yyyy", "dd/mm/yyyy", "dd.mm.yyyy", "yyyy-mm-dd", "mmm d, yyyy", "d mmm yyyy", "mmmm d, yyyy", "d. mmmm yyyy"]) assert.equal(f.date(day, s), old.formatDate(day, s), s);
-  assert.deepEqual([f.date("junk", "yyyy-mm-dd"), f.date(null, "yyyy-mm-dd"), f.date(0, "yyyy-mm-dd").slice(0, 3)], ["", "", f.date(0, "yyyy-mm-dd").slice(0, 3)]);
+  assert.deepEqual([f.date("junk", "yyyy-mm-dd"), f.date(null, "yyyy-mm-dd")], ["", ""]);
+  assert.match(f.date(0, "yyyy-mm-dd"), /^19(70-01-01|69-12-31)$/, "0 is a day, not a missing one");
   assert.deepEqual([999, 1000, 999_999, 1_250_000, 2e9, -1500, null, NaN].map(f.short), ["999", "1K", "999.9K", "1.2M", "2B", "-1.5K", "?", "?"]);
-  assert.deepEqual([f.robux(1234567), f.robux(null), f.robux(0)], ["R$ 1,234,567", "R$ ?", "R$ 0"]);
+  assert.deepEqual([7, 999, 1374, 4484, 4992, 47961, 57274, 72386, 769869, 1e6, 2.5e9].map(f.players), ["7", "999", "1.4K", "4.5K", "5K", "48K", "57.3K", "72.4K", "769.9K", "1M", "2.5B"], "pairs of number and text from roblox.com/charts and /discover, December 2026");
+  assert.deepEqual([f.robux(1234567), f.robux(null), f.robux(0), f.robux(-1234.4), f.robux(-0.4)], ["R$ 1,234,567", "R$ ?", "R$ 0", "-R$ 1,234", "R$ 0"]);
   assert.equal(f.csv([["=1+1", " =cmd", "-5", -5, 'a"b', "x,y", null, true, NaN]]), `'=1+1,' =cmd,'-5,-5,"a""b","x,y",,true,\r\n`);
 });
 

@@ -45,19 +45,19 @@ export const tabs: Tabs = <V extends string>(o: TabsOptions<V>): Handle<{ value:
   return { el: h("div", null, bar, box), set(p) { if (p.value !== undefined) go(p.value); } };
 };
 
-export const segments: Segments = <V extends string>(o: { label: string; value: V; choices: readonly Choice<V>[]; onChange(v: V): void }): Handle<{ value: V }> => {
+export const segments: Segments = <V extends string>(o: { label: string; value: V; choices: readonly Choice<V>[]; size?: "s"; onChange(v: V): void }): Handle<{ value: V }> => {
   use(`.k-sg{position:relative;display:inline-flex;gap:2px;padding:3px;border-radius:var(--rx-r2);background:var(--rx-hover);box-shadow:inset 0 0 0 1px var(--rx-line)}
 .k-sg>i{position:absolute;border-radius:calc(var(--rx-r2) - 2px);background:var(--rx-knob);box-shadow:var(--rx-shadow-1),0 0 0 1px var(--rx-line)}
 .k-sg>button{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;flex:1;height:34px;padding:0 14px;border:0;border-radius:calc(var(--rx-r2) - 2px);background:none;color:var(--rx-text-muted);font-weight:600;white-space:nowrap;cursor:pointer}
-.k-sg>button:is(:hover,[aria-checked=true]){color:var(--rx-text-strong)}.k-sg>button:disabled{opacity:.45;cursor:default}`);
+.k-sg.s>button{height:26px;padding:0 10px}.k-sg>button:is(:hover,[aria-checked=true]){color:var(--rx-text-strong)}.k-sg>button:disabled{opacity:.45;cursor:default}`);
   let value = o.value;
   const mark = h("i"), all = o.choices.map((c) => {
     const el = h("button", { type: "button", role: "radio", disabled: c.disabled }, c.icon ? icon(c.icon, 18) : null, c.label as Child);
     el.addEventListener("click", (e) => { if (real(e)) pick(c.value, true); });
     return { value: c.value, el };
   });
-  const bar = h("div", { class: "k-sg", role: "radiogroup", "aria-label": o.label }, mark, ...all.map((c) => c.el));
-  const draw = () => { for (const c of all) { const on = c.value === value; attr(c.el, "aria-checked", String(on)); c.el.tabIndex = on ? 0 : -1; if (on && c.el.offsetWidth) glide(mark, c.el); } };
+  const bar = h("div", { class: o.size ? "k-sg s" : "k-sg", role: "radiogroup", "aria-label": o.label }, mark, ...all.map((c) => c.el));
+  const draw = () => { const stop = all.find((c) => c.value === value) ?? all.find((c) => !c.el.disabled); for (const c of all) { const on = c.value === value; attr(c.el, "aria-checked", String(on)); c.el.tabIndex = c === stop ? 0 : -1; if (on && c.el.offsetWidth) glide(mark, c.el); } };
   const pick = (v: V, tell: boolean) => { if (v === value) return; value = v; draw(); if (tell) o.onChange(v); };
   bar.addEventListener("keydown", (e) => {
     const on = all.filter((c) => !c.el.disabled), i = on.findIndex((c) => c.value === value), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];

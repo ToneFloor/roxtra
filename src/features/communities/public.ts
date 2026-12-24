@@ -1,89 +1,107 @@
-// What other areas may import from communities. Small and typed; nothing runs on import. This file imports no other area, so it can't form a cycle.
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:177938-178160 (Quick Previews, group branch: which endpoints and fields): groupModel only.
-import type { Ctx } from "../../core";
+// What other areas may use of communities: addresses, the data of the hover card, the role report, kinds of income. Also loaded by the worker.
 import type { Life } from "../../core/net";
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const id = (v: unknown): number => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
-const LOCALE = "(?:/[a-z]{2}(?:-[a-z]{2})?)?"; // Roblox may put /de or /pt-br in front
+type Row = Readonly<Record<string, unknown>>;
+const obj = (v: unknown): Row => v && typeof v === "object" && !Array.isArray(v) ? v as Row : {};
+// not from core/lookups: this file is there from the start of a page, and that one brings the request layer
+const id = (v: unknown): number | null => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
+const count = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+const words = (v: unknown): string => typeof v === "string" && v.trim() ? v : "";
 
-// ── profiles and banned players ──
-const userIn = (path: string, folder: string) => id(new RegExp(`^${LOCALE}/${folder}/(\\d{1,15})/profile/?$`, "i").exec(path)?.[1]);
-/** User id of `/users/123/profile`, else 0. */
-export const profileUserId = (path: string): number => userIn(path, "users");
-/** User id of ROXTRA's own page `/banned-users/123/profile`, else 0. */
-export const bannedPathUserId = (path: string): number => userIn(path, "banned-users");
+// ── addresses ──
+const under = (rest: string): RegExp => new RegExp(`^(?:/[a-z]{2}(?:-[a-z]{2})?)?/${rest}`, "i"); // Roblox may put a language in front
+const PROFILE = /* @__PURE__ */ under("users/(\\d{1,15})/profile/?$"), BANNED = /* @__PURE__ */ under("banned-users/(\\d{1,15})/profile/?$");
+const COMMUNITY = /* @__PURE__ */ under("(?:communities|groups)/(\\d{1,15})(?:/|$)"), CONFIGURE = /* @__PURE__ */ under("(?:communities|groups)/configure/?$");
+const idIn = (where: string, kind: RegExp): number | null => id(Number(kind.exec(where)?.[1]));
+
+/** 0: not a profile page. */
+export const profileUserId = (path: string): number => idIn(path, PROFILE) ?? 0;
+/** 0: not our page for banned players. */
+export const bannedPathUserId = (path: string): number => idIn(path, BANNED) ?? 0;
 export const bannedProfilePath = (userId: number): string => `/banned-users/${userId}/profile`;
-/** Only an explicit `true` counts: a failed or partial answer never calls anyone banned. */
-export const isBannedUser = (user: unknown): boolean => obj(user)?.["isBanned"] === true;
+export const isBannedUser = (user: unknown): boolean => obj(user)["isBanned"] === true;
+/** The community a link leads to. Only its path counts: another page may carry a community's address in its query. */
+export function groupIdOf(href: string | null | undefined): number | null {
+  const at = "https://www.roblox.com";
+  if (!href || !URL.canParse(href, at)) return null;
+  const u = new URL(href, at);
+  return /(?:^|\.)roblox\.com$/.test(u.hostname) ? idIn(u.pathname, COMMUNITY) : null;
+}
+export const isConfigurePath = (path: string): boolean => CONFIGURE.test(path);
+export function configureId(search: string): number | null {
+  const v = new URLSearchParams(search).get("id") ?? "";
+  return /^\d{1,15}$/.test(v) ? id(Number(v)) : null; // Number() alone would also take 0x10 and 1e3
+}
 
-// ── community links and the hover card (drawn by home-friends) ──
-/** Community id of a link to /communities/<id>/... or /groups/<id>/..., else null. The Configure page has no id in its path. */
-export const groupIdOf = (href: string | null | undefined): number | null => id(/\/(?:communities|groups)\/(\d+)(?:[/?#]|$)/.exec(href ?? "")?.[1]) || null;
-
-/** null in a field: Roblox did not say. Show it as unknown, never as 0. */
+// ── the hover card ──
+/** null: Roblox did not say. The texts are raw text of strangers. */
 export type GroupCard = {
-  readonly id: number; readonly name: string; readonly description: string; readonly members: number | null;
+  readonly id: number; readonly name: string; readonly description: string;
+  readonly members: number | null; readonly visits: number | null; readonly created: string | null;
   readonly verified: boolean; readonly locked: boolean; readonly publicEntry: boolean | null;
   readonly owner: { readonly id: number; readonly name: string; readonly displayName: string; readonly verified: boolean } | null;
   readonly shout: { readonly body: string; readonly poster: string; readonly updated: string } | null;
-  /** The first 100 public games added up. */ readonly visits: number | null; readonly created: string | null;
 };
-/** groups/v1/groups/{id}, the games list (visits) and groups/v2 (creation date) in one card. The last two may be missing. */
-export function groupModel(groupId: number, info: unknown, games?: unknown, v2?: unknown): GroupCard | null {
-  const g = obj(info);
-  if (!g || !str(g["name"])) return null;
-  const o = obj(g["owner"]), shout = obj(g["shout"]), poster = obj(shout?.["poster"]), ownerId = num(o?.["userId"]);
-  const list = obj(games)?.["data"], rows = obj(v2)?.["data"];
-  const row = Array.isArray(rows) ? obj(rows.find((r) => obj(r)?.["id"] === groupId) ?? rows[0]) : null;
-  return {
-    id: groupId, name: str(g["name"]), description: str(g["description"]).trim(), members: num(g["memberCount"]), verified: g["hasVerifiedBadge"] === true,
-    locked: g["isLocked"] === true, publicEntry: typeof g["publicEntryAllowed"] === "boolean" ? g["publicEntryAllowed"] : null,
-    owner: o && ownerId ? { id: ownerId, name: str(o["username"]), displayName: str(o["displayName"]) || str(o["username"]), verified: o["hasVerifiedBadge"] === true } : null,
-    shout: shout && str(shout["body"]).trim() ? { body: str(shout["body"]).trim(), poster: str(poster?.["displayName"]) || str(poster?.["username"]), updated: str(shout["updated"]) } : null,
-    visits: Array.isArray(list) ? list.reduce<number>((n, x) => n + (num(obj(x)?.["placeVisits"]) ?? 0), 0) : null,
-    created: str(row?.["created"]) || null,
-  };
+const shownName = (user: Row): string => words(user["displayName"]) || words(user["username"]);
+function visitsOf(games: unknown): number | null {
+  const list = obj(games)["data"];
+  if (!Array.isArray(list)) return null;
+  const known = list.map((g) => count(obj(g)["placeVisits"])).filter((n) => n !== null);
+  return known.length || !list.length ? known.reduce((a, b) => a + b, 0) : null;
 }
+/** From Roblox's answers: the community, its games, its creation date. null: that is no community. */
+export function groupModel(groupId: number, info: unknown, games?: unknown, created?: unknown): GroupCard | null {
+  const g = obj(info), name = words(g["name"]), owner = obj(g["owner"]), ownerId = id(owner["userId"]), shout = obj(g["shout"]), body = words(shout["body"]).trim(), open = g["publicEntryAllowed"];
+  return name ? {
+    id: groupId, name, description: words(g["description"]).trim(),
+    members: count(g["memberCount"]), visits: visitsOf(games), created: words(created) || null,
+    verified: g["hasVerifiedBadge"] === true, locked: g["isLocked"] === true, publicEntry: typeof open === "boolean" ? open : null,
+    owner: ownerId ? { id: ownerId, name: words(owner["username"]), displayName: shownName(owner), verified: owner["hasVerifiedBadge"] === true } : null,
+    shout: body ? { body, poster: shownName(obj(shout["poster"])), updated: words(shout["updated"]) } : null,
+  } : null;
+}
+export const loadGroup = (life: Life, groupId: number): Promise<GroupCard | null> => import("./hover").then((m) => m.loadGroup(life, groupId));
+/** The address of the picture. Never rejects. */
+export const groupIcon = (life: Life, groupId: number): Promise<string | null> => import("./hover").then((m) => m.groupIcon(life, groupId)).catch(() => null);
 
-/** Everything a card shows, in three public requests. null: Roblox's main answer can't be used. Rejects with ApiError when that request fails. */
-export const loadGroup = async (life: Life, groupId: number): Promise<GroupCard | null> => (await import("./hover")).loadGroup(life, groupId);
-/** The community's picture on Roblox's image host, or null. */
-export const groupIcon = async (life: Life, groupId: number): Promise<string | null> => (await import("./hover")).groupIcon(life, groupId);
+// ── the role report: a public format, version 1 never changes. mcp/messages.ts and scripts/agent.mjs check the same form ──
+/** `permissions` null: Roblox did not show them. One that is missing is unknown, not off. */
+export type SnapRole = { readonly id: number; readonly name: string; readonly rank: number; readonly permissions: Readonly<Record<string, boolean>> | null };
+/** Two roles of one community as one person sees them. No data of members. `takenAt`: ISO. */
+export type RoleSnapshot = {
+  readonly kind: "roxtra.roleCompare"; readonly version: 1; readonly takenAt: string;
+  readonly groupId: number; readonly viewerId: number; readonly from: number; readonly to: number; readonly roles: [SnapRole, SnapRole];
+};
 
-// ── Configure page and the role report (read by mcp and scripts/agent.mjs) ──
-/** `/communities/configure`, with or without a language in front. */
-export const isConfigurePath = (path: string): boolean => new RegExp(`^${LOCALE}/(?:groups|communities)/configure/?$`, "i").test(path);
-/** Community id of the Configure page's `?id=`, else null. */
-export const configureId = (search: string): number | null => id(new URLSearchParams(search).get("id")) || null;
-export type SnapRole = { readonly id: number; readonly name: string; readonly rank: number; /** null: Roblox did not show them. A missing key is unknown, never "off". */ readonly permissions: Readonly<Record<string, boolean>> | null };
-/** A public format: version 1 may not change. No member data in it. */
-export type RoleSnapshot = { readonly kind: "roxtra.roleCompare"; readonly version: 1; readonly takenAt: string; readonly groupId: number; readonly viewerId: number; readonly from: number; readonly to: number; readonly roles: [SnapRole, SnapRole] };
-
-// ── creator dashboard (the gear menu opens it) ──
+// ── the creator dashboard ──
 export const CREATOR_URL = "https://www.roblox.com/my/account?roxtra=creator";
 export { CREATOR_EVENT } from "./event";
 
-// ── community money ──
-/** `myCommunities`, `funds`, `groupRevenue`: the same requests as our community pages, so an answer is shared. */
-export const communityApi = (): Promise<typeof import("./api")> => import("./api");
-const REVENUE: Readonly<Record<string, string>> = {
-  itemSaleRobux: "Sales of goods", pendingRobux: "Pending Robux", recurringRobuxStipend: "Recurring stipend", purchasedRobux: "Purchased Robux",
-  tradeSystemRobux: "Trades", groupPayoutRobux: "Community payouts", individualToGroupRobux: "Individual to community", premiumPayouts: "Engagement payouts",
-  groupPremiumPayouts: "Community engagement payouts", adjustmentRobux: "Roblox adjustments", immersiveAdPayouts: "Immersive ads", subscriptionPayouts: "Subscriptions",
-  subscriptionClawbacks: "Subscription clawbacks", commissionRobux: "Commissions", affiliatePayouts: "Affiliate payouts", publishingAdvanceRebates: "Publishing advance rebates",
-  licensingPayments: "Licensing payments", privateServerEngagementPayouts: "Private server engagement",
+// ── money ──
+/** Every request of this area, so that others share its answers. */
+export const communityApi = () => import("./api");
+const INCOME: Readonly<Record<string, string>> = {
+  itemSaleRobux: "Sales of goods", pendingRobux: "Pending Robux", recurringRobuxStipend: "Recurring stipend", purchasedRobux: "Purchased Robux", tradeSystemRobux: "Trades",
+  groupPayoutRobux: "Community payouts", individualToGroupRobux: "Individual to community", premiumPayouts: "Daily engagement rewards", groupPremiumPayouts: "Community engagement rewards",
+  adjustmentRobux: "Roblox adjustments", immersiveAdPayouts: "Immersive ads", subscriptionPayouts: "Subscriptions", subscriptionClawbacks: "Subscription clawbacks", commissionRobux: "Commissions",
+  affiliatePayouts: "Affiliate payouts", publishingAdvanceRebates: "Publishing advance rebates", licensingPayments: "Licensing payments", privateServerEngagementPayouts: "Private server engagement",
 };
-export const revenueLabel = (key: string): string =>
-  REVENUE[key] ?? key.replace(/(Robux|Total)$/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()).trim();
-export type Revenue = { readonly pending: number | null; /** Biggest first, zeros left out. */ readonly lines: readonly { readonly key: string; readonly label: string; readonly value: number }[]; readonly total: number };
-/** A revenue summary (or transaction totals): every number Roblox sends is a line, "pendingRobux" stands apart. */
+/** The words for one kind of income. Roblox adds kinds: a new one gets words from its name. */
+export function revenueLabel(key: string): string {
+  if (Object.hasOwn(INCOME, key)) return INCOME[key]!;
+  const name = key.replace(/(?:Robux|Total)$/, "").replace(/(?<=[a-z\d])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, " ").trim();
+  return name ? name[0]!.toUpperCase() + name.slice(1) : key;
+}
+/** `pending` is no income yet, so it is in neither of the others. null: Roblox did not say. */
+export type Revenue = { readonly pending: number | null; readonly lines: readonly { readonly key: string; readonly label: string; readonly value: number }[]; readonly total: number };
 export function parseRevenue(raw: unknown): Revenue {
-  const r = obj(raw) ?? {};
-  const lines = Object.entries(r).flatMap(([key, v]) => { const value = num(v); return key === "pendingRobux" || !value ? [] : [{ key, label: revenueLabel(key), value }]; });
-  lines.sort((a, b) => Math.abs(b.value) - Math.abs(a.value) || a.label.localeCompare(b.label));
-  return { pending: num(r["pendingRobux"]), lines, total: lines.reduce((n, l) => n + l.value, 0) };
+  const { pendingRobux: wait, ...rest } = obj(raw);
+  const lines: Revenue["lines"][number][] = [];
+  let total = 0;
+  for (const [key, value] of Object.entries(rest)) if (typeof value === "number" && Number.isFinite(value) && value) lines.push({ key, label: revenueLabel(key), value });
+  // Words first, then size: sorting keeps the order of equals, so equal amounts stay by their words.
+  lines.sort((a, b) => a.label.localeCompare(b.label));
+  lines.sort(({ value: a }, { value: b }) => Math.abs(b) - Math.abs(a));
+  for (const { value } of lines) total += value;
+  return { pending: typeof wait === "number" && Number.isFinite(wait) ? wait : null, lines, total };
 }

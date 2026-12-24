@@ -11,7 +11,7 @@ export default `
 >:is(.tab-content.rbx-tab-content,ul.menu-vertical){min-width:0;width:100%!important;margin:0!important;padding:0!important;float:none!important;box-sizing:border-box}
 &[data-rx-view]>:is(ul.menu-vertical,.tab-content.rbx-tab-content){display:none!important}
 .rx-section-icon{flex:none;color:var(--color-content-muted);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
->ul.menu-vertical{display:block!important;background:none!important;position:sticky;top:65px;max-height:calc(100dvh - 78px);overflow-y:auto;scrollbar-width:thin;
+>ul.menu-vertical{display:block!important;background:none!important;position:sticky;top:calc(var(--rx-top) + 25px);max-height:calc(100dvh - var(--rx-top) - 38px);overflow-y:auto;scrollbar-width:thin;
 >.menu-option{width:100%;height:auto;background:none;border:0;box-shadow:none!important}
 >[data-rx-group]::before{content:attr(data-rx-group);display:block;text-align:left;padding:18px 12px 6px;font-size:13px;line-height:18px;font-weight:600;color:var(--color-content-muted)}
 >li:first-child::before{padding-top:4px}

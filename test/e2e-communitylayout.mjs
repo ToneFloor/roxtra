@@ -283,7 +283,7 @@ try {
     await open();
     await page.waitForSelector("#rx-gl-bar", { timeout: 8000 }); await page.waitForSelector('.groups-list-item[draggable="true"]', { timeout: 8000 });
     const bar = await page.evaluate(() => { const b = document.getElementById("rx-gl-bar"), r = b.getBoundingClientRect();
-      return { beforeList: b.nextElementSibling?.matches(".groups-list-items-container"), inView: r.top >= 0 && r.bottom <= innerHeight, ourSearchHidden: b.shadowRoot.querySelector("input[type=search]").hidden }; });
+      return { beforeList: b.nextElementSibling?.matches(".groups-list-items-container"), inView: r.top >= 0 && r.bottom <= innerHeight, ourSearchHidden: !b.shadowRoot.querySelector("input[type=search]").checkVisibility() }; });
     check("list tools bar: right above the scrolling list (in view), our search hidden next to Roblox's", bar.beforeList && bar.inView && bar.ourSearchHidden, JSON.stringify(bar));
     const rows = () => page.$$eval(".groups-list-items-container .padding-bottom-small:nth-child(2) .groups-list-item:not([data-rx-row])",
       (els) => els.filter((e) => e.style.display !== "none").sort((a, b) => Number(a.style.order || 0) - Number(b.style.order || 0)).map((e) => Number(/communities\/(\d+)/.exec(e.getAttribute("href"))[1])));

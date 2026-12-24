@@ -12,7 +12,7 @@ export function savedGames(playlists: unknown, legacy: unknown): Saved[] {
   const out = new Map<number, Saved>();
   for (const e of [...(Array.isArray(main?.["items"]) ? main["items"] : []), ...old]) {
     const universeId = isObj(e) ? posId(e["universeId"]) : null, placeId = isObj(e) ? posId(e["rootPlaceId"]) : null;
-    if (isObj(e) && universeId && placeId && !out.has(universeId)) out.set(universeId, { universeId, placeId, name: text(e["name"], 120), addedAt: num(e["addedAt"]) });
+    if (isObj(e) && universeId && placeId && !out.has(universeId)) out.set(universeId, { universeId, placeId, name: text(e["name"], 120), addedAt: Math.max(0, num(posId(e["addedAt"]) ?? e["addedAt"])) /* as in bookmarks.ts: digits as text are a date too */ });
   }
   return [...out.values()].sort((a, b) => b.addedAt - a.addedAt || a.universeId - b.universeId);
 }

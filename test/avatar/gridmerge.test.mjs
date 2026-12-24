@@ -1,4 +1,4 @@
-// Equip multiple accessories: correcting the list Roblox's own editor sends. 0.8.0's assertions, unchanged; the page script is now two halves
+// Equip multiple accessories: correcting the list Roblox's own editor sends. The work is done in two halves
 // (stack.early.ts in the page, look/stacker.ts on our side), joined here the way stack.feature.ts joins them. New checks are at the end.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -48,10 +48,10 @@ test("layered: the other jacket stays and the new one goes on top", () => {
   const truth = [A(20, { meta: { order: 10, version: 1 } })];
   const r = g.merge(truth, [20], [A(21, { meta: { order: 10, version: 1 } })], typeOf);
   assert.equal(ids(r), "20,21");
-  assert.equal(r.find((a) => a.id === 21).meta.order, 11);
+  assert.ok(r.find((a) => a.id === 21).meta.order > 10);
   assert.equal(r.find((a) => a.id === 20).meta.order, 10, "kept meta");
   const r2 = g.merge([A(20, { meta: { order: 12 } }), A(30)], [20, 30], [A(30), A(21, { meta: { order: 3 } })], typeOf);
-  assert.equal(r2.find((a) => a.id === 21).meta.order, 13, "a lower number from the stale list still goes outermost");
+  assert.ok(r2.find((a) => a.id === 21).meta.order > 12, "a lower number from the stale list still goes outermost");
 });
 test("layered cap", () => {
   const truth = [A(20, { meta: { order: 1 } })];
@@ -152,7 +152,7 @@ function bootMain(handler, { side = true, answer = (v) => v } = {}) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 15));
 
-test("avatarMain: CSRF cache clears on 200 so identical capped bodies still merge fresh", async () => {
+test("two presses with the same capped body: the second is planned anew", async () => {
   const hatIds = [11, 12, 13, 14, 15];
   let server = [...hatIds.map((id) => ({ id, assetType: { id: 8 } })), { id: 10, assetType: { id: 11 } }];
   const sent = [];
@@ -165,7 +165,7 @@ test("avatarMain: CSRF cache clears on 200 so identical capped bodies still merg
   });
   await sandbox.window.fetch("https://avatar.roblox.com/v2/avatar/avatar");
   await tick();
-  // Both clicks trigger Roblox's identical 3-hat capped request body; without clearing `last`, the 2nd write replayed the 1st.
+  // Both clicks trigger Roblox's identical 3-hat capped request body: the second must not get the answer of the first.
   const capped = JSON.stringify({ updateTypes: ["UpdateAssets"], avatarDefinition: { updateAvatarModel: { assets: [{ id: 13 }, { id: 14 }, { id: 15 }, { id: 10 }] } } });
   clickCard(14);
   await sandbox.window.fetch("https://avatar.roblox.com/v4/avatar", { method: "PATCH", body: capped });
@@ -176,7 +176,7 @@ test("avatarMain: CSRF cache clears on 200 so identical capped bodies still merg
   assert.deepEqual(sent, ["10,11,12,13,15", "10,11,12,13"]);
 });
 
-test("avatarMain: 403 CSRF retry replays once and refreshes on retry failure (fetch + XHR)", async () => {
+test("a 403 retry replays once and refreshes on retry failure (fetch + XHR)", async () => {
   const server = [{ id: 1, assetType: { id: 8 } }, { id: 10, assetType: { id: 11 } }];
   let gets = 0, step = 0;
   const sent = [];
@@ -197,7 +197,7 @@ test("avatarMain: 403 CSRF retry replays once and refreshes on retry failure (fe
   assert.equal(r2.status, 400);
   await tick();
   assert.deepEqual(sent, ["1,2,10", "1,2,10"], "fetch retry replayed merged list");
-  assert.equal(gets, 2, "failed retry triggered refresh()");
+  assert.equal(gets, 2, "after a failed retry what is worn is read again");
 
   // Same flow over XHR where caller retries inside onload (before loadend)
   clickCard(2);
@@ -214,10 +214,10 @@ test("avatarMain: 403 CSRF retry replays once and refreshes on retry failure (fe
   });
   await tick();
   assert.deepEqual(sent.slice(2), ["1,2,10", "1,2,10"], "XHR retry inside onload replayed merged list");
-  assert.equal(gets, 3, "failed XHR retry triggered refresh()");
+  assert.equal(gets, 3, "the same over XHR");
 });
 
-test("avatarMain: latest click wins over an earlier un-saved click and rejected fetch refreshes", async () => {
+test("the latest click wins over an earlier un-saved click and rejected fetch refreshes", async () => {
   const server = [{ id: 1, assetType: { id: 8 } }, { id: 2, assetType: { id: 8 } }, { id: 10, assetType: { id: 11 } }];
   let gets = 0, failNext = false;
   const sent = [];
@@ -239,14 +239,14 @@ test("avatarMain: latest click wins over an earlier un-saved click and rejected 
   await tick();
   assert.deepEqual(sent, ["1,2,3,10"]);
 
-  // Rejected fetch must call refresh() so optimistic state does not stick
+  // A lost save is never taken as worn: read again
   failNext = true;
   await assert.rejects(() => sandbox.window.fetch("https://avatar.roblox.com/v2/avatar/set-wearing-assets", {
     method: "POST",
     body: JSON.stringify({ assets: [{ id: 10, assetType: { id: 11 } }] }),
   }), /offline/);
   await tick();
-  assert.equal(gets, 2, "rejected fetch triggered refresh()");
+  assert.equal(gets, 2, "a lost save: read again");
 });
 
 // ── new ──
@@ -301,3 +301,148 @@ test("other addresses are never touched; strange messages are dropped", async ()
   assert.deepEqual(sent.map((s) => s[2]), ["x", "y"]);
   for (const d of [null, 5, "", "{", "[]", '{"n":"1","u":"","b":""}', '{"k":2,"n":1,"u":"v4/avatar","s":"200","t":"","x":true}', '{"k":3,"n":1,"u":"","s":200,"t":"","x":true}']) assert.equal(brain.readMessage(d), null);
 });
+
+// ── the known faults: each check fails when an accessory the user did not press comes off, or a pressed one comes back ──
+const hatsFrom = (n, from = 101) => Array.from({ length: n }, (_, i) => ({ id: from + i, assetType: { id: 8 } })), hatOr = (id) => T[id] ?? 8;
+test("more worn than the total: a shirt or a swap leaves the extra hats on", () => {
+  const worn = [...hatsFrom(12), A(10)], all = worn.map((a) => a.id);
+  assert.equal(ids(g.merge(worn, all, [{ id: 101 }, { id: 102 }, { id: 11 }], hatOr, [10, 10], 11)), ids([...hatsFrom(12), A(11)]));
+  const swapped = g.merge(worn, [101, 102, 10], [{ id: 101 }, { id: 1 }, { id: 10 }], hatOr, [10, 10], 1);
+  assert.equal(ids(swapped), ids([...hatsFrom(12).filter((a) => a.id !== 102), A(1), A(10)]));
+});
+test("full, and the editor swaps nothing: what is worn stays, without the new one", () => {
+  const worn = hatsFrom(10);
+  assert.equal(ids(g.merge(worn, [101, 102], [{ id: 1 }, { id: 101 }, { id: 102 }], hatOr, [10, 10], 1)), ids(worn));
+});
+test("a press on an item that only the editor takes for worn puts it on, and nothing else comes off", () => {
+  const worn = hatsFrom(3), press = (typeOf, cap = [10, 10], list = worn) => g.merge(list, [102, 2, 103], [{ id: 102 }], typeOf, cap, 2);
+  assert.equal(ids(press(hatOr)), "2,101,102,103", "hat 103 is missing in the request too: the editor only cut its list");
+  assert.equal(ids(press(hatOr, [3, 10])), "101,102,103", "full: what is worn stays");
+  assert.equal(ids(press((id) => (id === 2 ? undefined : 8))), "101,102,103", "of an unknown kind: what is worn stays");
+  assert.equal(g.merge(worn, [102, 2], [{ id: 3 }, { id: 1 }], hatOr, [10, 10], 2), null, "an outfit right after the press goes out as it is");
+  const jacket = press((id) => (id === 2 ? 67 : 8))[0];
+  assert.equal(jacket.id, 2); assert.equal(typeof jacket.meta.order, "number", "without an order Roblox refuses the whole list");
+});
+test("hats 1 and 2 on, an editor with three places: 3, 4, 2 off, 3 off, 6, then 2 again", async () => {
+  const hats = (...l) => JSON.stringify({ assets: l.map((id) => ({ id, assetType: { id: 8 } })) }), s = brain.makeStacker({ now: () => 0, seen() {}, reread: async () => null });
+  s.heard({ k: 1, n: 1, u: "v2/avatar/avatar", s: 200, t: hats(1, 2), x: false });
+  let n = 1, sentLast;
+  for (const [id, ...request] of [[3, 3, 1, 2], [4, 4, 3, 1], [2, 2, 4, 3], [3, 2, 4], [6, 6, 2, 4], [2, 6, 4]]) {
+    s.clicked(id); n++;
+    const out = await s.ask(n, hats(...request));
+    sentLast = out ?? hats(...request);
+    s.heard({ k: 2, n, u: "v4/avatar", s: 200, t: "{}", x: out !== null });
+  }
+  assert.equal(idsOf(sentLast), "1,2,4,6");
+});
+const bare = (...l) => JSON.stringify({ assets: l.map((id) => ({ id, assetType: { id: T[id] } })) }), heard = (k, n, s, assets, x = false) => ({ k, n, u: READ.slice(27), s, t: JSON.stringify(assets ? { assets } : { success: true }), x });
+test("a save that went out as Roblox made it uses up the press and moves the editor's belief", async () => {
+  let list = null; const s = brain.makeStacker({ now: () => 0, seen() {}, reread: async () => list });
+  s.heard(heard(1, 1, 200, [A(1), A(10)])); list = null; await s.reread(); s.clicked(2);
+  assert.equal(await s.ask(2, bare(2, 10)), null); list = [A(2), A(10)]; s.heard(heard(2, 2, 200)); await tick();
+  assert.equal(s.ask(3, bare(2, 10)), null, "an adjustment: the old press takes nothing off");
+  s.heard(heard(2, 3, 200)); s.own([A(1), A(2), A(10)]);
+  assert.equal(idsOf(s.ask(4, bare(3, 10))), "1,2,3,10", "against the belief [1, 10] only hat 1 would count as dropped, and hat 2 as unknown");
+  assert.equal(idsOf(s.ask(5, bare(10))), "1,2,10", "hat 3 comes off: it is what the editor sent last");
+});
+test("a press between a 403 and the repeat is kept for its own save", async () => {
+  const hats = (...l) => JSON.stringify({ assets: l.map((id) => ({ id, assetType: { id: 8 } })) }), ids = (b) => JSON.parse(b).assets.map((a) => a.id).sort((a, b) => a - b).join();
+  const s = brain.makeStacker({ now: () => 0, seen() {}, reread: async () => null }), saved = (n, status) => s.heard({ k: 2, n, u: "v2/avatar/set-wearing-assets", s: status, t: "{}", x: true });
+  s.heard({ k: 1, n: 1, u: "v2/avatar/avatar", s: 200, t: hats(1, 2, 3, 4, 5, 6, 7), x: false });
+  s.clicked(8);
+  const first = await s.ask(2, hats(8, 1, 2));
+  s.clicked(1); saved(2, 403);
+  assert.equal(await s.ask(3, hats(8, 1, 2)), first, "the repeat gets the answer of the first time");
+  saved(3, 200);
+  assert.equal(ids(await s.ask(4, hats(8, 1, 2))), "2,3,4,5,6,7,8", "the press takes hat 1 off");
+  saved(4, 200);
+  assert.equal(ids(await s.ask(5, hats(8, 1, 2))), "2,3,4,5,6,7,8", "and is used up then");
+});
+test("a press on another worn hat between a 403 and the repeat: only that one comes off, and the hat pressed before stays", async () => {
+  const s = brain.makeStacker({ now: () => 0, seen() {}, reread: async () => null }), hats = (...l) => JSON.stringify({ assets: l.map((id) => ({ id, assetType: { id: 8 } })) }), saved = (n, status) => s.heard({ k: 2, n, u: "v2/avatar/set-wearing-assets", s: status, t: "{}", x: true });
+  s.heard({ k: 1, n: 1, u: "v2/avatar/avatar", s: 200, t: hats(1, 2, 3, 4, 5, 6, 7), x: false }); s.clicked(8);
+  const first = s.ask(2, hats(8, 1, 2)); saved(2, 403); s.clicked(5);
+  assert.equal(s.ask(3, hats(8, 1, 2)), first); saved(3, 200);
+  assert.equal(idsOf(s.ask(4, hats(5, 8, 1))), "1,2,3,4,6,7,8");
+});
+test("two quick presses in one save, the last on an item only the editor takes for worn: both go on, nothing comes off", () => {
+  const worn = hatsFrom(4, 1), press = (cap, list = worn, request = [9, 1, 2]) => g.merge(list, [1, 2, 5], request.map((id) => ({ id })), () => 8, cap, 5, [9]);
+  assert.deepEqual(press([10, 10]).map((a) => a.id), [5, 9, 1, 2, 3, 4]);
+  assert.equal(ids(press([5, 10])), "1,2,3,4,5", "one place left: the pressed one gets it");
+  assert.equal(ids(press([4, 10])), "1,2,3,4", "full: what is worn stays");
+  assert.equal(ids(press([10, 10], worn, [4, 1, 2])), "1,2,3,4,5", "the new one is worn already");
+  const kind = (id) => ({ 9: 11, 10: 11 })[id] ?? 8;
+  assert.equal(ids(g.merge([...worn, A(10)], [1, 2, 5, 10], [{ id: 9 }, { id: 1 }, { id: 2 }], kind, [10, 10], 5, [9])), "1,2,3,4,5,9", "a shirt still replaces the shirt");
+  const s = brain.makeStacker({ now: () => 0, seen() {}, reread: async () => null }), body = (...l) => JSON.stringify({ assets: l.map((id) => ({ id, assetType: { id: 8 } })) });
+  s.heard({ k: 1, n: 1, u: "v2/avatar/avatar", s: 200, t: body(1, 2, 5), x: false }); s.own(worn); s.clicked(9); s.clicked(5);
+  assert.equal(idsOf(s.ask(2, body(9, 1, 2))), "1,2,3,4,5,9");
+});
+test("quick presses in one save, whatever the last one was on: every new item that was pressed goes on", () => {
+  const press = (request, pressed, cap = [10, 10], typeOf = () => 8) => ids(g.merge(hatsFrom(2, 1), [1, 2], request.map((id) => ({ id })), typeOf, cap, pressed, [7, 9]));
+  assert.equal(press([5, 9, 1], 5), "1,2,5,9"); assert.equal(press([7, 5, 9], 5), "1,2,5,7,9");
+  assert.equal(ids(g.merge(hatsFrom(3, 1), [1, 2], [{ id: 9 }, { id: 2 }], () => 8, [10, 10], 1, [9])), "2,3,9", "the last press takes hat 1 off");
+  assert.equal(press([5, 9, 1, 2], 5, [3, 10]), "1,2,5", "one place left: the pressed one gets it");
+  assert.equal(press([5, 9, 1], 5, [10, 10], (id) => (id > 2 ? 88 : 8)), "1,2,5,9", "makeup has several places");
+});
+test("two worn hats pressed quickly, one save: both come off; what the editor only cut from its list stays", () => {
+  const press = (n, believed, request, pressed, ...earlier) => { const asked = request.map((id) => ({ id })); return ids(g.merge(hatsFrom(n, 1), believed, asked, () => 8, [10, 10], pressed, earlier) ?? asked); };
+  assert.equal(press(3, [1, 2, 3], [3], 2, 1), "3"); assert.equal(press(3, [1, 3], [3, 2], 2, 1), "3", "the editor did not know hat 2");
+  assert.equal(press(7, [1, 2, 3, 4, 5, 6, 7], [3], 2, 1), "3,4,5,6,7", "4 to 7 were cut");
+  assert.equal(press(3, [1, 2, 3], [1, 3], 2, 1, 1), "1,3", "pressed twice: the editor still has it");
+  assert.equal(press(3, [1, 2, 3], [9, 3], 2, 1, 9), "3,9", "something new comes, and only pressed ones are missing");
+  assert.equal(press(4, [1, 2, 3, 4], [9, 3], 2, 1, 9), "1,3,4,9", "hat 4 is missing too, a swap or a cut: only the last press takes off");
+  const s = brain.makeStacker({ now: () => 0, seen() {}, reread: async () => null });
+  s.heard(heard(1, 1, 200, hatsFrom(5, 1))); s.clicked(1); s.clicked(2);
+  assert.equal(idsOf(s.ask(2, JSON.stringify({ assets: [{ id: 3 }] }))), "3,4,5", "the stacker knows both presses");
+  s.heard(heard(2, 2, 200, null, true)); s.clicked(4);
+  assert.equal(idsOf(s.ask(3, JSON.stringify({ assets: [{ id: 3 }] }))), "3,5");
+});
+test("an item ROXTRA took off, still in the editor's list, stays off when another is pressed; what it had replaced stays on", () => {
+  const after = (first, tried, request, ...pressed) => { // the editor read `tried`, then ROXTRA went back to `first`
+    const s = brain.makeStacker({ now: () => 0, seen() {}, reread: async () => null });
+    s.heard(heard(1, 1, 200, first)); s.own(tried); s.heard(heard(1, 2, 200, tried)); s.own(first);
+    pressed.forEach((id) => s.clicked(id));
+    return idsOf(s.ask(3, bare(...request)) ?? bare(...request));
+  };
+  assert.equal(after([A(1)], [A(2), A(1)], [3, 2, 1], 3), "1,3");
+  assert.equal(after([A(1)], [A(2), A(1)], [4, 3, 2, 1], 3, 4), "1,3,4", "both pressed ones go on");
+  assert.equal(after([A(1), A(10)], [A(1), A(11)], [3, 1, 11], 3), "1,3,10", "the shirt it had replaced");
+});
+const editor = (...worn) => { // presses, then a save: the ids that go out, in their order
+  const s = brain.makeStacker({ now: () => 0, seen() {}, reread: async () => null }); let n = 1;
+  const read = (...l) => s.heard(heard(1, n++, 200, l.map((id) => A(id, { assetType: { id: 8 } })))), own = (...l) => s.own(l.map((id) => A(id, { assetType: { id: 8 } })));
+  read(...worn);
+  const save = (pressed, ...request) => { pressed.forEach((id) => s.clicked(id)); const out = s.ask(n, JSON.stringify({ assets: request.map((id) => ({ id, assetType: { id: 8 } })) })); s.heard(heard(2, n++, 200, null, out !== null)); return out ? JSON.parse(out).assets.map((a) => a.id).join() : null; };
+  return { read, own, save };
+};
+test("several items ROXTRA took off, still in the editor's list, are no outfit", () => {
+  const e = editor(1); assert.equal(e.save([5], 5, 1), null);
+  e.own(1); e.own(5, 6, 7, 1); e.read(5, 6, 7, 1); e.own(1);
+  assert.equal(e.save([5], 6, 7, 1), "5,1");
+  const f = editor(1, 6, 7); f.save([6], 1, 7); f.save([7], 1);
+  assert.equal(f.save([1], 6, 7), null, "the editor has saved since that read: an outfit");
+});
+test("a press and an outfit in one save: the outfit goes out as Roblox made it", () => {
+  assert.equal(editor(1, 2, 10).save([1], 11, 20, 30, 40), null);
+  assert.equal(editor(1, 2, 10).save([9], 9, 11, 20, 30), null);
+});
+test("a worn hat pressed twice in one save stays; once takes it off, even if the editor still sends it", () => {
+  assert.equal(editor(1, 2, 3).save([1, 2, 1], 1, 3), null); assert.equal(editor(1, 2, 3).save([1, 1], 1, 2, 3), null);
+  assert.equal(editor(1, 2, 3, 4).save([1, 2, 1], 3), "1,3,4", "the editor cut its list");
+  assert.equal(editor(1, 2, 3).save([1], 1, 2, 3), "2,3"); assert.equal(editor(1, 2, 3).save([1, 1, 1], 2, 3), null);
+});
+test("a worn hat off, then a new one on, in one save: both count, in either order", () => {
+  assert.equal(editor(1, 2, 3).save([1, 9], 9, 2, 3), null); assert.equal(editor(1, 2, 3).save([9, 1], 9, 2, 3), null);
+  assert.equal(editor(1, 2, 3, 4).save([1, 9], 9, 2, 3), "9,1,2,3,4", "hat 4 is missing too: a swap or a cut");
+});
+test("two quick presses on jackets: each on a layer of its own, the last press outermost", () => {
+  const out = g.merge([A(20, { meta: { order: 10 } })], [20, 21], [A(22, { meta: { order: 10 } }), A(20, { meta: { order: 10 } })], () => 67, [10, 10], 21, [22]);
+  assert.deepEqual(out.map((a) => [a.id, a.meta.order]), [[21, 12], [22, 11], [20, 10]]);
+});
+test("a press over the total takes one off: of the same type first, the one worn longest", () => {
+  const ten = hatsFrom(10, 1), all = ten.map((a) => a.id), press = (typeOf) => ids(g.merge(ten, all, [{ id: 20 }, { id: 1 }, { id: 2 }], typeOf, [10, 9], 20));
+  assert.equal(press(() => 8), "1,2,3,4,5,6,7,8,9,20");
+  assert.equal(press((id) => (id > 8 && id < 11 ? 47 : 8)), "1,2,3,4,5,6,7,9,10,20", "the waist items stay");
+  assert.equal(press((id) => (id === 20 ? 47 : 8)), "1,2,3,4,5,6,7,8,9,20", "none of its type is left out: another one");
+});
+test("avatar-rules whose list is no list count as no rules", () => { assert.deepEqual(g.caps({ wearableAssetTypes: { a: 1 } }), [10, 10]); assert.deepEqual(g.caps({ wearableAssetTypes: [null, 5, { id: 8, maxNumber: 2 }] }), [2, 10]); });

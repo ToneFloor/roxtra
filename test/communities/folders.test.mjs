@@ -43,10 +43,10 @@ assert.ok(org.top.includes(14) && noDupes(org));
 org = m.placeFolder(org, "fb", 15);
 assert.equal(org.top.filter((t) => t === "fb").length, 1);
 assert.ok(org.top.indexOf("fb") < org.top.indexOf(15));
-// rename / toggle / delete: delete never removes a community
+// rename / close / delete: delete never removes a community
 org = m.renameFolder(org, "fa", "Games");
 assert.equal(org.folders.find((f) => f.id === "fa").name, "Games");
-org = m.toggleFolder(org, "fa");
+org = m.openFolder(org, "fa", false);
 assert.equal(org.folders.find((f) => f.id === "fa").open, false);
 const before = allIds(org);
 org = m.removeFolder(org, "fa");
@@ -82,7 +82,7 @@ for (let i = 0; i < 600; i++) {
     const folder = rnd() < 0.5 ? null : "f" + Math.floor(rnd() * 4);
     const bs = [null, ...CUR, "f0", "f1"]; r = m.placeItem(r, id, { folder, before: bs[Math.floor(rnd() * bs.length)] }, CUR);
   } else if (pick < 0.75) r = m.placeFolder(r, "f" + Math.floor(rnd() * 4), [null, ...CUR, "f2"][Math.floor(rnd() * 8)], CUR);
-  else if (pick < 0.85) r = m.toggleFolder(r, "f" + Math.floor(rnd() * 4));
+  else if (pick < 0.85) r = m.openFolder(r, "f" + Math.floor(rnd() * 4), rnd() < 0.5);
   else if (pick < 0.92) r = m.removeFolder(r, "f" + Math.floor(rnd() * 4));
   else r = m.addFolder(r, "N" + i, m.newFolderId(r, rnd));
   assert.ok(noDupes(r), "duplicate id after step " + i);

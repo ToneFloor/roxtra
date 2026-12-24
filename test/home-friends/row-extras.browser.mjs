@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { closeWelcome } from "../discover-chat/world.mjs";
-import { until } from "../look/page.mjs";
+import { press, until } from "../look/page.mjs";
 import { homePage, homeRoutes } from "./mocks.mjs";
 
 const SHOTS = process.env.SHOTS ?? "test/shots/topbar", PRIVACY = "https://apis.roblox.com/user-settings-api/v1/user-settings", options = (l) => l.map((optionValue) => ({ option: { optionValue } }));
@@ -44,8 +44,8 @@ try {
     await home.scrollIntoViewIfNeeded(); await bar.locator("button").first().click();
     await bar.getByRole("button", { name: "Who sees me online: Everyone" }).waitFor();
     await home.getByRole("button", { name: "Who sees me online: Everyone" }).waitFor();
-    await bar.getByRole("button", { name: "Who can join me: Friends" }).click();
-    await bar.getByText("No one", { exact: true }).click();
+    await press(bar.getByRole("button", { name: "Who can join me: Friends" }));
+    await press(bar.getByText("No one", { exact: true }));
     const yes = p.getByRole("button", { name: "Change", exact: true }); await until(() => yes.isEnabled(), true, "awake"); await yes.click();
     await home.getByRole("button", { name: "Who can join me: No one" }).waitFor();
     assert.deepEqual(posts, [{ whoCanJoinMeInExperiences: "NoOne" }]);
@@ -53,12 +53,16 @@ try {
   });
   await step("back from a game: Continue is asked anew and moves", async () => {
     await p.locator("#Continue").scrollIntoViewIfNeeded();
+    const focus = async () => { await p.waitForTimeout(1600); await p.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); }); };
     const first = () => p.$$eval("#Continue>*", (cs) => cs.filter((c) => c.offsetWidth).sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x)[0].querySelector(".text-title-medium").textContent);
-    await until(first, "Gamma", "the last answer"); const before = log.filter((l) => l === "recent").length;
+    await until(first, "Gamma", "the last answer"); let before = log.filter((l) => l === "recent").length;
     recent = [game(1, "Alpha"), game(3, "Gamma")];
-    await p.waitForTimeout(1600); await p.evaluate(() => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("focus")); });
+    await p.waitForTimeout(1600); await p.evaluate(() => { for (const e of ["blur", "focus", "focus"]) dispatchEvent(new Event(e)); });
     await until(first, "Alpha", "the new one"); assert.equal(log.filter((l) => l === "recent").length, before + 1, "one request for two events");
-    await b.set({ "home.continueRefresh": false }); await p.waitForTimeout(1600); await p.evaluate(() => window.dispatchEvent(new Event("focus"))); await p.waitForTimeout(300);
+    recent = []; await focus();
+    await until(() => log.filter((l) => l === "recent").length > before + 1, true, "asked, and the answer has no list"); await p.waitForTimeout(300); assert.equal(await first(), "Alpha", "the order stays meanwhile");
+    recent = [game(3, "Gamma"), game(1, "Alpha")]; await focus(); await until(first, "Gamma", "the next answer brings it"); before = log.filter((l) => l === "recent").length - 1;
+    await b.set({ "home.continueRefresh": false }); await focus(); await p.waitForTimeout(300);
     assert.equal(log.filter((l) => l === "recent").length, before + 1, "off: nothing");
   });
   await step("light, and off leaves nothing", async () => {

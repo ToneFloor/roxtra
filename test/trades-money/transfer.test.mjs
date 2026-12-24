@@ -57,11 +57,19 @@ test("two tabs with the question open: only the first press sends", async () => 
 });
 test("account switched while the question was open: nothing is sent", async () => {
   R.confirm = () => { R.viewer = 11; return true; };
-  assert.match((await send(tab())).text, /account changed/); assert.deepEqual([R.begun, R.sent], [[], []]);
+  assert.match((await send(tab())).text, /same Roblox account/); assert.deepEqual([R.begun, R.sent], [[], []]);
 });
 test("account switched at the last moment: the gate stops it", async () => {
   R.begin = () => { R.viewer = 11; return { state: "done", value: "req-1" }; };
-  assert.match((await send(tab())).text, /account changed/); assert.deepEqual(R.sent, []);
+  assert.match((await send(tab())).text, /same Roblox account/); assert.deepEqual(R.sent, []);
+});
+test("a lost answer is not another account: it says that Roblox couldn't say, and sends nothing", async () => { // breaks if it counts as a switch, or if the gate's "Nothing was bought" gets through
+  const unsaid = "Couldn't check who is logged in. Nothing was sent.";
+  for (const viewer of [async () => undefined, async () => { throw new Error("500"); }]) assert.equal((await send(tab({ viewer }))).text, unsaid);
+  R.viewer = null; assert.match((await send(tab())).text, /same Roblox account/, "nobody is logged in any more");
+  assert.deepEqual(R.asked, []);
+  R.viewer = 10; R.begin = () => { R.viewer = undefined; return { state: "done", value: "req-1" }; };
+  assert.equal((await send(tab())).text, unsaid); assert.deepEqual(R.sent, []);
 });
 test("amount edited after the question opened: nothing is sent", async () => {
   let t = "25"; R.confirm = () => { t = "250"; return true; };
@@ -112,4 +120,20 @@ test("what is left: refunds count back, received Robux don't count, old ones lea
 test("Robux that left in a way we can't read are an error, never 0", () => {
   assert.throws(() => M.parseSent([row(1, -100, "Gift", "a")])); assert.throws(() => M.parseSent([{ currency: { amount: -5 } }]));
   assert.throws(() => M.parseLimits({})); assert.throws(() => M.parseLimits({ dailyLimit: "500", monthlyLimit: 1 }));
+});
+test("rows of one transfer: part came back, a refund alone, a number as its id (breaks if more seems to be left than Roblox allows, or a wrong id proves a transfer)", () => {
+  const part = M.parseSent([row(1, 40, "SenderRefund", "a"), row(2, -100, "Sender", "a")]); assert.deepEqual(part.map((s) => [s.amount, s.id, s.at]), [[60, "a", NOW - 2 * 3_600_000]]);
+  assert.deepEqual(M.parseSent([row(1, 100, "SenderRefund", "old")]).map((s) => s.amount), [0], "never less than nothing");
+  assert.deepEqual(M.parseSent([row(1, -5, "Sender", 77), row(2, -5, "Sender", 2 ** 60), row(3, -5, "Sender"), row(4, -5, "Sender")]).map((s) => s.id), ["77", null, null, null], "without an id nothing is added up");
+});
+test("one bad row spoils the whole list (breaks if it is skipped: then too much seems to be left)", () => {
+  for (const bad of [null, {}, row(1, 100, "Sender", "a"), row(1, 1.5, "Sender", "a"), row(1, "-5", "Sender", "a"), { ...row(1, -5, "Sender", "a"), created: "x" }, { ...row(1, -5, "Sender", "a"), created: 5 }]) assert.throws(() => M.parseSent([row(2, -5, "Sender", "b"), bad]), undefined, JSON.stringify(bad));
+});
+test("limits: 0 is a limit, no limit per transfer is null, anything else an error (breaks if an unread limit means none)", () => {
+  assert.deepEqual(M.parseLimits({ dailyLimit: 0, monthlyLimit: 5, perTransferLimit: 0 }), { daily: 0, monthly: 5, once: null }); assert.equal(M.parseLimits({ dailyLimit: 1, monthlyLimit: 5, perTransferLimit: 3 }).once, 3);
+  for (const none of [{}, { perTransferLimit: null }]) assert.equal(M.parseLimits({ dailyLimit: 1, monthlyLimit: 5, ...none }).once, null);
+  for (const bad of [null, { dailyLimit: -1, monthlyLimit: 5 }, { dailyLimit: 1.5, monthlyLimit: 5 }, { dailyLimit: 1 }, ...["300", "", 1.5, -1, true, {}].map((perTransferLimit) => ({ dailyLimit: 1, monthlyLimit: 5, perTransferLimit }))]) assert.throws(() => M.parseLimits(bad), undefined, JSON.stringify(bad));
+});
+test("the very edge of 24 hours (breaks if a transfer counts a day and a moment, or leaves early)", () => {
+  const at = (ms) => M.room([{ at: NOW - ms, amount: 10, id: null }], 50, M.DAY, NOW); assert.equal(at(M.DAY).used, 0); assert.equal(at(M.DAY - 1).used, 10); assert.equal(M.room([{ at: NOW, amount: 0, id: null }], 50, M.DAY, NOW).next, null);
 });

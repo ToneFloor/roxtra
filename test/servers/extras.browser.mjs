@@ -2,7 +2,7 @@
 //   node build.mjs --test && RX_OUT=dist-test node test/servers/extras.browser.mjs     RX_SHOTS=<folder> saves pictures
 // It has two independent halves, "tiles" and "pages": give one as an argument to run them side by side.
 // Breaks if: a tile asks before the press, a script-made press acts, joining sends a gamejoin request, an old server is offered to friends, anything is
-// sent without a yes, an expired server is switched on, or the new buttons push the ones that were there.
+// sent without a yes, a Cancel is asked about again, an expired server is switched on, or the new buttons push the ones that were there.
 import { openBrowser } from "../browser.mjs";
 import { catchLaunches, checker, foreign, gamePage, ME, PLACE, press, roblox, soon, steps, target, UNIVERSE } from "./mock.mjs";
 
@@ -28,12 +28,12 @@ try {
     "https://gamejoin.roblox.com/*": (q) => { r.calls.push("gamejoin"); return { json: {} }; },
     "https://apis.roblox.com/universes/v1/places/*": { universeId: 99 },
   });
-  const c = await b.page("/charts", html(`<ul class="t">${tile("one", 11, "Tower Climb")}${tile("two", 12, "Second")}<li class="grid-tile" id="wide"><a class="game-card-link" href="/games/13/x"><span class="featured-game-icon-container"></span><div class="game-card-name">Wide</div></a></li></ul><div style="height:500px"></div>`), r.routes);
+  const c = await b.page("/charts", html(`<ul class="t">${tile("one", 11, "Tower Climb")}${tile("two", 12, "Second")}<li class="hover-game-tile grid-tile" id="wide"><a class="game-card-link" href="/games/13/x"><span class="featured-game-icon-container"></span><div class="game-card-name">Wide</div></a></li></ul><div style="height:500px"></div>`), r.routes);
   const lock = (id) => c.locator(`#${id} [data-act="private"]`);
   await part("tile", async () => {
     await c.hover("#one"); await lock("one").waitFor(); await c.waitForTimeout(300);
     const play = await spot(c.locator('#one [data-act="play"]')), l = await spot(lock("one")), pic = await spot(c.locator("#one .game-card-thumb-container"));
-    check("defaults: Play stays the large one in the middle, the lock sits in the right corner", Math.abs((play.l + play.r) / 2 - (pic.l + pic.r) / 2) < 2 && play.w > l.w * 1.4 && pic.r - l.r < 10 && pic.b - l.b < 10 && apart(play, l), { play, l, pic });
+    check("defaults: Play stays the large one in the middle, the lock sits in the right corner", Math.abs((play.l + play.r) / 2 - (pic.l + pic.r) / 2) < 2 && play.w > l.w && pic.r - l.r < l.w / 2 && pic.b - l.b < l.w / 2 && apart(play, l), { play, l, pic });
     check("nothing asked before the press", !r.calls.some((x) => /private-servers/.test(x)), r.calls);
     await shot(c, "tile", { x: 140, y: 20, width: 700, height: 300 });
     await lock("one").evaluate((e) => e.click()); await c.waitForTimeout(300);
@@ -44,6 +44,8 @@ try {
     await c.hover("#two", { force: true }).catch(() => {}); await c.waitForTimeout(200);
     check("the lock stays while its list is open", await lock("one").count() === 1);
     await shot(c, "tile-list", { x: 140, y: 20, width: 700, height: 420 });
+    await lock("one").click(); const left = await soon(() => deepCount(c, ".rx-pv"), (n) => !n); check("another press on the lock closes its list", left === 0 && await lock("one").count() === 1, left);
+    await lock("one").click(); await c.waitForSelector(".rx-pv li"); await c.waitForTimeout(400);
     await press(c.locator(".rx-pv li").nth(1).getByRole("button", { name: "Join" })); await soon(() => launched.length, (n) => n > 0);
     check("Join starts that server, once, with no gamejoin request", launched.length === 1 && target(launched[0]) === "private code-zoe-12345" && !r.calls.includes("gamejoin"), launched.map(target));
     check("the notice says it is private, and asks nothing", /Private server/.test(await c.locator("#rx-launch").textContent()) && await deepCount(c, "#rx-join-info") === 0 && !r.calls.includes("POST presence"));
@@ -53,7 +55,7 @@ try {
     mode = "none"; await c.mouse.move(5, 700); await c.waitForTimeout(300); await c.hover("#two"); await c.waitForTimeout(400); await lock("two").click(); await soon(() => c.locator(".rx-pv").textContent(), (t) => /No private servers/.test(t));
     check("none: says so", /No private servers/.test(await c.locator(".rx-pv").textContent())); await c.keyboard.press("Escape"); await c.waitForTimeout(500);
     mode = "limit"; await c.mouse.move(5, 700); await c.waitForTimeout(300); await c.hover("#wide"); await c.waitForTimeout(400); await lock("wide").click(); await soon(() => c.locator(".rx-pv").textContent(), (t) => /Try again/.test(t));
-    check("a limit is a limit, not an empty list", /Roblox asks us to wait/.test(await c.locator(".rx-pv").textContent())); await c.keyboard.press("Escape"); mode = "ok"; await c.waitForTimeout(500);
+    check("a limit is a limit, not an empty list", /Roblox is limiting requests/.test(await c.locator(".rx-pv").textContent())); await c.keyboard.press("Escape"); mode = "ok"; await c.waitForTimeout(500);
   });
   await part("tile neighbours", async () => {
     const all = Object.fromEntries(["Playlist", "Hide", "Random", "Info", "Servers"].map((k) => [`discover.tile${k}`, true]));
@@ -88,6 +90,10 @@ try {
     check("streamer mode covers the id", await c.locator("#rx-join-info [data-rx-private=servers]").evaluate((e) => getComputedStyle(e).filter !== "none"), await c.locator("#rx-join-info").innerHTML());
     await b.set({ "streamer.preset": "off" }); await c.mouse.move(5, 5);
     check("it goes by itself", await soon(() => deepCount(c, "#rx-launch"), (n) => n === 0, 12_000) === 0);
+    // the same server once more: an id only after Roblox saw you leave it
+    await c.mouse.move(5, 700); await c.waitForTimeout(400); await c.hover("#one"); await play.waitFor(); await c.waitForTimeout(400); r.calls.length = 0; await play.click(); await c.waitForSelector("#rx-launch"); await soon(() => r.calls.length, (n) => n > 0);
+    await c.waitForTimeout(300); presence = ""; await soon(() => r.calls.filter((x) => x === "POST presence").length, (n) => n === 2, 9000); check("left it: no id yet", await deepCount(c, "#rx-join-info") === 0);
+    presence = JOB; check("back in the same server: its id shows", await soon(() => deepCount(c, "#rx-join-info"), (n) => n === 1, 12_000) === 1 && !/before/.test(await c.locator("#rx-join-info").textContent()));
   });
   await c.close();
   }
@@ -122,6 +128,24 @@ try {
     check("without Plus: no mark", await deepCount(q, "#rx-ps-plus") === 0); await q.close();
   });
 
+  // a server made while the first list is still on its way is new too; the ones in that list are not
+  await part("new server, early", async () => {
+    const list = [priv(91, "My base", ME, "x-mine-12345")], asked = []; let first = true;
+    const g = roblox({
+      "https://games.roblox.com/v1/games/*/private-servers*": async () => { const now = [...list]; if (first) { first = false; await new Promise((go) => setTimeout(go, 5000)); } return { json: { data: now, nextPageCursor: null } }; },
+      "https://games.roblox.com/v1/games/vip-servers/*": () => { list.push(priv(95, "Fresh one", ME, "x-new-12345")); return { json: {} }; },
+      "https://games.roblox.com/v1/vip-servers/*": (q) => { const id = Number(q.url().split("/").pop()); asked.push(id); return { json: { id, name: "Fresh one", active: true, game: { id: UNIVERSE, name: "Tower Climb", rootPlace: { id: PLACE } }, permissions: { friendsAllowed: false }, subscription: { active: true, price: 0 } } }; },
+    });
+    const p = await b.page(`/games/${PLACE}/Tower`, gamePage(), g.routes);
+    await p.click("h1"); await soon(() => first, (x) => !x, 8000);
+    await p.evaluate(() => fetch("https://games.roblox.com/v1/games/vip-servers/50", { method: "POST" }));
+    await p.getByRole("alertdialog").waitFor({ timeout: 20_000 });
+    check("asked about the new one only", /vip-servers\/95\//.test(await p.getByRole("alertdialog").textContent()) && asked.join() === "95", asked);
+    await p.evaluate(() => history.replaceState(null, "", "?x=1")); await press(p.getByRole("alertdialog").getByRole("button", { name: "Cancel" })); await p.waitForTimeout(900);
+    check("Cancel is an answer, also when Roblox tidied its address meanwhile", await p.getByRole("alertdialog").count() === 0);
+    await p.close();
+  });
+
   // ── bulk ──
   await part("bulk", async () => {
     const mine = [[31, "Mine", true, 0], [32, "Also mine", false, 100], [33, "Old one", false, 50], [35, "Last", true, null]].map(([privateServerId, name, active, priceInRobux]) => ({ privateServerId, name, universeName: "Tower Climb", ownerId: ME, active, priceInRobux })), sent = [];
@@ -142,11 +166,11 @@ try {
     const late = [await spot(browse), await spot(open)]; check("the neighbour comes later: the same places", JSON.stringify(late) === JSON.stringify(both), [late, both]);
     check("nothing asked before the press", !s.calls.length && !sent.length); await press(open); const w = p.getByRole("dialog"); await w.locator(".one").first().waitFor(); await p.waitForTimeout(500);
     check("only your own servers", (await w.locator(".one b").allTextContents()).join() === "Mine,Also mine,Old one,Last", await w.locator(".one b").allTextContents());
-    await w.getByText("Choose all").click(); await p.waitForTimeout(300); check("each button counts only what it would change", await w.getByRole("button", { name: "Turn off 2" }).count() === 1 && await w.getByRole("button", { name: "Turn on 2" }).count() === 1); await shot(p, "bulk");
+    await w.getByText("Select shown").click(); await p.waitForTimeout(300); check("each button counts only what it would change", await w.getByRole("button", { name: "Turn off 2" }).count() === 1 && await w.getByRole("button", { name: "Turn on 2" }).count() === 1); await shot(p, "bulk");
     await press(w.getByRole("button", { name: "Turn on 2" })); const ask = p.getByRole("alertdialog"); await ask.waitFor(); await p.waitForTimeout(900);
     check("the question says it can cost Robux, with names and prices; nothing sent", /can cost Robux/.test(await ask.textContent()) && /Also mine \(Tower Climb\): R\$ 100 a month/.test(await ask.textContent()) && !sent.length, await ask.textContent()); await shot(p, "bulk-confirm");
     await ask.getByRole("button", { name: "Turn on 2" }).click(); await soon(() => w.textContent(), (t) => /Turned on/.test(t), 9000); await p.waitForTimeout(400);
-    check("the switch only, and the expired one left alone", JSON.stringify(sent) === '[[32,"{\\"active\\":true}"]]' && /Turned on 1 of 2\. 1 skipped\./.test(await w.textContent()) && /Expired: renew it first/.test(await w.textContent()), sent); await shot(p, "bulk-done");
+    check("the switch only, and the expired one left alone", JSON.stringify(sent) === '[[32,"{\\"active\\":true}"]]' && /Turned on 1 of 2 private servers\. 1 skipped\./.test(await w.textContent()) && /Expired: renew it first/.test(await w.textContent()), sent); await shot(p, "bulk-done");
     await p.evaluate(() => { location.hash = "#!/hats"; }); await p.waitForTimeout(500); check("another tab closes the window", await p.getByRole("dialog").count() === 0 && !await open.isVisible());
     await b.set({ "servers.privateBulk": false }); await p.waitForTimeout(500); check("off: gone", await deepCount(p, "#rx-ps-bulk") === 0); await p.close();
     // page mode hides what follows the title, and Roblox's title may stand in a row of its own

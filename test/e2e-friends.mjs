@@ -142,14 +142,15 @@ try {
     // 5. requests tab: sent dates on Roblox's cards + the slim panel (sort + filter)
     reqCalls = 0;
     await fresh("https://www.roblox.com/users/friends#!/friend-requests");
-    const opener = page.locator("#rx-friends").getByRole("button", { name: "Sort and filter" }), panel = page.getByRole("dialog", { name: "Friend requests" });
+    const opener = page.locator("#rx-friends").getByRole("button", { name: "All requests", exact: true }), panel = page.getByRole("dialog", { name: "All requests", exact: true });
     await opener.waitFor({ timeout: 8000 });
     await page.waitForFunction(() => document.querySelectorAll(".rx-rq-sent").length === 3, null, { timeout: 8000 }).catch(() => {});
     const sent = await page.$$eval("li.avatar-card", (ls) => Object.fromEntries(ls.map((l) => [l.id, l.querySelector(".rx-rq-sent")?.textContent ?? null])));
     check("every request card says when it was sent", Object.values(sent).length === 3 && Object.values(sent).every((t) => /^Sent /.test(t ?? "")), JSON.stringify(sent));
     check("no filter bar / Organize button on the Requests tab", (await page.$("#rx-fc-bar")) === null);
+    const forDates = reqCalls;
     await whole(opener); await opener.click(); await panel.locator(".who").nth(2).waitFor();
-    check("the requests list was loaded once and shared by the dates and the panel", reqCalls === 1, String(reqCalls));
+    check("the dates load the requests list once, and opening the panel once more (some may have been answered since)", forDates === 1 && reqCalls === 2, `${forDates}, then ${reqCalls}`);
     const reqNames = async () => (await panel.locator("[role=listitem]:not([data-rx-leaving]) .who a").allTextContents()).join();
     /** The rows once they are what we expect, or what they are after three seconds. */
     const reads = async (want) => { await until(want, async () => (await reqNames()) === want, 3000).catch(() => {}); return reqNames(); };

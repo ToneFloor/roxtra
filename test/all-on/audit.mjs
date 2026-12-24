@@ -3,7 +3,7 @@ export function audit() {
   const up = (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host ?? null;
   const all = (root = document.body) => { const out = []; const go = (r) => { for (const e of r.children) { if (e.matches("script,style,link,template,noscript")) continue; out.push(e); if (e.shadowRoot) go(e.shadowRoot); go(e); } }; go(root); return out; };
   // what the stand-in pages' own scripts draw later (a menu, a dialog, a list) has no mark
-  const DRAWN = "#menu,.foundation-web-dialog-content,.add-to-cart-btn-container,.catalog-results,ul.avatar-cards", OURS = "[class^='rx'],[class*=' rx-'],[id^='rx-'],[id^='roxtra'],[data-rx],[data-rx-slot],[data-rx-row]";
+  const DRAWN = "#menu,.foundation-web-dialog-content,.add-to-cart-btn-container,.catalog-results,ul.avatar-cards,.trades-react", OURS = "[class^='rx'],[class*=' rx-'],[id^='rx-'],[id^='roxtra'],[data-rx],[data-rx-slot],[data-rx-row]";
   const isNative = (e) => e.getRootNode() === document && (e.hasAttribute("data-native") || !!e.closest(DRAWN) && !e.closest(OURS));
   /** Roblox's own dialog or menu that lies over the page, with all that stands in it. */
   const dialog = (e) => { for (let x = e; x; x = up(x)) if (x.matches("#menu,.foundation-web-dialog-content")) return x; return null; };
@@ -103,7 +103,7 @@ export function audit() {
     for (const a of states) for (const b of states) if (texts.length && place(a.e) !== place(b.e) && a.e.compareDocumentPosition(b.e) & 4 && a.e.closest("[role=status],[role=alert]") !== b.e.closest("[role=status],[role=alert]") && Math.abs(a.r.top - b.r.top) < 48 && cut({ ...a.r, top: 0, bottom: 1 }, { ...b.r, top: 0, bottom: 1 })) faults.add(`two status lines: ${say(a.e)} and ${say(b.e)}`);
 
     // a press in the middle of each button of ours reaches it, and Roblox's own controls can still be pressed
-    const at = scrollY;
+    const at = scrollY, down = new Set(all(document.body).filter((e) => e.scrollTop));
     for (const { e, control } of ours) if (control && !css(e).pointerEvents.includes("none")) {
       e.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       const c = covered(e); if (c?.mid && (c.mid === true || dialog(c.mid) === dialog(e)) && !(c.mid !== true && opened(c.mid) && !opened(e))) faults.add(`can't be pressed: ${say(e)} under ${c.mid === true ? "nothing" : say(c.mid)}`);
@@ -112,7 +112,8 @@ export function audit() {
       e.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       const c = covered(e); if (c && c.share > 0.4 && c.by && own.has(c.by) && !opened(c.by) && dialog(c.by) === dialog(e)) faults.add(`Roblox's is covered: ${say(e)} ${Math.round(c.share * 100)}% under ${say(c.by)}`);
     }
-    scrollTo(0, at); stood ??= new Set(mine.map(place));
+    scrollTo(0, at); for (const e of all(document.body)) if (e.scrollTop && !down.has(e)) e.scrollTop = 0; // lists that scroll by themselves too
+    stood ??= new Set(mine.map(place));
     const wide = ours.filter(({ r }) => r.right > innerWidth + 1).map(({ e }) => say(e)).slice(0, 3).join(", ") || mine.filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && seen(e)).map(say).slice(0, 3).join(", ") || "not one of our elements";
     return { ours: ours.length, faults: [...faults], sideways: sideways(), wide };
   };

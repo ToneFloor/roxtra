@@ -1,14 +1,17 @@
-// Which attributes an item's file shows. Pure.
+// What an item does besides looking good, from the names of the parts in its file.
 import type { RNode } from "./files/rbxm.shared";
 import type { ItemDetails } from "./parse.shared";
 
-const KINDS: readonly (readonly [string, RegExp])[] = [
-  ["Particles", /^ParticleEmitter$/], ["Scripts", /^(Local|Module)?Script$/], ["Fire", /^Fire$/], ["Sparkles", /^Sparkles$/], ["Smoke", /^Smoke$/],
-  ["Sound", /^Sound$/], ["Light source", /^(Point|Spot|Surface)Light$/], ["Beam", /^Beam$/], ["Trail", /^Trail$/],
+// what you see first, then what you hear, then what it may do
+const KINDS: readonly [word: string, ...classes: string[]][] = [
+  ["Particles", "ParticleEmitter"], ["Trail", "Trail"], ["Beam", "Beam"], ["Light", "PointLight", "SpotLight", "SurfaceLight"],
+  ["Fire", "Fire"], ["Smoke", "Smoke"], ["Sparkles", "Sparkles"], ["Sound", "Sound"], ["Scripts", "LocalScript", "ModuleScript", "Script"],
 ];
-export function attributesIn(roots: readonly RNode[]): string[] {
-  const classes = new Set<string>(), left = [...roots];
-  for (let n = left.pop(); n; n = left.pop()) { classes.add(n.className); for (const c of n.children) left.push(c); }
-  return KINDS.filter(([, is]) => [...classes].some((c) => is.test(c))).map(([label]) => label);
+export const SHOP_ONLY = "Marketplace only";
+/** With a list of its own, not by calling itself: a file can be 20,000 parts deep. */
+export function attributesIn(roots: readonly Pick<RNode, "className" | "children">[]): string[] {
+  const names = new Set<string>(), left = [...roots];
+  for (let n = left.pop(); n; n = left.pop()) { names.add(n.className); for (const c of n.children) left.push(c); }
+  return KINDS.flatMap(([word, ...classes]) => (classes.some((c) => names.has(c)) ? [word] : []));
 }
-export const shopOnly = (d: Pick<ItemDetails, "saleLocation" | "saleLocationType">): boolean => (d.saleLocationType ?? d.saleLocation?.saleLocationType) === "ShopOnly";
+export const shopOnly = (d: Pick<ItemDetails, "saleLocation" | "saleLocationType">): boolean => [d.saleLocationType, d.saleLocation?.saleLocationType].includes("ShopOnly");

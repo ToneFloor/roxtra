@@ -225,9 +225,10 @@ assert.equal(await run(at(0)), "playing");
 
 // 20. a rider (friend notifications): in the same request, once, and its error never costs a minute
 calls = [];
-const w = await fresh(`export { worker } from "./features/servers/worker"; export { rideAlong } from "./features/servers/public";`);
+const RIDER = `export { worker } from "./features/servers/worker"; export { rideAlong } from "./features/servers/public";`, w = await fresh(RIDER);
 let ids = [5, 6, 42], got = null;
-w.mod.rideAlong({ keys: ["rx.test.pins"], wants: (get) => get("notify.friends"), ids: async () => ids, async handle(x) { got = x; throw new Error("rider broke"); } });
+const rider = { keys: ["rx.test.pins"], wants: (get) => get("notify.friends"), ids: async () => ids, async handle(x) { got = x; throw new Error("rider broke"); } };
+w.mod.rideAlong(rider);
 const both = { userPresences: [...inGame().userPresences, { userId: 5, userPresenceType: 1 }] }, asked = [];
 behave = (url, init) => { if (url.includes("users.")) return json({ id: 42 }); if (!init.headers["x-csrf-token"]) return json({}, 403, { "x-csrf-token": "TOK" }); asked.push(JSON.parse(init.body).userIds); return json(both); };
 await local.set({ "roxtra.settings": { "playtime.track": true, "notify.friends": true } });
@@ -235,6 +236,14 @@ assert.equal(await run(at(0)), "playing"); assert.deepEqual(asked, [[42, 5, 6]])
 await local.set({ "roxtra.settings": { "playtime.track": false, "notify.friends": true } });
 assert.equal(await run(at(1)), "watching"); assert.deepEqual(asked[1], [5, 6, 42]); assert.equal(minutes(), 1, "tracking is off: nothing is counted");
 ids = []; calls = []; assert.equal(await run(at(2)), "off"); assert.equal(calls.length, 0, "nobody to watch: no request");
+
+// 22. another login during the check, also there and back again: no minute, no word to the friend check, no pause. Breaks if one account gets another one's minute or friends
+for (const how of ["swap", "switch"]) for (const status of [200, 401]) {
+  (await fresh(RIDER)).mod.rideAlong(rider); await local.set({ "roxtra.settings": { "playtime.track": true, "notify.friends": true } });
+  let turn = 0, mark = "mine"; Object.assign(api.login, { mark: async () => mark, revision: () => turn }); ids = [5]; got = null;
+  behave = (url, init) => { if (url.includes("users.")) return json({ id: 42 }); if (!init.headers["x-csrf-token"]) return json({}, 403, { "x-csrf-token": "TOK" }); if (how === "swap") turn += 2; else mark = "other"; return json(both, status); };
+  assert.equal(await run(at(0)), "switched"); assert.deepEqual([minutes(), got, local.d["rx.pt.meta"].backoffUntil], [0, null, undefined], `${how} ${status}`);
+}
 
 // 21. only our own script on roblox.com opens the Playtime page
 const opened = chrome.tabs.opened; opened.length = 0;

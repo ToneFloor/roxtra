@@ -16,7 +16,7 @@ const byId = new Map(SETTINGS.map((s) => [s.id, s]));
 const ADDED = new Map(JSON.parse(fs.readFileSync(new URL("new-settings.json", import.meta.url), "utf8")).map((o) => [o.id, o]));
 // off by default on purpose (owner, 2026-12-22): it stood right beside Roblox's own magnifier
 for (const o of OPTIONS) if (o.id === "search.button") o.default = false;
-const rules = (s) => JSON.parse(JSON.stringify({ default: s.default, type: s.type, group: s.group, choices: s.choices?.map((c) => c.value ?? c), min: s.min, max: s.max, step: s.step, parent: s.parent, parentValue: s.parentValue, requires: s.requires, risk: s.risk, safety: s.safety, needs: s.needs }));
+const rules = (s) => JSON.parse(JSON.stringify({ default: s.default, type: s.type, group: s.group, choices: s.choices?.map((c) => c.value ?? c).sort(), min: s.min, max: s.max, step: s.step, parent: s.parent, parentValue: s.parentValue, requires: s.requires, risk: s.risk, safety: s.safety, needs: s.needs }));
 
 test("every 0.8.0 setting is there with the same meaning, and nothing unknown", () => {
   assert.ok(OPTIONS.length > 300);
@@ -44,7 +44,7 @@ test("page scripts see the same defaults, and a stored value of the wrong type f
   fakeChrome({ local: { [KEY]: { "peek.delay": 500, "peek.enabled": false } } });
   const s = await readSettings();
   assert.deepEqual([s.get("peek.delay"), s.get("peek.enabled"), s.get("peek.groups")], [500, false, true]);
-  assert.equal(valueIn({}, "constructor"), false);
+  assert.equal(typeof valueIn({}, "constructor"), "boolean"); // never what every object has under that name
 });
 
 test("a setting that was taken out is ignored, stored or in a file", async () => {

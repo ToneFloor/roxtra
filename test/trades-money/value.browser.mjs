@@ -1,5 +1,5 @@
 // The value row and, behind More, the price chart on a Limited's page, inside the items area's Market insights. See world.mjs for how to run it.
-// Breaks if: the two areas no longer fit together, a missing value shows as a number, the chart or the sellers are asked for before More is opened, or the period buttons don't change the chart.
+// Breaks if: the two areas no longer fit together, a missing value shows as a number, the chart or the sellers are asked for before More is opened, the period buttons don't change the chart, or Rolimons' values never come after a lost answer.
 import { itemPage, limited, routes } from "../items/world.mjs";
 import { run, shot, until } from "./world.mjs";
 
@@ -20,5 +20,8 @@ await run("value card", { settings: { "item3d.enabled": false } }, async (b, che
   await b.set({ "limiteds.usd": "buy" }); await off.page.reload(); await off.box.getByText("≈ $18.75").waitFor(); await off.box.scrollIntoViewIfNeeded(); await shot(off.page, "value-light"); await off.page.close();
 });
 await run("value card without Rolimons", { settings: { "item3d.enabled": false }, rolimons: false }, async (b, check) => {
-  const { box } = await open(b, 1); await box.getByText(/Rolimons can't be reached right now/).waitFor(); await box.getByRole("button", { name: "More" }).click(); await box.getByRole("slider").waitFor(); check("no value is made up, and the chart stays", await box.getByRole("slider").count() === 1);
+  const { page, box } = await open(b, 1), again = box.getByRole("button", { name: "Try again" }); await box.getByText(/Rolimons can't be reached right now/).waitFor(); await box.getByRole("button", { name: "More" }).click(); await box.getByRole("slider").waitFor(); check("no value is made up, and the chart stays", await box.getByRole("slider").count() === 1);
+  await again.click(); await page.waitForTimeout(600); await until(page, "the row says so again, once", async () => await again.count() === 1 && await box.getByText(/Rolimons can't be reached right now/).count() === 1); check("Try again: still not there, and it says so", true);
+  b.rol.up = true; await b.worker.evaluate(() => chrome.storage.local.remove("rx.rol.meta")); // or the worker leaves Rolimons alone for a minute
+  await box.getByText("R$ 1,500").first().waitFor({ timeout: 80_000 }); await box.getByText(/against value/).waitFor(); await until(page, "Rolimons is back: the value comes by itself, also into the open chart", async () => await again.count() === 0); check("the value comes by itself", true);
 });

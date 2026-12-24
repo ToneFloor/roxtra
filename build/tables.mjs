@@ -32,12 +32,12 @@ export async function settingsTables() {
     seen.add(s.id);
     if (!GROUPS.includes(s.group)) throw new Error(`Setting ${s.id}: unknown group ${s.group}`);
   }
-  const codes = (value) => SETTINGS.filter((s) => s.default === value).map((s) => codeOf(s.id)), on = codes(true), both = codes(false).find((c) => on.includes(c));
+  const codes = (value) => SETTINGS.filter((s) => s.default === value).map((s) => codeOf(s.id)), off = codes(false), both = codes(true).find((c) => off.includes(c));
   if (both) throw new Error(`Settings ${SETTINGS.filter((s) => codeOf(s.id) === both).map((s) => s.id).join(" and ")} share the code ${both}: change the 31 in core/settings/code.ts`);
   return {
     all: SETTINGS, codeOf,
     // VALUES by area, joined when it loads: every page carries this table, and its full ids were a third of it
-    "rx:settings": `export const ON = ${JSON.stringify(on.join(" "))};
+    "rx:settings": `export const OFF = /* @__PURE__ */ new Set("${off.join("")}".match(/.../g));
       export const VALUES = /* @__PURE__ */ Object.fromEntries(Object.entries(${JSON.stringify(byArea(SETTINGS.filter((s) => typeof s.default !== "boolean")))}).flatMap(([a, o]) => Object.entries(o).map(([b, v]) => [a + "." + b, v])));`,
     "rx:limits": {
       CHOICES: pick((s) => s.choices, (s) => s.choices.map((c) => c.value)), RANGES: pick((s) => s.type === "range", (s) => [s.min, s.max]),

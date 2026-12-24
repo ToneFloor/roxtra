@@ -92,7 +92,7 @@ export async function arrow(p, key) {
   await p.keyboard.press(key); await opened(p);
   await p.keyboard.press(key); await p.keyboard.press("Enter"); await closed(p);
 }
-/** The question before a reset. */
+/** The question before everything is reset. */
 export async function sayReset(p) {
   await p.locator("dialog[role=alertdialog]").getByRole("button", { name: "Reset", exact: true }).click(); // asleep for half a second: click() waits
   await p.locator("dialog[role=alertdialog]").waitFor({ state: "detached" });

@@ -32,8 +32,8 @@ const get = (f, n) => f(`https://x.roblox.com/${n}`, {}).then((r) => r.json());
 test("six reads run at the same time, a seventh waits", async () => {
   let now = 0, most = 0;
   const t = await setup({ groups: { dev: async (op, p, f) => ({ ok: true, data: await get(f, p.universeId) }) }, net: async () => { most = Math.max(most, ++now); await later(40); now--; return Response.json({}); } });
-  const from = Date.now(), all = await Promise.all(Array.from({ length: 7 }, (_, i) => t.rpc("dev.places", { universeId: i + 1 })));
-  assert.ok(all.every((r) => r.ok)); assert.equal(most, 6); assert.ok(Date.now() - from < 230, `${Date.now() - from} ms`);
+  const all = await Promise.all(Array.from({ length: 7 }, (_, i) => t.rpc("dev.places", { universeId: i + 1 })));
+  assert.ok(all.every((r) => r.ok)); assert.equal(most, 6);
   t.end();
 });
 // Break: a write starts while reads are out, or a read overtakes a waiting write.
@@ -62,18 +62,19 @@ test("an account switch waits for reads that are out, and never mixes two accoun
 // Break: a waiting read keeps the account queue (0.8.0 held the switcher for up to 45 s).
 test("a read that only waits lets the switch through at once, and then stops because the login changed", async () => {
   let sent = 0;
-  const t = await setup({ groups: { create: async (op, p, f) => { await get(f, 1); await f.pause(300); await get(f, 2); return { ok: true, data: null }; } }, net: async () => { sent++; return Response.json({}); } });
+  const t = await setup({ groups: { create: async (op, p, f) => { await get(f, 1); await f.pause(1500); await get(f, 2); return { ok: true, data: null }; } }, net: async () => { sent++; return Response.json({}); } });
   const read = t.rpc("create.upload", { action: "status" }); await until(() => sent === 1);
-  const from = Date.now(); assert.equal((await t.rpc("accounts.switch", { id: "b" })).ok, true); assert.ok(Date.now() - from < 150, `${Date.now() - from} ms`);
+  let ended = false; void read.then(() => { ended = true; }); assert.equal((await t.rpc("accounts.switch", { id: "b" })).ok, true); assert.equal(ended, false, "the switch did not wait for it");
   const r = await read; assert.equal(r.ok, false); assert.equal(sent, 1);
   assert.equal((await t.rpc("create.upload", { action: "status" })).ok, true, "the place was given back");
   t.end();
 });
 test("waiting reads leave room for others", async () => {
-  const t = await setup({ groups: { create: async (op, p, f) => { await get(f, 1); await f.pause(200); return { ok: true, data: null }; }, dev: async (op, p, f) => ({ ok: true, data: await get(f, 1) }) } });
+  const t = await setup({ groups: { create: async (op, p, f) => { await get(f, 1); await f.pause(1500); return { ok: true, data: null }; }, dev: async (op, p, f) => ({ ok: true, data: await get(f, 1) }) } });
   const slow = Array.from({ length: 6 }, (_, i) => t.rpc("create.upload", { action: "status", n: i })); await later(30);
-  const from = Date.now(); assert.equal((await t.rpc("dev.a")).ok, true); assert.ok(Date.now() - from < 120);
-  await Promise.all(slow); t.end();
+  let ended = 0; for (const p of slow) void p.then(() => ended++);
+  assert.equal((await t.rpc("dev.a")).ok, true); assert.equal(ended, 0, "it did not wait for them");
+  await Promise.all(slow); await until(() => t.env.store["mcp.log"]?.length > 6, 8000); t.end(); // the log is written half a second later: not into the next test
 });
 // Break: an old read's end removes the newer shared read, so the third asks again.
 test("equal reads share one request, also right after a write", async () => {
@@ -92,7 +93,7 @@ test("equal reads share one request, also right after a write", async () => {
 test("calls that arrive together at worker start are all logged; an unreadable list is left alone", async () => {
   const groups = { dev: async () => ({ ok: true, data: null }) };
   const t = await setup({ groups, local: { "mcp.log": [{ t: "", tool: "old", target: "", result: "ok", ms: 1 }] }, storageDelay: 10 });
-  await Promise.all([1, 2, 3].map((n) => t.rpc("dev.a", { universeId: n }))); await later(650);
+  await Promise.all([1, 2, 3].map((n) => t.rpc("dev.a", { universeId: n }))); await until(() => t.env.store["mcp.log"].length > 3, 8000);
   assert.deepEqual(t.env.store["mcp.log"].map((e) => e.target), ["", "universe 1", "universe 2", "universe 3"]); t.end();
   const bad = await setup({ groups, local: { "mcp.log": "damaged" } });
   await bad.rpc("dev.a"); await later(650); assert.equal(bad.env.store["mcp.log"], "damaged"); bad.end();

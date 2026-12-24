@@ -1,52 +1,75 @@
-// The Continue row: Roblox's own "recently visited" order, plus private games by the day you last played them. Rules only.
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:195217-195384 (accurate Continue, private games)
-import { isObj, list, num, once as onceBy, text } from "../data/read";
+// The rules of the Continue row: Roblox's two answers, which games to ask about, the new order, a tile's link. No page, no network.
+import { isObj, list, num, once, text } from "../data/read";
 
 export type Game = { universeId: number; placeId: number; name: string };
-const once = <T extends Game>(games: readonly T[]) => onceBy(games, (g) => g.universeId);
 
-/** The RecentlyVisited list of the search landing page. null: no usable list, so the row stays as it is. */
-export function parseRecentlyVisited(raw: unknown): Game[] | null {
-  const sort = list(isObj(raw) ? raw["sorts"] : null).filter(isObj).find((x) => x["sortId"] === "RecentlyVisited");
-  const games = once(list(sort?.["games"]).filter(isObj).map((g) => ({ universeId: num(g["universeId"]), placeId: num(g["rootPlaceId"]) || num(g["placeId"]), name: text(g["name"]).trim() })).filter((g) => g.universeId && g.placeId));
-  return games.length ? games : null;
-}
-/** Only what Roblox calls exactly "Private", in the order of `order`. */
-export function parsePrivateUniverses(raw: unknown, order: readonly number[] = []): Game[] {
-  const rank = (g: Game) => { const i = order.indexOf(g.universeId); return i < 0 ? order.length : i; };
-  return once(list(isObj(raw) ? raw["data"] : null).filter(isObj).filter((r) => r["privacyType"] === "Private")
-    .map((r) => ({ universeId: num(r["id"]), placeId: num(r["rootPlaceId"]), name: text(r["name"]).trim() })).filter((g) => g.universeId && g.placeId && g.name)).sort((a, b) => rank(a) - rank(b));
-}
-/** Games worth asking about: played lately and not in the row, last played first. `last`: game -> local day (YYYY-MM-DD). */
-export const privateCandidates = (last: ReadonlyMap<number, string>, shown: ReadonlySet<number>, max = 40): number[] =>
-  [...last].filter(([u]) => !shown.has(u)).sort((a, b) => b[1].localeCompare(a[1]) || a[0] - b[0]).slice(0, max).map(([u]) => u);
-
-/** A private game goes before the first game last played on an earlier day. A game with no known day is never jumped over. */
-function interleave<T extends Game>(row: readonly T[], priv: readonly Game[], day: ReadonlyMap<number, string>): (T | Game)[] {
-  const have = new Set(row.map((g) => g.universeId)), wait = priv.filter((g) => !have.has(g.universeId)), out: (T | Game)[] = [];
-  for (const g of row) {
-    const played = day.get(g.universeId);
-    while (played && wait[0] && (day.get(wait[0].universeId) ?? "") > played) out.push(wait.shift()!);
-    out.push(g);
+/** What can be shown of a list of either answer, by universe id. The two name their ids differently; `places`: best first. */
+function usable(entries: unknown, universe: string, places: readonly string[], fits: (g: Game, entry: Record<string, unknown>) => boolean = () => true): Map<number, Game> {
+  const found = new Map<number, Game>();
+  for (const entry of list(entries)) {
+    if (!isObj(entry)) continue;
+    const game: Game = { universeId: num(entry[universe]), placeId: 0, name: text(entry["name"]).trim() };
+    for (const field of places) game.placeId ||= num(entry[field]);
+    if (game.universeId && game.placeId && !found.has(game.universeId) && fits(game, entry)) found.set(game.universeId, game);
   }
-  return [...out, ...wait];
+  return found;
 }
-/** The new row, never longer than the old one (30 when it was empty). A game the row already has keeps its own object, so the page
- *  reuses Roblox's tile. `recent` and `priv` are null when off or unavailable. */
-export function mergeContinue<T extends Game>(row: T[], recent: readonly Game[] | null, priv: readonly Game[] | null, day: ReadonlyMap<number, string>): (T | Game)[] {
-  if (!recent?.length && !priv?.length) return row;
-  const cap = row.length || 30, mine = new Map(row.filter((g) => g.universeId).map((g) => [g.universeId, g]));
-  if (!recent?.length) return interleave(row, priv!, day).slice(0, cap);
-  const first = once(priv?.length ? interleave(recent, priv, day) : [...recent]), used = new Set(first.map((g) => g.universeId));
-  return [...first.map((g) => mine.get(g.universeId) ?? g), ...row.filter((g) => !g.universeId || !used.has(g.universeId))].slice(0, cap);
-}
-/** Same games, same order: then the page is not touched. */
-export const sameContinue = (a: readonly Game[], b: readonly Game[]): boolean => a.length === b.length && a.every((g, i) => g === b[i]);
 
-/** Both ids in a game tile's link. 0: not there. */
+/** The games played last, latest first. null: the answer has no such list, which never means "nothing played". */
+export function parseRecentlyVisited(raw: unknown): Game[] | null {
+  if (!isObj(raw)) return null;
+  for (const sort of list(raw["sorts"])) {
+    if (!isObj(sort) || sort["sortId"] !== "RecentlyVisited") continue; // its title depends on the language
+    const played = usable(sort["games"], "universeId", ["rootPlaceId", "placeId"]);
+    return played.size ? [...played.values()] : null;
+  }
+  return null;
+}
+
+/** Only what Roblox calls exactly "Private", sorted as in `order`. */
+export function parsePrivateUniverses(raw: unknown, order: readonly number[] = []): Game[] {
+  const found = usable(isObj(raw) && raw["data"], "id", ["rootPlaceId"], (g, entry) => entry["privacyType"] === "Private" && g.name !== "");
+  const asked = order.flatMap((u) => found.get(u) ?? []);
+  return [...new Set([...asked, ...found.values()])];
+}
+
+/** Played lately and not in `shown`, latest first. 50: more than most play in a month, and the ids still fit into one address. */
+export function privateCandidates(last: ReadonlyMap<number, string>, shown: ReadonlySet<number>, max = 50): number[] {
+  const byDay = new Map<string, number[]>();
+  for (const [u, day] of last) if (!shown.has(u)) byDay.set(day, [...(byDay.get(day) ?? []), u]);
+  const days = [...byDay.keys()].sort().reverse();
+  return days.flatMap((day) => byDay.get(day)!.sort((a, b) => a - b)).slice(0, max);
+}
+
+const ROOM = 30; // for a row without tiles: about what one row of Home holds
+/** The row in its new order, never longer than it was. What it has already keeps its own object, because the page finds Roblox's tile by it. */
+export function mergeContinue<T extends Game>(row: T[], recent: readonly Game[] | null, priv: readonly Game[] | null, day: ReadonlyMap<number, string>): (T | Game)[] {
+  const played = recent ?? [], hidden = priv ?? [];
+  if (played.length + hidden.length === 0) return row;
+  const key = (g: T | Game) => g.universeId || g; // a tile without an id is like no other
+  const own = new Map(once<T>(row, key).map((g) => [key(g), g])), mine = (g: Game): T | Game => own.get(key(g)) ?? g;
+  const head = once<T | Game>(played.length ? played.map(mine) : row, key), there = new Set(head.map(key));
+  for (const g of once(hidden, key)) {
+    if (there.has(key(g))) continue;
+    const last = day.get(g.universeId), at = last === undefined ? -1 : head.findIndex((o) => { const d = day.get(o.universeId); return d !== undefined && d < last; });
+    head.splice(at < 0 ? head.length : at, 0, mine(g));
+  }
+  return once<T | Game>([...head, ...row], key).slice(0, row.length || ROOM);
+}
+
+/** The very same objects at the same places. */
+export function sameContinue(a: readonly Game[], b: readonly Game[]): boolean {
+  let alike = 0;
+  while (alike < a.length && a[alike] === b[alike]) alike++;
+  return alike === Math.max(a.length, b.length);
+}
+
+/** 0: not in the link. */
 export function tileIds(href: string): { universeId: number; placeId: number } {
-  try {
-    const u = new URL(href, "https://www.roblox.com");
-    return { universeId: num(u.searchParams.get("universeId")), placeId: num(u.searchParams.get("placeId")) || num(/\/games\/(\d+)(?:\/|$)/.exec(u.pathname)?.[1]) };
-  } catch { return { universeId: 0, placeId: 0 }; }
+  const ids = { universeId: 0, placeId: 0 }, base = "https://www.roblox.com";
+  if (!URL.canParse(href, base)) return ids;
+  const link = new URL(href, base), path = link.pathname.split("/");
+  ids.universeId = num(link.searchParams.get("universeId"));
+  ids.placeId = num(link.searchParams.get("placeId")) || num(path[path.indexOf("games") + 1]); // no "games": path[0], always empty
+  return ids;
 }

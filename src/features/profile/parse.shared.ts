@@ -1,50 +1,32 @@
-// Readers for Roblox's answers about a person. Unknown in, clean data out. "Can't read this" throws; "Roblox does not say" is null.
-// Social links, follows, ID check, roles and creator stats are adapted from RoValra (GPL-3.0) src/content/features/profile, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Small readers for Roblox's answers about people. Every profile page loads this at its start: keep it tiny.
+import { noRealName } from "./person";
+
 export type Obj = Record<string, unknown>;
-export const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isArray(v) ? v as Obj : null;
-export const id = (v: unknown): number | null => { const n = typeof v === "string" && /^\d{1,16}$/.test(v) ? Number(v) : v; return typeof n === "number" && Number.isSafeInteger(n) && n > 0 ? n : null; };
-/** The list under `key`. An answer without one is not "none": it throws. */
+export type Person = { id: number; name: string; displayName: string };
+
+export const obj = (v: unknown): Obj | null => typeof v === "object" && v !== null && !Array.isArray(v) ? v as Obj : null;
+/** A Roblox id, as a number or as digits. Null when it is none, or too large to be exact. */
+export const id = (v: unknown): number | null => typeof v === "string" ? (/\D/.test(v) ? null : id(Number(v)))
+  : typeof v === "number" && v > 0 && v <= Number.MAX_SAFE_INTEGER && v % 1 === 0 ? v : null;
+/** The objects in the list under `key`. Throws without a list: a broken answer is not "none". */
 export function rows(v: unknown, key = "data"): Obj[] {
   const list = obj(v)?.[key];
-  if (!Array.isArray(list)) throw new Error("Roblox sent something unexpected");
-  return list.map(obj).filter((x) => x !== null);
+  if (!Array.isArray(list)) throw new Error("Roblox's answer was not as expected.");
+  return list.map(obj).filter((r) => r !== null);
 }
-/** Text for the screen: no control or direction characters. */
-export const text = (v: unknown, max: number): string => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, "").trim().slice(0, max) : "";
 
-export type Person = { id: number; name: string; displayName: string };
-const standIn = (n: string) => !n || /^\[.*\]$|^unavailable$|^account deleted$/i.test(n);
-/** Users answer. A row without a real name is left out: Roblox did not say who it is. */
+// Control characters, line breaks, zero-width ones and direction marks. Not what makes a sign look as it does: variation selectors (a red heart, not a black
+// one), and the tags that make a black flag England's ($1).
+const UNSEEN = /(\u{1f3f4}[\u{e0020}-\u{e007e}]+\u{e007f})|(?!\p{Variation_Selector})[\p{Cc}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+const LOOSE = /(^|\s)\p{Variation_Selector}+/gu; // without a sign before them: a name of these alone would look empty
+const cut = (s: string, max: number): string => s.length > max ? s.slice(0, new Intl.Segmenter().segment(s).containing(max)?.index) : s; // never half an emoji
+/** Text that can't turn or hide the words around it. "" for anything but text. */
+export const text = (v: unknown, max: number): string => typeof v !== "string" ? ""
+  : cut(v.replace(UNSEEN, "$1").replace(LOOSE, "$1").trim(), max).trimEnd();
+
+const NAME_MAX = 40; // Roblox allows 20 characters, and an emoji counts double here
+/** The people Roblox really named. Who is banned or missing is left out: ask again, or use your own words. */
 export const parsePeople = (v: unknown): Person[] => rows(v).flatMap((r) => {
-  const uid = id(r["id"]), name = text(r["name"], 40), displayName = text(r["displayName"], 60) || name;
-  return uid && !standIn(name) && !standIn(displayName) ? [{ id: uid, name, displayName }] : [];
+  const who = id(r["id"]), name = text(r["name"], NAME_MAX), displayName = text(r["displayName"], NAME_MAX) || name;
+  return who && !noRealName(name) && !noRealName(displayName) ? [{ id: who, name, displayName }] : [];
 });
-
-// ── header ──
-export type SocialLink = { url: string; label: string; icon: string };
-const SITES: Record<string, [name: string, icon: string]> = { facebook: ["Facebook", "facebook"], x: ["X", "twitter"], twitter: ["X", "twitter"], youtube: ["YouTube", "youtube"], twitch: ["Twitch", "twitch"], guilded: ["Guilded", "guilded"], discord: ["Discord", "discord"] };
-/** http(s) links only, without a user or password in them, each once, ten at most, known sites first. */
-export function parseSocial(v: unknown): SocialLink[] {
-  const raw = obj(obj(obj(obj(v)?.["components"])?.["About"])?.["socialLinks"]) ?? {}, order = Object.keys(SITES), at = (k: string) => { const i = order.indexOf(k.toLowerCase()); return i < 0 ? 99 : i; };
-  const out = new Map<string, SocialLink>();
-  for (const k of Object.keys(raw).sort((a, b) => at(a) - at(b))) {
-    const o = obj(raw[k]), href = o ? o["url"] : raw[k];
-    if (typeof href !== "string" || !URL.canParse(href)) continue;
-    const u = new URL(href), site = SITES[k.toLowerCase()];
-    if (!/^https?:$/.test(u.protocol) || u.username || u.password || out.has(u.href)) continue;
-    out.set(u.href, { url: u.href, label: text(o?.["target"], 60) || site?.[0] || u.hostname.replace(/^www\./, ""), icon: site ? `icon-regular-${site[1]}` : "" });
-    if (out.size === 10) break;
-  }
-  return [...out.values()];
-}
-export const flag = (list: Obj[], uid: number, key: string): boolean | null => { const v = list.find((r) => Number(r["userId"]) === uid)?.[key]; return typeof v === "boolean" ? v : null; };
-/** Does this person follow the viewer? */
-export const parseFollows = (v: unknown, uid: number): boolean | null => flag(rows(v, "followings"), uid, "isFollowed");
-
-/** "3y 2m", "5m 3d", "12d", "today"; "" for a time ahead of now. Counts years of 365 and months of 30 days. */
-export function span(from: number, now: number): string {
-  const days = Math.floor((now - from) / 86_400_000);
-  if (!(days >= 0)) return "";
-  const y = Math.floor(days / 365), rest = days % 365, m = Math.floor(rest / 30), d = rest % 30;
-  return y ? `${y}y${m ? ` ${m}m` : ""}` : m ? `${m}m${d ? ` ${d}d` : ""}` : d ? `${d}d` : "today";
-}

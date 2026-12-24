@@ -1,4 +1,4 @@
-// Quota, permission, ALT and compact badge text: ported from test/unit/rovalraports.test.mjs and btrextras.test.mjs, checks unchanged.
+// Quota, permission, ALT and compact badge text.
 // Then restarting and shutting down servers. Breaks if: the target comes from the page, another universe's row counts as permission,
 // anything is sent after a switch of accounts, or "no answer" is told as "it failed" or sent twice.
 import assert from "node:assert/strict";
@@ -12,7 +12,6 @@ test("free badge quota", () => {
   assert.equal(G.parseQuota(5), 5);
   assert.equal(G.parseQuota(0), 0);
   for (const v of [-1, 1.5, "5", null, {}, 1e9]) assert.equal(G.parseQuota(v), null);
-  assert.equal(G.quotaText(3), "3 left today");
 });
 
 test("canManage: only an explicit true for that universe", () => {
@@ -30,6 +29,11 @@ test("server action requests: restart closes old versions only, shutdown closes 
   assert.equal(G.SERVER_ACTIONS.shutdown.danger, true);
   assert.equal(G.SERVER_ACTIONS.restart.danger, false);
 });
+test("the words of both server actions", () => {
+  // Breaks if: the two buttons, or the two yes buttons, can be taken for each other.
+  const { restart, shutdown } = G.SERVER_ACTIONS;
+  assert.deepEqual([restart.label, restart.go, shutdown.label, shutdown.go], ["Restart old servers", "Restart servers", "Shut down all servers", "Shut down servers"]);
+});
 
 test("usefulAlt skips empty text and the game's own name", () => {
   assert.equal(G.usefulAlt("  A castle\n at night ", "Castle Game"), "A castle at night");
@@ -39,12 +43,12 @@ test("usefulAlt skips empty text and the game's own name", () => {
   assert.equal(G.usefulAlt("x".repeat(2000), "").length, 1000);
 });
 test("compact badge text", () => {
-  assert.deepEqual(b.compactBadgeStat("0.0% (Impossible)", "en-US"), { text: "0.0%", title: "Impossible (0.0%)" });
-  assert.deepEqual(b.compactBadgeStat(" 12.5% (Hard) ", "en-US"), { text: "12.5%", title: "Hard (12.5%)" });
-  assert.deepEqual(b.compactBadgeStat("1569583", "en-US"), { text: "1,569,583", title: "1569583" });
-  assert.equal(b.compactBadgeStat("92", "en-US"), null, "short numbers stay");
-  assert.equal(b.compactBadgeStat("1,569,583", "en-US"), null, "already grouped");
-  assert.equal(b.compactBadgeStat("12.5%", "en-US"), null);
+  assert.deepEqual(b.compactBadgeStat("0.0% (Impossible)"), { text: "0.0%", title: "Impossible (0.0%)" });
+  assert.deepEqual(b.compactBadgeStat(" 12.5% (Hard) "), { text: "12.5%", title: "Hard (12.5%)" });
+  assert.deepEqual(b.compactBadgeStat("1569583"), { text: "1,569,583", title: "1569583" });
+  assert.equal(b.compactBadgeStat("92"), null, "short numbers stay");
+  assert.equal(b.compactBadgeStat("1,569,583"), null, "already grouped");
+  assert.equal(b.compactBadgeStat("12.5%"), null);
 });
 
 /** A page at /games/500 of universe 7. `over` changes one answer; `sent` is what reached Roblox. */

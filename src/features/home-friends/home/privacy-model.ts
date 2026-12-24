@@ -1,56 +1,77 @@
-// Who can join me, who sees me online: reading both and planning the exact changes. Rules only.
-// Adapted from RoValra (GPL-3.0) content/features/navigation/privacyToggles/{joinStatus,onlineStatus}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// The rules of the two privacy buttons: what Roblox accepts, what one choice changes, and what to say afterwards. It sends nothing itself.
 import { isObj, list, text } from "../data/read";
 
-export type PrivacyKey = "whoCanJoinMeInExperiences" | "whoCanSeeMyOnlineStatus";
+export const JOIN = "whoCanJoinMeInExperiences", ONLINE = "whoCanSeeMyOnlineStatus";
+export type PrivacyKey = typeof JOIN | typeof ONLINE;
+/** `value` is Roblox's word, `label` ours. */
 export type PrivacyOpt = { value: string; label: string };
 export type PrivacySetting = { key: PrivacyKey; current: string; options: PrivacyOpt[] };
 export type Change = { key: PrivacyKey; from: string; to: string };
-export const JOIN = "whoCanJoinMeInExperiences", ONLINE = "whoCanSeeMyOnlineStatus";
-export const settingTitle = (k: PrivacyKey): string => (k === JOIN ? "Who can join me in games" : "Who can see my online status");
 
-// widest (0) to narrowest (5). Roblox refuses "who can join me" wider than "who sees me online"
-const RANK: Readonly<Record<PrivacyKey, Readonly<Record<string, number>>>> = {
-  [ONLINE]: { AllUsers: 0, Everyone: 0, FriendsFollowingAndFollowers: 1, FriendsAndFollowing: 2, Friends: 3, TrustedFriends: 4, NoOne: 5 },
-  [JOIN]: { All: 0, Everyone: 0, Followers: 1, Following: 2, Friends: 3, TrustedFriends: 4, NoOne: 5 },
-};
-const WORDS = ["Everyone", "Friends, people I follow and my followers", "Friends and people I follow", "Friends", "Trusted friends", "No one"];
-export const privacyLabel = (value: string): string => WORDS[RANK[ONLINE][value] ?? RANK[JOIN][value] ?? -1] ?? value.replace(/([a-z])([A-Z])/g, "$1 $2");
+/** From the widest circle to the narrowest. The two settings have different words for the same one. */
+const CIRCLES: readonly { label: string; words: readonly string[] }[] = [
+  { label: "Everyone", words: ["All", "AllUsers", "Everyone"] },
+  { label: "Friends, followers, people I follow", words: ["Followers", "FriendsFollowingAndFollowers"] },
+  { label: "Friends and anyone I follow", words: ["Following", "FriendsAndFollowing"] },
+  { label: "Friends", words: ["Friends"] },
+  { label: "Trusted friends", words: ["TrustedFriends"] },
+  { label: "No one", words: ["NoOne"] },
+];
+/** A higher number is a narrower circle. -1: a word we don't know, so nothing can be said about it. */
+const circle = (word: string): number => CIRCLES.findIndex((c) => c.words.includes(word));
 
-/** Both settings out of Roblox's `settings-and-options`. A part that is missing is left out. */
-export const parsePrivacy = (raw: unknown): PrivacySetting[] => ([JOIN, ONLINE] as const).flatMap((key) => {
-  const o = isObj(raw) && isObj(raw[key]) ? raw[key] : {}, current = text(o["currentValue"]);
-  const values = new Set(list(o["options"]).map((x) => (isObj(x) && isObj(x["option"]) ? text(x["option"]["optionValue"]) : "")).filter(Boolean));
-  return current && values.size ? [{ key, current, options: [...values].map((value) => ({ value, label: privacyLabel(value) })) }] : [];
-});
+export const settingTitle = (k: PrivacyKey): string => k === JOIN ? "Who can join me" : "Who sees me online"; // the names on the buttons
+export const privacyLabel = (value: string): string => CIRCLES[circle(value)]?.label ?? value.replace(/(?<=[^A-Z\s])(?=[A-Z])/g, " ");
 
-/** What Roblox will take: join can't be wider than online. A narrower online is always fine, `planPrivacy` narrows join with it. */
-export function selectable(target: PrivacySetting, other: PrivacySetting | undefined): PrivacyOpt[] {
-  const floor = target.key === JOIN && other ? RANK[ONLINE][other.current] : undefined;
-  return floor === undefined ? target.options : target.options.filter((o) => (RANK[JOIN][o.value] ?? 99) >= floor);
+/** Join first. A setting that can't be read whole is left out. */
+export function parsePrivacy(raw: unknown): PrivacySetting[] {
+  return ([JOIN, ONLINE] as const).flatMap((key): PrivacySetting[] => {
+    const s = isObj(raw) ? raw[key] : null;
+    if (!isObj(s)) return [];
+    const current = text(s["currentValue"]), words = list(s["options"]).map((o) => isObj(o) && isObj(o["option"]) ? text(o["option"]["optionValue"]) : "").filter(Boolean);
+    return current && words.length ? [{ key, current, options: [...new Set(words)].map((value) => ({ value, label: privacyLabel(value) })) }] : [];
+  });
 }
-/** Every change one choice makes, in the order to send them. Join is narrowed first: while it is wider, Roblox may refuse the other. */
+
+/** Roblox refuses a join circle wider than the online one. What we can't judge is offered: Roblox will. */
+export function selectable(target: PrivacySetting, other: PrivacySetting | undefined): PrivacyOpt[] {
+  const widest = target.key === JOIN && other ? circle(other.current) : -1;
+  return target.options.filter((o) => { const c = circle(o.value); return c < 0 || c >= widest; });
+}
+
+/** Every change one choice makes, in the order they are sent. */
 export function planPrivacy(key: PrivacyKey, to: string, all: readonly PrivacySetting[]): Change[] {
-  const me = all.find((s) => s.key === key), join = all.find((s) => s.key === JOIN);
-  if (!me || to === me.current || !me.options.some((o) => o.value === to)) return [];
-  const change = { key, from: me.current, to }, floor = RANK[ONLINE][to];
-  if (key !== ONLINE || !join || floor === undefined || (RANK[JOIN][join.current] ?? 99) >= floor) return [change];
-  const fix = join.options.find((o) => RANK[JOIN][o.value] === floor);
-  return fix ? [{ key: JOIN, from: join.current, to: fix.value }, change] : [change];
+  const settings = new Map(all.map((s) => [s.key, s])), target = settings.get(key), join = settings.get(JOIN);
+  const offered = target?.options.some((o) => o.value === to);
+  if (!target || !offered || to === target.current) return [];
+  const plan: Change[] = [];
+  if (key === ONLINE && join) {
+    const today = circle(join.current), wanted = circle(to), same = join.options.find((o) => circle(o.value) === wanted);
+    if (same && today >= 0 && today < wanted) plan.push({ key: JOIN, from: join.current, to: same.value }); // first: online is refused while join is wider
+  }
+  plan.push({ key, from: target.current, to });
+  return plan;
 }
 
 export type PrivacyRun = { done: Change[]; stopped: Change | null; error?: unknown };
-/** Send the plan one by one. The first refusal ends it, and the answer says exactly what did change. */
+/** One by one. The first failure ends it, and nothing is tried again. */
 export async function runPrivacy(plan: readonly Change[], send: (c: Change) => Promise<unknown>): Promise<PrivacyRun> {
   const done: Change[] = [];
-  for (const c of plan) try { await send(c); done.push(c); } catch (error) { return { done, stopped: c, error }; }
+  for (const c of plan) {
+    try { await send(c); } catch (error) { return { done, stopped: c, error }; }
+    done.push(c);
+  }
   return { done, stopped: null };
 }
 
-const said = (c: Change): string => `${settingTitle(c.key)}: ${privacyLabel(c.to)}`;
-/** What to tell the user after a run: what did change, what did not and why, and what nobody can know (`unclear`: it may have worked). */
+/** `why`: what is known about the change that stopped it. */
 export function privacyResult(r: PrivacyRun, why: { unclear: boolean; message: string } | null): { good: boolean; text: string } {
-  if (!r.stopped) return { good: true, text: `Saved. ${r.done.map(said).join(". ")}.` };
-  const stop = why?.unclear ? `This may have been saved, Roblox did not answer: ${said(r.stopped)}.` : `Not changed: ${settingTitle(r.stopped.key)}.${why ? ` ${why.message}` : ""}`;
-  return { good: false, text: `${r.done.length ? `Changed: ${r.done.map(said).join(". ")}. ` : ""}${stop} Check your privacy settings on Roblox.` };
+  const say = (c: Change) => `${settingTitle(c.key)}: ${privacyLabel(c.to)}.`, done = r.done.map(say).join(" ");
+  if (!r.stopped) return { good: true, text: `Saved. ${done}` };
+  return { good: false, text: [
+    done && `Changed: ${done}`,
+    why?.unclear ? `This may have been saved, Roblox did not answer: ${say(r.stopped)}` : `Not changed: ${settingTitle(r.stopped.key)}.`,
+    !why?.unclear && why?.message,
+    "Check your privacy settings on Roblox.",
+  ].filter(Boolean).join(" ") };
 }

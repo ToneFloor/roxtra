@@ -9,6 +9,16 @@ export const SRC = path.resolve(process.env.RX_SRC ?? path.join(ROOT, "src")); /
 const slash = (p) => p.replace(/\\/g, "/");
 export const rel = (p) => slash(path.relative(SRC, p));
 
+/** The file a relative import names. Looked up here and remembered: asking esbuild is several trips between two programs, for each of a build's tens of thousands of imports. */
+const files = new Map(), isFile = (f) => fs.statSync(f, { throwIfNoEntry: false })?.isFile();
+export const forget = () => files.clear(); // before a build that comes after a change
+async function lead(b, a, pluginData) {
+  const at = path.join(a.resolveDir, a.path), file = files.get(at) ?? [at, at + ".ts", path.join(at, "index.ts")].find(isFile);
+  if (!file) return b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData }); // it says best what is wrong
+  files.set(at, file);
+  return { path: file, errors: [] };
+}
+
 /** Bundle a module and import it here, in Node. Only what `names` needs is kept, so page code beside it never runs. */
 export async function evaluate(contents, resolveDir = SRC, plugins = []) {
   const out = await esbuild.build({ stdin: { contents, resolveDir, loader: "ts" }, bundle: true, format: "esm", write: false, logLevel: "error", plugins: [pure, ...plugins] });
@@ -18,12 +28,12 @@ export async function evaluate(contents, resolveDir = SRC, plugins = []) {
 const pure = { name: "pure", setup(b) {
   b.onResolve({ filter: /^\./ }, async (a) => {
     if (a.pluginData === pure) return;
-    const r = await b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData: pure });
+    const r = await lead(b, a, pure);
     return r.errors.length ? r : { path: r.path, sideEffects: false };
   });
 } };
 
-/** `tables`: { "rx:settings": { ON: [...], ... }, ... } or raw source text. */
+/** `tables`: { "rx:settings": { OFF: [...], ... }, ... } or raw source text. */
 export const tablesPlugin = (tables) => ({ name: "rx-tables", setup(b) {
   b.onResolve({ filter: /^rx:/ }, (a) => ({ path: a.path, namespace: "rx" }));
   b.onLoad({ filter: /.*/, namespace: "rx" }, (a) => {
@@ -51,7 +61,7 @@ export const rulesPlugin = { name: "rx-rules", setup(b) {
     if (a.pluginData?.seen === "rules" || !a.importer) return;
     const from = areaOf(a.importer);
     if (!from) return;
-    const r = await b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData: { seen: "rules", link: true, worker: true } }), to = r.errors.length ? null : areaOf(r.path);
+    const r = await lead(b, a, { seen: "rules", link: true, worker: true }), to = r.errors.length ? null : areaOf(r.path);
     if (to && to !== from && rel(r.path) !== `features/${to}/public.ts`) return { errors: [{ text: `${from} may import only features/${to}/public.ts from ${to}, not ${rel(r.path)}` }] };
   });
 } };
@@ -67,7 +77,7 @@ const reaches = (a, b, seen = new Set()) => a === b || [...edges.get(a) ?? []].s
 export const linkPlugin = (exportsOf, lookup, self = null, onPart = null) => ({ name: "rx-link", setup(b) {
   b.onResolve({ filter: /^\./ }, async (a) => {
     if (a.pluginData?.link) return;
-    const r = await b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData: { ...a.pluginData, link: true } });
+    const r = await lead(b, a, { ...a.pluginData, link: true });
     if (r.errors.length) return r;
     if (a.kind === "dynamic-import" && onPart) {
       const part = sharedName(r.path) ?? partName(r.path); // a shared file loaded this way is the same one everybody else has
@@ -109,7 +119,7 @@ export function checkWorker(name, inputs) {
 export const workerPlugin = (exportsOf, onPart, part = false) => ({ name: "rx-worker", setup(b) {
   b.onResolve({ filter: /^\./ }, async (a) => {
     if (a.pluginData?.worker) return;
-    const r = await b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData: { ...a.pluginData, worker: true } });
+    const r = await lead(b, a, { ...a.pluginData, worker: true });
     if (r.errors.length) return r;
     const file = rel(r.path);
     if (a.kind === "dynamic-import") {
