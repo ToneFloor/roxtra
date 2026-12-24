@@ -7,7 +7,7 @@ await run("cards", {}, async (b, check) => {
   const w = world(), LIST = "https://catalog.roblox.com/v1/catalog/items/details", all = answers(w); let lists = 0, broken = 0;
   await put(b, { "roxtra.hiddenGames@10": { items: {}, keywords: ["spam"], creators: [] } });
   // a narrow window: a filter icon beside the search box, and the row hidden. The row comes seconds after the first cards, as on Roblox
-  const html = market().replace("}, 600)", "}, 2500)").replace("</head>", "<style>.mobile-menu-button{display:none}@media (max-width:900px){.mobile-menu-button{display:inline}.catalog-search-options-filters{display:none!important}}</style></head>").replace('<div id="content">', '$&<div class="search-bar"><button class="mobile-menu-button">Filter</button></div>');
+  const html = market().replace("}, 600)", "}, 2500)").replace("</head>", "<style>.mobile-menu-button{display:none}@media (max-width:900px){.mobile-menu-button{display:inline}.catalog-search-options-filters{display:none!important}}</style></head>").replace('<div id="content">', '$&<div class="search-bar"><button class="mobile-menu-button">Filter</button></div>').replace('id="results"', '$& class="catalog-results" style="margin:0"');
   const p = await b.page("/catalog", html, { ...all, [LIST]: async (q) => { lists++; return broken-- > 0 ? { status: 500 } : all[LIST](q); } });
   const cell = (n) => p.locator(".cell").nth(n);
   await cell(3).locator(".rx-own").waitFor(); check("Owned on what you own", await p.locator(".rx-own").count() === 1);
@@ -34,7 +34,9 @@ await run("cards", {}, async (b, check) => {
   const ours = (q) => q.locator("#rx-hide-owned,#rx-bl-pill").evaluateAll((l) => l.map((e) => ({ seen: e.checkVisibility(), inRow: !!e.closest(".catalog-search-options-filters"), above: e.getBoundingClientRect().bottom <= document.querySelector("#results li").getBoundingClientRect().top, x: e.getBoundingClientRect().left, y: e.getBoundingClientRect().top, id: e.id })));
   const placed = async (inRow, q = p) => { const l = await ours(q); return l.length === 2 && l.every((x) => x.seen && x.above && x.inRow === inRow); };
   await p.setViewportSize({ width: 882, height: 593 }); await until("both leave the hidden row", () => placed(false)); check("a narrow window: both right above the results", true); await p.waitForTimeout(500); await shot("cards-882");
+  await p.addInitScript(() => { window.tops = []; const look = () => { const e = document.querySelector("#results"), y = e?.firstElementChild && Math.round(e.getBoundingClientRect().top); if (y) window.tops[+!!document.querySelector(".rx-filters")] = y; requestAnimationFrame(look); }; look(); }); // [the last place before the buttons, with them]
   await p.reload(); await until("narrow from the start", () => placed(false), 15_000); check("also when it opens narrow", true);
+  const stood = await p.evaluate(() => window.tops); check("the results stand still when the buttons come", stood[0] > 0 && stood[0] === stood[1], stood);
   await p.setViewportSize({ width: 1600, height: 900 }); await until("both are back in the row", () => placed(true)); check("a wide window: both in Roblox's row", true); await p.waitForTimeout(500); await shot("cards-1600");
 
   // a narrow window for which Roblox draws no row at all
