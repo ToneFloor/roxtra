@@ -3,7 +3,7 @@
 import { sleep, viewer, write, type Life, type Outcome } from "../../../core/net";
 import { sidesOf, type TradeDetail } from "../money/sum";
 import { trade } from "./api";
-import { auditFor, backoffMs, DECLINE_MAX_RETRIES, DECLINE_PACE_MS, doneOutcome, isOpenTrade, type AuditEntry, type AuditOutcome, type Decision, type Direction } from "./rules";
+import { auditFor, backoffMs, DECLINE_MAX_RETRIES, DECLINE_PACE_MS, doneOutcome, isOpenTrade, type AuditEntry, type Decision, type Direction } from "./rules";
 
 /** done: Roblox said yes. refused: it said no, nothing changed. limited: too many requests, nothing changed. unknown: no answer, it may have worked.
  *  account: someone else is signed in, or that could not be checked. stopped: the view closed first. In both nothing was sent. */

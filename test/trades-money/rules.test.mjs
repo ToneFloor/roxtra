@@ -81,10 +81,6 @@ assert.deepEqual(n.blockedUserIds, [1, 2]); assert.deepEqual(n.protectedAssetIds
 assert.deepEqual(m.normalizeRules(null), m.emptyRules());
 assert.equal(m.normalizeRules({ maxLossPct: 500 }).maxLossPct, 100);
 
-// batch = exactly the flagged ids, once
-const ds = [{ tradeId: 1, decline: true }, { tradeId: 2, decline: false }, { tradeId: 3, decline: true }, { tradeId: 1, decline: true }];
-assert.deepEqual(m.batchToDecline(ds), [1, 3]);
-assert.deepEqual(m.batchToDecline([]), []);
 
 // audit log: newest first, capped, dry-run duplicates dropped
 const ent = (id, reasons = ["r"], outcome = "would-decline", mode = "dry-run") => ({ at: "t", tradeId: id, userId: 1, userName: "u", mode, outcome, reasons });
@@ -160,8 +156,6 @@ d = m.evaluateTrade(lose100, 10, R({ minGainPct: 0, autoCancelOutbound: true }),
 assert.equal(ev(lose100, R({ minGainPct: 0, autoDeclineInbound: false })).decline, false);
 assert.equal(ev(lose100, R({ minGainPct: 0, autoDeclineInbound: false })).notes.length, 1);
 assert.equal(m.emptyRules().autoDeclineInbound, true); assert.equal(m.emptyRules().autoCancelOutbound, false); assert.equal(m.emptyRules().skipProjected, true);
-assert.deepEqual(m.batchToDecline([{ tradeId: 1, decline: true, direction: "inbound" }, { tradeId: 2, decline: true, direction: "outbound" }], "outbound"), [2]);
-assert.deepEqual(m.batchToDecline([{ tradeId: 1, decline: true }, { tradeId: 2, decline: true, direction: "outbound" }], "inbound"), [1]);   // old decisions count as inbound
 assert.equal(m.wouldOutcome("outbound"), "would-cancel"); assert.equal(m.doneOutcome("outbound"), "cancelled"); assert.equal(m.doneOutcome("inbound"), "declined");
 assert.equal(m.isOpenTrade("Open"), true); assert.equal(m.isOpenTrade("Pending"), true); assert.equal(m.isOpenTrade(2), true);
 assert.equal(m.isOpenTrade("Completed"), false); assert.equal(m.isOpenTrade(undefined), false);

@@ -107,12 +107,12 @@ try {
       "https://games.roblox.com/v1/games/vip-servers/*": () => { list.push(priv(95, "Fresh one", ME, "x-new-12345"), priv(96, "Zoe's", 40)); return { json: { vipServerId: 1 } }; },
       "https://games.roblox.com/v1/vip-servers/*": (q) => { const u = new URL(q.url()); if (q.method() !== "GET") { sent.push([q.method(), u.pathname, q.postData()]); return { json: {} }; } const id = Number(u.pathname.split("/").pop()); return { json: { id, name: "Fresh one", active: true, game: { id: UNIVERSE, name: "Tower Climb", rootPlace: { id: PLACE } }, permissions: { friendsAllowed: false }, subscription: { active: true, expired: false, price: 100 } } }; },
       "https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles": () => ({ json: { profileDetails: [{ userId: ME, hasRobloxSubscription: plus }] } }),
-      "https://apis.roblox.com/cloud/v2/universes/*": { privateServerPriceRobux: 250 },
+      "https://apis.roblox.com/private-servers-api/Universe-Private-Server-Settings?universeId=*": { privateServerData: { isAvailable: true, price: 0, discounts: [{ source: "RobloxSubscription", robux: 250 }] } },
     });
-    const body = gamePage().replace("<div id=\"rbx-public", `<div class="create-server-banner-text" style="margin:16px 0">Private server: <span class="private-server-price">Free</span></div><div id="rbx-public`);
+    const body = gamePage().replace("<div id=\"rbx-public", `<div id="running-game-instances-container" style="display:flex;margin:16px 0"><div><span class="icon-filled-person-play"></span></div><div style="display:flex;flex-direction:column"><span>Create a private server</span><span class="text-body-medium">Included with Plus</span></div></div><div id="rbx-public`);
     const p = await b.page(`/games/${PLACE}/Tower`, body, g.routes);
     await p.waitForTimeout(1500); await p.click("#tab"); await p.locator("#rx-ps-plus").waitFor(); await p.waitForTimeout(400);
-    const line = await p.locator(".create-server-banner-text").evaluate((e) => e.getBoundingClientRect().height), mark = p.locator("#rx-ps-plus [role=img]");
+    const line = await p.locator("#running-game-instances-container .text-body-medium").evaluate((e) => e.getBoundingClientRect().height), mark = p.locator("#rx-ps-plus [role=img]");
     check("Plus: one mark beside the price, the line keeps its height", await deepCount(p, "#rx-ps-plus") === 1 && await mark.getAttribute("aria-label") === "Without Roblox Plus: R$ 250 a month" && line < 24, line);
     await mark.hover(); await p.waitForTimeout(700); await shot(p, "plus-price", { x: 140, y: 300, width: 700, height: 200 }); await p.mouse.move(5, 5);
     await p.evaluate(() => fetch("https://games.roblox.com/v1/games/vip-servers/50", { method: "POST" }));

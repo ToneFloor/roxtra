@@ -1,6 +1,6 @@
 // Takes the place of core/net inside the frame (build.mjs): same names, but every request goes through the worker, and the account is the one the
 // editor was opened for. So the avatar area's own reads, tools and its one writer run here unchanged.
-import { createNet, type Life, type Outcome, type WriteOptions } from "../../../../core/netcore";
+import { createNet, onScreen, type Life, type Outcome, type WriteOptions } from "../../../../core/netcore";
 import { isReply } from "../../../../core/messages";
 import { put, type Put, type PutResult } from "../messages";
 import { getCode } from "./wire";
@@ -18,13 +18,7 @@ const net = createNet({
   shown: viewer,
   token: { get: () => "worker", set: () => {} }, // the worker has the real one and adds it
   relayed: true, // the worker sends a silent read a second time, so we don't
-  awake: (signal) => new Promise((ok, no) => {
-    if (signal.aborted) return no(new DOMException("Stopped", "AbortError"));
-    if (!document.hidden) return ok();
-    const done = new AbortController();
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) { done.abort(); ok(); } }, { signal: done.signal });
-    signal.addEventListener("abort", () => { done.abort(); no(new DOMException("Stopped", "AbortError")); }, { signal: done.signal });
-  }),
+  awake: onScreen,
 });
 export const { read, batch, pages, download, freshViewer, sleep } = net;
 

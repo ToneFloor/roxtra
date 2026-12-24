@@ -219,22 +219,6 @@ export const link = (i: Inst, k: string): Inst | null => { const v = i.props.get
 export const kidOf = (i: Inst, ...cls: string[]): Inst | undefined => i.kids.find((k) => cls.includes(k.cls));
 export function* within(roots: Iterable<Inst>): Generator<Inst> { const todo = [...roots].reverse(); for (let i; (i = todo.pop());) { yield i; for (let k = i.kids.length; k--;) todo.push(i.kids[k]!); } }
 
-/** The number values, texts, vectors and places set on an object as attributes. Reading stops at a kind we don't know, because its length is unknown. */
-function attributes(i: Inst): Map<string, Value> {
-  const b = bytes(i, "AttributesSerialize"), out = new Map<string, Value>(); if (!b?.length) return out;
-  const r = new Bytes(b);
-  try {
-    for (let n = r.u32(); n > 0; n--) {
-      const name = r.str(), kind = r.u8();
-      const v: Value | undefined = kind === 2 ? r.str() : kind === 3 ? r.u8() !== 0 : kind === 4 ? r.i32() : kind === 5 ? r.f32() : kind === 6 ? r.f64() : kind === 9 ? [r.f32(), r.i32()] : kind === 0x0a ? [r.f32(), r.i32(), r.f32(), r.i32()] : kind === 0x0e ? r.u32() : kind === 0x0f || kind === 0x11 ? r.floats(3)
-        : kind === 0x10 ? r.floats(2) : kind === 0x14 ? (() => { const p = r.floats(3), id = r.u8(); return [...p, ...(id ? quarter(id) : r.floats(9))]; })() : kind === 0x17 ? r.floats(r.u32() * 3) : kind === 0x19 ? r.floats(r.u32() * 5) : kind === 0x1b ? r.floats(2) : kind === 0x1c ? r.floats(4) : undefined;
-      if (v === undefined) break;
-      out.set(name, v);
-    }
-  } catch { /* what came before it counts */ }
-  return out;
-}
-
 /** A file of Roblox's installation: a plain way to it, so a stranger's file can't ask for anything else of ours. */
 const OWN = /^[\w-]+(?:\/[\w-]+)*\.\w+$/;
 /** The number in any of the ways a file names another file; a text for one inside Roblox's installation ("avatar/heads/head.mesh"). */

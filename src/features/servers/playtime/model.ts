@@ -26,7 +26,6 @@ export const isDayKey = (s: unknown): s is string => typeof s === "string" && DA
 export function dayKey(ms: number): string { const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; }
 export const monthOf = (day: string): string => day.slice(0, 7);
 export const addDays = (day: string, n: number): string => new Date(utc(day) + n * 86_400_000).toISOString().slice(0, 10);
-export const daysBetween = (a: string, b: string): number => Math.round((utc(b) - utc(a)) / 86_400_000);
 /** 0 is Sunday. */
 export const weekday = (day: string): number => new Date(utc(day)).getUTCDay();
 export const windowStart = (today: string, n: number): string => addDays(today, 1 - n);

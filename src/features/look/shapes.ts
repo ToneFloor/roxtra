@@ -7,5 +7,7 @@ export const time = (n: 1 | 2 | 3): string => `var(--rx-dur-${n},${[120, 180, 24
 export const lookMode = (style: string): "" | "light" | "dark" => style === "off" ? "" : style === "daylight" || style === "block" ? "light" : "dark";
 /** Any Roblox page, stronger than Roblox's own rules. Its newer pages (/my/avatar, /my/messages) have no rbx-body. */
 export const BODY = "body:is(.rbx-body,.nav-slots)";
+/** Roblox's left menu. Those newer pages have it without the box that is around it everywhere else. */
+export const MENU = ":is(#left-navigation-container,main)>.left-nav";
 /** Roblox's verified badge has the highlight's class. It says who somebody is, so it stays Roblox's blue whatever the highlight is. */
 export const VERIFIED = "body:is(.rbx-body,.nav-slots) [class*=icon-filled-verified].content-system-emphasis{color:#335fff}";

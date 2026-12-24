@@ -18,11 +18,6 @@ export const repairBody = (look: Look, drop: readonly { id: number }[]): RenderB
 export const badgeText = (n: number): string => `${many(n, "item")} unavailable`;
 export const itemLine = (a: WAsset): string => `${isDeleted(a) ? "Deleted item" : a.name}${a.assetType.name && a.assetType.name !== "Unknown" ? ` (${a.assetType.name})` : ""} #${a.id}`;
 
-/** Valid ids, each once, at most `max` per request. */
-export function idBatches(ids: Iterable<number>, max = 100): number[][] {
-  const all = [...new Set(ids)].filter((id) => Number.isSafeInteger(id) && id > 0);
-  return Array.from({ length: Math.ceil(all.length / max) }, (_, i) => all.slice(i * max, (i + 1) * max));
-}
 export function parseStates(raw: unknown): Map<number, string> {
   const rows = (raw as { data?: unknown } | null)?.data, out = new Map<number, string>();
   for (const r of Array.isArray(rows) ? rows as ({ targetId?: unknown; state?: unknown } | null)[] : []) {

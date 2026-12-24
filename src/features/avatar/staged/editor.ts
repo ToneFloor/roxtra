@@ -7,7 +7,7 @@ import { mount } from "../../../ui";
 import { change, getRules, onWorn, viewer, wornNow, type Look, type Rules } from "../api/avatar.shared";
 import { findItems } from "../api/items.shared";
 import { reporter } from "../classic/advancedPanel.shared";
-import { assetOf, onTouched, redraw, staged } from "../classic/page.shared";
+import { assetOf, ITEMS, onTouched, redraw, staged } from "../classic/page.shared";
 import { tabIcon } from "../look/recent";
 import { VIEW_CSS } from "../view.shared";
 import { makeAdjust } from "./adjust";
@@ -33,8 +33,7 @@ li.item-card:is([data-rx-staged="1"],[data-rx-staged=wait]){outline:2px solid va
 
 type Boxes = { thumb: HTMLElement; line: HTMLElement; grid: HTMLElement; hide: HTMLElement[]; height: number };
 function boxes(): Boxes | null {
-  const left = document.querySelector<HTMLElement>(".left-wrapper"), right = document.querySelector<HTMLElement>(".right-wrapper"), thumb = left?.querySelector<HTMLElement>(".avatar-thumbnail"), pic = thumb?.querySelector<HTMLElement>(".thumbnail-holder"), line = left?.querySelector<HTMLElement>(".redraw-avatar");
-  const grid = [...right?.children ?? []].find((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains("tab-content"));
+  const left = document.querySelector<HTMLElement>(".left-wrapper"), right = document.querySelector<HTMLElement>(".right-wrapper"), thumb = left?.querySelector<HTMLElement>(".avatar-thumbnail"), pic = thumb?.querySelector<HTMLElement>(".thumbnail-holder"), line = left?.querySelector<HTMLElement>(".redraw-avatar"), grid = document.querySelector<HTMLElement>(ITEMS);
   if (!left || !right || !thumb || !pic || !line || !grid || left.contains(right) || right.contains(left) || thumb.contains(line) || !right.querySelector("ul#horizontal-tabs")) return null;
   const all = (n: Iterable<Element>) => [...n].filter((c): c is HTMLElement => c instanceof HTMLElement), back = thumb.parentElement;
   // Roblox's picture and its 2D/3D switch, nothing else
@@ -105,7 +104,7 @@ export async function open(ctx: Ctx): Promise<boolean> {
   // only the newest one goes on asking
   const refresh = () => { const mine = ++turn; void ctx.again(async () => { if (mine !== turn) return; const l = await wornNow(ctx); if (mine === turn) s.take(l); }); }, later = () => { timer?.(); timer = ctx.after(2500, refresh); };
   onWorn(ctx, s.take); onTouched(ctx, refresh);
-  ctx.on(document, "click", (e) => { const t = e.target as Element | null; if (e.isTrusted && t?.closest?.(".left-wrapper, .right-wrapper") && !t.closest("[id^=rx-]") && t.closest("li.item-card, button, input, select, [role=slider], [role=button], [role=menuitem]")) later(); }, { passive: true });
+  ctx.on(document, "click", (e) => { const t = e.target as Element | null; if (e.isTrusted && t?.closest?.(".left-wrapper, .right-wrapper, .right-panel") && !t.closest("[id^=rx-]") && t.closest("li.item-card, button, input, select, [role=slider], [role=button], [role=menuitem]")) later(); }, { passive: true });
   ctx.on(window, "beforeunload", (e) => { if (s.dirty()) e.preventDefault(); });
 
   ctx.style(TAB_CSS);

@@ -1,8 +1,11 @@
 // The worker's files: asks the page for each one once, reads it, and keeps what was used last while there is room.
 import type { Ref } from "./body";
+import { readClip } from "./clip";
 import { unpacker, type Draco } from "./draco";
+import { control } from "./face";
 import { isPacked, readMesh, type Mesh } from "./mesh";
 import { mold } from "./mold";
+import { movement } from "./moves";
 import { readModel, type CF, type Inst } from "./rbxm";
 
 /** Four bytes per dot, colour not multiplied by alpha. */
@@ -30,7 +33,8 @@ export function makeFiles(fetch: Fetch, draco: () => Promise<Draco>, decode: (b:
     retry(): void { for (const [k, e] of kept) if (e.until < Infinity) kept.delete(k); },
     model(ref: Ref, format = "", of = Number(ref) || 0): Promise<Inst[]> { let size = 0; return keep(`m ${ref} ${format}`, () => size, async () => { const b = await fetch(ref, format); size = b.length * MODEL; now(of); return readModel(b); }); },
     mesh: (ref: Ref, of = 0): Promise<Mesh> => keep(`g ${ref}`, (m) => m.pos.length * 12 + m.idx.length * 4, async () => {
-      if (typeof ref === "string" && ref.startsWith("mold:")) { const [mesh, at, own, ownAt, goal, goalAt] = JSON.parse(ref.slice(5)) as [Ref, CF, Ref, CF, Ref, CF], [a, b, c] = await Promise.all([mesh, own, goal].map((r) => self.mesh(r, of))); now(of); return mold(a!, at, [b!, ownAt], [c!, goalAt]); }
+      if (typeof ref === "string" && ref.startsWith("mold:")) { const [mesh, at, plain, goal, goalAt, shape, mood] = JSON.parse(ref.slice(5)) as [Ref, CF, Ref, Ref, CF, string, number | false], feel = mood ? movement(mood, (r) => self.model(r)).then((f) => f && readClip(mood, f.roots)).catch(() => null) : null;
+        const [a, b, c] = await Promise.all([mesh, plain, goal].map((r) => self.mesh(r, of))), clip = await feel, pull = new Map(clip?.controls.map((n, i) => [n, clip.face[i]!])); now(of); return mold(a!, at, b!, c!, goalAt, shape, (n) => pull.get(control(n)) ?? 0); }
       const b = await fetch(ref, "");
       if (isPacked(b)) D ??= draco().catch((e: unknown) => { D = null; throw e; }); // a failed load is tried again with the next packed mesh
       const un = isPacked(b) ? unpacker(await D!) : undefined; now(of); return readMesh(b, un);

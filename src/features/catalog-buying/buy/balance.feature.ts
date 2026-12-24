@@ -11,7 +11,6 @@ import { texts } from "./texts";
 const BUTTON = "button,[role=button],input[type=button],a[class*=btn],a[class*=Button]";
 export const feature: Feature = { on: "buy.balanceAfter", pages: ["item", "bundle", "game", "pass", "home", "charts"], when: { hover: BUTTON } };
 
-// Not checked signed in: a logged-out browser can't open this dialog.
 const DIALOG = ".unified-purchase-dialog-content,.foundation-web-dialog-content,.modal-dialog .modal-content,#simplemodal-container .modal-content";
 const BUY = '.PurchaseButton,.rbx-gear-passes-purchase,.btn-buy-md,[data-testid="buy-button"],[data-product-id]';
 const PLUS = '.icon-regular-roblox-plus,[class*="roblox-plus"]';
@@ -21,7 +20,8 @@ const CSS = `.rx-after{margin-top:6px;width:100%;color:var(--rx-text);font:400 1
 .rx-after-main{font-weight:600}.rx-after.rx-warn .rx-after-main{color:var(--rx-neg)}
 .rx-after-plus{margin-top:2px;font-size:12px;color:var(--rx-text-muted)}`;
 
-const HEADING = "#rbx-unified-purchase-heading", NEWER = ".unified-purchase-dialog-content,.foundation-web-dialog-content", AMOUNT = ".text-robux,.text-robux-lg";
+const HEADING = "#rbx-unified-purchase-heading", NEWER = ".unified-purchase-dialog-content,.foundation-web-dialog-content", PICTURE = ".unified-modal-thumbnail-container";
+const AMOUNT = `.text-robux,.text-robux-lg,${PICTURE} + * .icon-regular-robux + span`; // the last one: the price beside the picture, before the saving and the sums
 const CONFIRM = '[data-testid="purchase-confirm-button"],.modal-button.btn-primary-md,#confirm-btn,.modal-footer .btn-primary-md';
 const NOT_THE_PRICE = 's,del,.line-through,[style*="line-through"],.rx-after';
 const exact = (a: Element | null | undefined) => (a ? parseRobuxText(texts(a, (part) => part.matches(NOT_THE_PRICE))) : null); // a struck price can stand inside the amount
@@ -34,7 +34,7 @@ export function readDialog(dlg: HTMLElement): { price: number; balance: number |
   const balance = exact(heading?.querySelector(AMOUNT)); // the first amount or none: a second one may be something else
   const from = amount.closest(CONFIRM) ?? amount; // never inside Confirm
   const inside = (el: Element | null | undefined): Element | null => (el && el !== heading && dlg.contains(el) && !el.matches(CONFIRM) ? el : null);
-  const host = inside(dlg.querySelector(".unified-modal-thumbnail-container")?.nextElementSibling) ?? inside(from.closest(".min-w-0,.modal-body,.modal-message")) ?? inside(from.parentElement?.parentElement) ?? dlg;
+  const host = inside(dlg.querySelector(PICTURE)?.nextElementSibling) ?? inside(from.closest(".min-w-0,.modal-body,.modal-message")) ?? inside(from.parentElement?.parentElement) ?? dlg;
   return { price, balance, host };
 }
 const balanceNow = async (ctx: Ctx, maxAge: number): Promise<number | null> => {

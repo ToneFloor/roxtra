@@ -9,7 +9,7 @@ export type Token = { readonly desc: string; readonly light: string; readonly da
 const BTN_PRI = `:is([class*="btn-primary-"],[class*="btn-cta-"],[class*="btn-growth-"])`;
 const BTN_CTL = `:is([class*="btn-control-"],[class*="btn-secondary-"])`;
 const INPUTS = `:is(input.form-control,.input-field,textarea.form-control,select.form-control,.rbx-select,input[type="text"],input[type="search"],textarea)`;
-const NAV = `:is(#navigation,.rbx-left-col,#left-navigation-container .left-nav)`;
+const NAV = `:is(#navigation,.rbx-left-col,.left-nav)`;
 const HEADER = `:is(#header.rbx-header,.rbx-header)`;
 const CARDS = `:is(.game-card-container,.catalog-item-container,.item-card-container,.sdui-game-tile,.profile-item-card)`;
 

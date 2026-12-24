@@ -4,7 +4,7 @@ import { readKeys, watchKeys, type Feature, type Start } from "../../../core";
 import { viewer } from "../../../core/net";
 import { door } from "../door.shared";
 import { PACK_CSS_KEY as PACK } from "../pack/stored";
-import { lookMode } from "../shapes";
+import { lookMode, MENU } from "../shapes";
 import { sheet } from "../sheet";
 import { HERE, lookColours, lookShape } from "./looks";
 
@@ -28,7 +28,7 @@ export const start: Start = (ctx) => {
 
   const links = new Set<HTMLAnchorElement>(), mine = (p: string) => plain(p).replace(new RegExp(`^/users/(${viewer() ?? 0}/)?profile$`), "/profile"); // the menu says /users/profile
   const here = (a: HTMLAnchorElement) => { if (mine(new URL(a.href).pathname) === mine(location.pathname)) a.setAttribute(HERE, ""); else a.removeAttribute(HERE); };
-  ctx.each<HTMLAnchorElement>("#left-navigation-container nav>ul>li:not(:first-child)>a[href]", (a) => {
+  ctx.each<HTMLAnchorElement>(`${MENU} nav>ul>li:not(:first-child)>a[href]`, (a) => {
     links.add(a); here(a);
     return () => { links.delete(a); a.removeAttribute(HERE); };
   });

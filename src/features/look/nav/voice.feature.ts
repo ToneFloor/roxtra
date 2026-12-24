@@ -2,6 +2,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
 import { enter, mask, pageCss } from "../../../ui";
+import { MENU } from "../shapes";
 import { fact } from "./fact";
 import { voiceBan, voiceBanText, voiceBanTitle } from "./facts";
 
@@ -14,6 +15,6 @@ export const start: Start = async (ctx) => {
   if (!ban || ctx.signal.aborted) return;
   pageCss(CSS);
   const line = mask(h("span", { class: "rx-vb", role: "status", title: voiceBanTitle(ban) }, voiceBanText(ban)), "personal");
-  ctx.place(line, { at: '#left-navigation-container nav>ul>li:first-child>a[href$="/users/profile"]>div', where: "last" });
+  ctx.place(line, { at: `${MENU} nav>ul>li:first-child>a[href$="/users/profile"]>div`, where: "last" });
   void enter(line, { from: "fade" });
 };

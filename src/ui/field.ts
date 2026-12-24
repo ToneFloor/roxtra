@@ -32,8 +32,13 @@ const CSS = `
 
 /** Typing counts only when it is the user's own, in a field they can see. */
 const own = (e: Event, el: Element) => e.isTrusted && seen(el);
-/** Typed while the field still fades in: heard as soon as it can be seen, or it would show text nobody knows about. */
-const typed = (e: Event, el: Element, go: () => void) => { if (own(e, el)) go(); else if (e.isTrusted) setTimeout(() => { if (seen(el)) go(); }, 250); };
+/** Typed while the field still fades in: heard in the very frame it can be seen, or it would show text nobody knows about. Not later: from that frame
+ *  on a button beside it can be pressed too, and what the press put into the field would be wiped. */
+const typed = (e: Event, el: Element, go: () => void) => {
+  if (own(e, el)) return go();
+  const until = performance.now() + 1000, look = () => { if (seen(el)) go(); else if (performance.now() < until) requestAnimationFrame(look); };
+  if (e.isTrusted) requestAnimationFrame(look);
+};
 
 export const textField: TextField = (o) => {
   use(CSS);

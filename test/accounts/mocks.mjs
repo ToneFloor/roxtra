@@ -76,7 +76,7 @@ export const enter = async (where) => (await solid(where)).press("Enter");
  *  the kit may ignore a press (the page stood still just then) and wants another one. */
 export async function agree(where, button, word) { const win = where.locator("dialog[open]").last(); if (word) { await win.locator(".k-word").click(); await win.locator(".k-word").pressSequentially(word); } 
   const el = await win.elementHandle(), ok = win.getByRole("button", { name: button }), gone = () => el.evaluate((e) => !e.isConnected).catch(() => true); // the frame may be gone with it
-  for (let i = 0; i < 3; i++) { await (i ? ok.click({ timeout: 3000 }).catch(() => {}) : ok.click()); for (let n = 0; n < 20; n++) { if (await gone()) return; await new Promise((r) => setTimeout(r, 75)); } } }
+  for (let i = 0; i < 8; i++) { await (i ? ok.click({ timeout: 3000 }).catch(() => {}) : ok.click()); for (let n = 0; n < 20; n++) { if (await gone()) return; await new Promise((r) => setTimeout(r, 75)); } } }
 /** For evaluate(): the texts and pictures of names that are NOT blurred, in a page or frame of ours. Empty while Streamer mode is on. */
 export const readable = (names) => {
   const out = [], blurred = (e) => { for (let x = e; x; x = x.parentElement ?? x.getRootNode().host) if (getComputedStyle(x).filter.includes("blur")) return true; return false; };

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
 const F = "./features/trades-money/trades/";
 const { calculateItemRisk, assessTrade, levelOf, RISK_LEVELS } = await load("", { code: `export * from "${F}risk.ts";` });
-const { evaluateTrade, normalizeRules, parseAutomation, batchToDecline } = await load("", { code: `export * from "${F}rules.ts";` });
+const { evaluateTrade, normalizeRules, parseAutomation } = await load("", { code: `export * from "${F}rules.ts";` });
 
 const DAY = 86_400_000, NOW = Date.parse("2026-12-21T12:00:00Z");
 const daily = (end, value) => Array.from({ length: 180 }, (_, i) => ({ date: new Date(end - i * DAY).toISOString(), value }));
@@ -26,7 +26,7 @@ test("a real warning is not hidden behind 'not enough data'", () => {
 test("rules about value stay silent while Rolimons values are missing (breaks if they fall back to RAP)", () => {
   const rules = normalizeRules({ maxLossPct: 10, minGainPct: 0, minRap: 900, maxLossRobux: 1 });
   const d = evaluateTrade(trade(), 10, rules, { waiting: true });
-  assert.deepEqual([d.decline, d.waiting, batchToDecline([d])], [false, true, []]); assert.match(d.notes.join(), /Rolimons/);
+  assert.deepEqual([d.decline, d.waiting], [false, true]); assert.match(d.notes.join(), /Rolimons/);
   assert.equal(evaluateTrade(trade(), 10, rules).decline, true, "RAP chosen on purpose: judged");
   assert.equal(evaluateTrade(trade(), 10, normalizeRules({ maxLossPct: 10, blockedUserIds: [20] }), { waiting: true }).decline, true, "a blocked user needs no value");
 });

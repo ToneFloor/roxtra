@@ -59,7 +59,7 @@ test("nothing flashes: the page file itself does the first switch of the mode, b
   globalThis.setTimeout = (f, ms, ...a) => ms >= 15_000 ? waits.push(f) : real(f, ms, ...a); t.after(() => { globalThis.setTimeout = real; }); // "a moment" is 15 seconds
   await boot(["page"], { "roxtra.themeCss": { css: "x", mode: "dark", name: "Midnight" }, "roxtra.layout": layout({ sidebar: list(["/home"], ["/trades"]) }) }, { body: () => {
     document.body.classList = classes("rbx-body light-theme");
-    const all = document.querySelectorAll; document.querySelectorAll = function (sel) { if (broken && /^#(roxtra-pack,|left-nav)/.test(sel)) throw new Error("not loaded"); return all.call(this, sel); };
+    const all = document.querySelectorAll; document.querySelectorAll = function (sel) { if (broken && /^#roxtra-pack,|left-nav/.test(sel)) throw new Error("not loaded"); return all.call(this, sel); };
   } });
   assert.deepEqual([document.body.classList.text(), css("roxtra-pack"), css("roxtra-layout-sidebar"), waits.length], ["rbx-body dark-theme", "", "", 2]);
   broken = false; for (const go of waits) go(); await page.calm(40);
@@ -98,13 +98,13 @@ test("a theme pack is there before the page file, which then takes the same elem
 });
 function classes(text) { let l = text.split(" "); return { get value() { return l.join(" "); }, contains: (c) => l.includes(c), replace: (a, b) => { const had = l.includes(a); l = l.map((x) => x === a ? b : x); return had; }, text: () => l.join(" ") }; }
 
-const menu = (...rows) => page.el("div", { id: "left-navigation-container" }, page.el("nav", {}, page.el("ul", {}, ...rows)));
-// the fake page has no ">" selectors: the two lists are found by a plain path here
-const plain = () => { const p = Object.getPrototypeOf(document); for (const k of ["matches", "querySelectorAll", "querySelector"]) { const old = p[k]; if (old.plain) continue; p[k] = function (sel) { return old.call(this, sel.replace(/:scope>/g, "").replace(/li:not\(\[data-rx-custom\]\)/g, "li").replace(/>/g, " ")); }; p[k].plain = true; } };
+const menu = (...rows) => page.el("div", { id: "left-navigation-container" }, page.el("div", { class: "left-nav" }, page.el("nav", {}, page.el("ul", {}, ...rows))));
+// the fake page has no ">" and no ":is" selectors: the two lists are found by a plain path here
+const plain = () => { const p = Object.getPrototypeOf(document); for (const k of ["matches", "querySelectorAll", "querySelector"]) { const old = p[k]; if (old.plain) continue; p[k] = function (sel) { return old.call(this, sel.replace(/:scope>/g, "").replace(/:is\((#left-navigation-container),main\)/g, "$1").replace(/li:not\(\[data-rx-custom\]\)/g, "li").replace(/>/g, " ")); }; p[k].plain = true; } };
 
 test("no saved layout: the menu code never starts. One is saved: rows get keys, also rows Roblox draws later, and links stay", async () => {
   let ul;
-  await boot(["page"], {}, { body: () => { plain(); const n = menu(row("/users/profile", "Me"), row("https://www.roblox.com/home", "Home"), row("https://www.roblox.com/plus", "Plus")); ul = n.children[0].children[0]; document.body.append(n); } });
+  await boot(["page"], {}, { body: () => { plain(); const n = menu(row("/users/profile", "Me"), row("https://www.roblox.com/home", "Home"), row("https://www.roblox.com/plus", "Plus")); ul = n.children[0].children[0].children[0]; document.body.append(n); } });
   assert.equal(ul.children[1].getAttribute("data-rx-key"), null, "untouched");
   await set({ "roxtra.layout": layout({ sidebar: list(["/plus#2", "/home", "/trades"], ["/trades"], [{ key: "custom:1", label: "Hub", url: "/hub" }]) }) }); await page.calm(40);
   assert.deepEqual(ul.children.map((l) => l.getAttribute("data-rx-key")), ["", "/home", "/plus", "custom:1"]);

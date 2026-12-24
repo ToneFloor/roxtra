@@ -90,7 +90,6 @@ export function filterRows(rows: readonly Row[], f: Filter): Row[] {
 }
 
 export type SortKey = "api" | "newest" | "oldest" | "name" | "priceAsc" | "priceDesc" | "rapDesc" | "valueDesc";
-export const SORT_KEYS: SortKey[] = ["api", "newest", "oldest", "name", "priceAsc", "priceDesc", "rapDesc", "valueDesc"];
 /** Roblox must start at the other end for "oldest", else it is only the oldest of the loaded pages. */
 export const serverOrder = (s: SortKey): Order => (s === "oldest" ? "Asc" : "Desc");
 /** New list. Rows without the number go last, both ways. */

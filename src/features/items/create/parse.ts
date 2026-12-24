@@ -1,6 +1,8 @@
 // What the create.roblox.com features read from addresses, table cells and files. No page, no request.
 import { posId } from "../parse.shared";
 
+/** Roblox's row of buttons on a store page. It has two such pages, both seen in December 2026: the new one first, then the one it shows without a login. */
+export const BUTTONS = '[data-testid="asset-details-header-buttons"],[data-testid="assetButtonsTestId"] > *';
 /** Roblox's box for "We couldn't find the page". */
 export const MISSING = '[data-testid="errorPage"]';
 export const storeAsset = (path: string): number | null => posId(/^\/store\/asset\/(\d{1,20})(?:\/|$)/.exec(path)?.[1]);

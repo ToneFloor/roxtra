@@ -74,19 +74,7 @@ assert.equal(back.order[1], "/gone", "still behind /trades");
 assert.equal(back.hidden.includes("/gone"), true);
 assert.equal(cfg.links.length, 2);
 
-// moveItem
-const o = ["a", "b", "c", "d"];
-assert.deepEqual(m.moveItem(o, "c", -1), ["a", "c", "b", "d"]);
-assert.deepEqual(m.moveItem(o, "a", -1), ["a", "b", "c", "d"]);
-assert.deepEqual(m.moveItem(o, "b", 9), ["a", "c", "d", "b"]);
-assert.deepEqual(m.moveItem(o, "zz", 1), o);
-assert.deepEqual(o, ["a", "b", "c", "d"]); // not mutated
 
-// toggleHidden
-let t = m.toggleHidden(m.emptyList(), "/home");
-assert.deepEqual(t.hidden, ["/home"]);
-assert.deepEqual(m.toggleHidden(t, "/home").hidden, []);
-assert.deepEqual(m.toggleHidden(t, "/home", true).hidden, ["/home"]);
 
 // CSS: positions + hidden, default -> empty. CHANGED: the rows are matched by their tag, not by a :has() on the link.
 assert.equal(m.orderCss({ order: [], hidden: [] }, "ul", { column: true }), "");

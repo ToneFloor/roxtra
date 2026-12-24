@@ -93,7 +93,6 @@ export function solid(c: string): string {
   // one number with a 1 in front, so leading zeros stay; that 1 then makes room for the #
   return rgb ? rgb.reduce((n, x) => n * 256 + Math.round(x), 1).toString(16).replace("1", "#") : "";
 }
-export const toHex = (c: string): string => parseColor(c)?.[3] ? solid(c) : "";
 const fade = (c: string, alpha: number): string => { const p = parseColor(c); return !p ? c : alpha >= 1 ? solid(c) : `rgba(${p.slice(0, 3).map(Math.round).join(",")},${+alpha.toFixed(4)})`; };
 /** The picked colour, as see-through as the old one. On something solid or invisible it is solid: who picks a colour wants to see it. */
 export function withAlphaOf(hex: string, old: string): string {

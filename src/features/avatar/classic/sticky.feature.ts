@@ -6,7 +6,9 @@ export const feature: Feature = { on: { all: ["avatar.stickyPreview", { id: "ava
 /** px under the top bar, and under the column. Eight: Roblox's own small step. */
 const GAP = 8;
 // data-rx-look takes only our `position` away for a moment, to see Roblox's: the column's own scroll stays where it is
+// Roblox floats both columns, so the box around them is only as high as its title: a pinned column could not travel in it
 const CSS = `[data-rx-pin]:not([data-rx-look]){position:sticky!important}
+#avatar-react-container :has(>[data-rx-pin]){display:flow-root}
 [data-rx-pin]{top:var(--rx-pin)!important;align-self:flex-start!important}
 [data-rx-pin=tall]{box-sizing:border-box!important;max-height:calc(100vh - var(--rx-pin) - ${GAP}px)!important;overflow:hidden auto!important;scrollbar-width:thin}`;
 

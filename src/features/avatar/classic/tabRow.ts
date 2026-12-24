@@ -3,9 +3,10 @@ import type { Ctx } from "../../../core";
 
 const S = ".avatar-tabs-scroller", UL = "ul#horizontal-tabs", HEAD = `${UL}>li>:is(a,button,.rbx-tab-heading)`, MENU = `:is(${UL},${S}) .dropdown-menu`;
 const CSS = `
+:is(.right-wrapper,.right-wrapper-placeholder){height:auto!important;min-height:39px}
 ${S},${S} :is(.tab-wrapper,.right-wrapper){overflow:visible!important;height:auto!important;max-height:none!important}
 ${S} .right-wrapper{width:100%!important;max-width:100%!important;margin:0!important;transform:none!important}
-${S} :is([class*=arrow],[class*=scroll-btn],[class*=scroller-btn],[class*=paddle],[class*=chevron]):not(${UL},${UL} *){display:none!important}
+${S} :is([class*=arrow],[class*=scroll-btn],[class*=scroller],[class*=paddle],[class*=chevron]):not(${UL},${UL} *){display:none!important}
 ${UL}{display:flex!important;flex-wrap:wrap!important;gap:0!important;overflow:visible!important;width:100%!important;height:auto!important;transform:none!important;left:auto!important;margin-left:0!important;white-space:normal!important}
 ${UL}>li{flex:1 1 auto!important;width:auto!important;min-width:0!important;max-width:none!important;float:none!important;margin:0!important;white-space:nowrap}
 ${HEAD}{display:flex!important;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;width:100%!important;padding-left:8px!important;padding-right:8px!important;text-align:center;border-radius:var(--rx-r2) var(--rx-r2) 0 0}

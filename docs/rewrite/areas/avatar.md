@@ -129,7 +129,7 @@ Proof words: **ran** = executed here. **read** = seen in the code, not executed.
 | GET `v1/avatar-rules` | limits, adjust bounds, palette | cache 1 h |
 | GET `v2/avatar/users/{id}/outfits` | outfit lists | 50 per page; the full editor asks for 1000 and reads page 1 only |
 | GET `v3/outfits/{id}/details`, `v4/outfits/{id}/details` | one outfit | the scale field is `scale`, not `scales` |
-| GET `v1/avatar-inventory` | recent, owned, head shapes | `nextPageToken` |
+| GET `v1/avatar-inventory` | recent, owned, head shapes | `nextPageToken`. `sortOption` `recentAdded` or `recentEquipped`: the second took over from `v1/recent-items/all/list`, which is gone (404, seen 2026-12-24). Kinds 56, 57, 58: 400 for the whole list |
 | GET `v1/game-start-info?universeId=` | R6 or R15 forced | |
 | POST `v2/avatar/set-wearing-assets` | wear | **200 with `invalidAssetIds` means refused**. Layered items need `meta.order` |
 | POST `v2/avatar/set-body-colors`, `v1/avatar/set-scales`, `v1/avatar/set-player-avatar-type` | body | type 1 = R6, 3 = R15 |
@@ -635,7 +635,8 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
   - This area's build step and worker now use it. The steps 1 to 3 asked for there are done.
   - It was built twice for a short time. The second copy (3D frame, Save, lists, device avatars) and its tests are removed. `public/avatar/assets/` stays.
 
-- Roblox's own editor, from PR #34 (`classic/`). Only a stand-in page was used; the selectors are RoValra's and the old specs'. All four rest while `avatar.studio` hides Roblox's editor.
+- Roblox's own editor, from PR #34 (`classic/`). All four rest while `avatar.studio` hides Roblox's editor.
+  - The selectors were read on the real page on 2026-12-24. There the items stand in `.right-panel`, not in `.right-wrapper`, and the page has no `#left-navigation-container`. `test/avatar/mocks.mjs` has that nesting now.
   - `avatar.gridSearch` + `avatar.gridFilters`: `grid.feature.ts`, the rules in `gridFilter.ts` (prices through `look/cost.ts`), the window in `gridFilters.ts`. Off while `aved.recent` shows its own search.
   - `avatar.stickyPreview`: `sticky.feature.ts`. CSS only, no scroll listener. Off with `avatar.aved` and where Roblox pins the column. A column taller than the window scrolls by itself, so the quick tools stay in reach.
   - `avatar.r6NoWarn`: `r6.feature.ts`. Answers one dialog, once, within 1.5 s of a real click on the switch, and only when it is the single open dialog. No 2D/3D flip after it, as RoValra does: **not checked** if Roblox's preview redraws by itself.

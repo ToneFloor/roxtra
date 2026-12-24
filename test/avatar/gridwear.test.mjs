@@ -26,17 +26,13 @@ const worn = [A(1, 8, "Cap"), A(2, 11, "Old Shirt"), A(3, 41, "Hair A")];
 let t = g.toggleItem(worn, A(9, 8, "Fedora"), RULES);
 assert.equal(t.action, "add");
 assert.deepEqual(t.assets.map((a) => a.id).sort(), [1, 2, 3, 9], "a second hat is ADDED, the first stays");
-assert.match(g.toastText(t, A(9, 8, "Fedora"), RULES), /\b2 hats\b/);
 t = g.toggleItem(worn, A(4, 41, "Hair B"), RULES);
 assert.deepEqual(t.assets.map((a) => a.id).sort(), [1, 2, 3, 4], "a second hair accessory stacks too (Roblox's own rule says 1)");
-assert.match(g.toastText(t, A(4, 41), RULES), /\b2 hair accessories\b/);
 t = g.toggleItem(worn, A(1, 8, "Cap"), RULES);
 assert.equal(t.action, "remove"); assert.deepEqual(t.assets.map((a) => a.id), [2, 3], "clicking a worn hat takes only it off");
-assert.match(g.toastText(t, A(1, 8), RULES), /\b0 hats\b/);
 t = g.toggleItem(worn, A(5, 11, "New Shirt"), RULES);
 assert.deepEqual(t.assets.map((a) => a.id).sort(), [1, 3, 5], "a shirt still REPLACES the shirt");
 assert.deepEqual(t.replaced.map((a) => a.id), [2]);
-assert.match(g.toastText(t, A(5, 11), RULES), /\b1 shirt\b.*Old Shirt/);
 assert.match(g.toggleItem(worn, A(6, 61), RULES).error, /n6/, "emotes (maxNumber 0) are never sent");
 // over the limit: ten accessories worn, an eleventh is refused (nothing to send)
 const ten = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => A(100 + i, [8, 41, 42, 43, 44, 45, 46, 47, 8, 8][i - 1]));

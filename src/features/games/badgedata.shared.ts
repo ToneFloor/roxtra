@@ -1,6 +1,6 @@
 // What the badge features of one game page share: the full list, and which badges the viewer has.
-import { h, type Ctx } from "../../core";
-import { read, viewer } from "../../core/net";
+import type { Ctx } from "../../core";
+import { read } from "../../core/net";
 import { pages, type Pages } from "./cursor";
 import { normalizeBadges, parseAwardedDates, type BadgeInfo } from "./logic/badges";
 import { ownership } from "./logic/ownership";

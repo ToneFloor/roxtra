@@ -42,7 +42,6 @@ assert.deepEqual(r.itemWorth(undefined, null), { amount: 0, source: "none" });
 assert.deepEqual(r.itemWorth(undefined, 0), { amount: 0, source: "none" });
 const zero = r.parseRolimonsRow(3, ["Z", "", 0, -1, 0, -1, -1, -1, -1, -1, 1]);
 assert.deepEqual(r.itemWorth(zero, 700), { amount: 700, source: "rap" }, "Rolimons row with nothing priced falls through to Roblox RAP");
-assert.equal(r.parseBasis("rap"), "rap"); assert.equal(r.parseBasis("value"), "value"); assert.equal(r.parseBasis(undefined), "value", "default is Value");
 
 // ── age text ──
 assert.deepEqual(r.creditParts(10_000_000, 10_000_000 - 3 * 60_000, false), ["Values from ", "Rolimons", ", updated 3m ago"]);

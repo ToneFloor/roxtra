@@ -15,8 +15,6 @@ function count(v: unknown): number | null {
 /** "BodyParts" to "Body Parts". */
 const split = (s: string): string => s.replace(/([a-z\d])([A-Z])/g, "$1 $2");
 
-export const isMissingPage = (status: number | undefined, errorShown: boolean): "yes" | "no" | "unknown" => (errorShown || status === 404 ? "yes" : status === 200 ? "no" : "unknown");
-
 // Roblox's own list of asset types
 const TYPES: Readonly<Record<number, string>> = {
   1: "Image", 2: "T-Shirt", 3: "Audio", 4: "Mesh", 5: "Lua", 8: "Hat", 9: "Place", 10: "Model", 11: "Shirt", 12: "Pants", 13: "Decal", 17: "Head", 18: "Face", 19: "Gear", 21: "Badge", 24: "Animation",

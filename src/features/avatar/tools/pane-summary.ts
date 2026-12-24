@@ -9,7 +9,7 @@ import { decodeLook, encodeLook } from "../look/code";
 import { limitedValue, isLimitedInfo, type PriceInfo } from "../look/cost";
 import { colorList } from "../look/groups";
 import { assetIdsText, itemListText } from "../look/text";
-import { SCALE_KEYS, isObj, type Look, type WAsset } from "../look/types";
+import { SCALE_KEYS, isObj, type Look } from "../look/types";
 import { mask, tip } from "../../../ui";
 import { copyButton, costBox, itemGroups } from "../view.shared";
 import type { Pane } from "./panel";

@@ -86,7 +86,7 @@ export function newFolderId(org: Org, random: () => number = Math.random): strin
 }
 
 export type Pending = { readonly id: number; readonly name: string };
-/** Join requests waiting for an answer. Guess: { data: [{ id, name }] }, or with the community under `group`. */
+/** Join requests waiting for an answer: { data: [{ id, name }] } (seen 24 December 2026), or with the community under `group`. */
 export function parsePending(raw: unknown): Pending[] {
   const out = new Map<number, Pending>();
   for (const r of rows(Array.isArray(raw) ? { data: raw } : raw)) {

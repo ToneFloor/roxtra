@@ -102,7 +102,11 @@ test("analytics (cookie part): endpoints, methods and bodies", async () => {
   await one(A, { action: "dashboard_create", ...u, body: { name: "n" } }, "POST", DB, { name: "n" });
   await one(A, { action: "play_sessions", ...u, body: b }, "POST", `${AP}/universe-session-metadata-service/v1/universes/1/play-sessions/query`, b);
   await one(A, { action: "product_volumes", ...u, body: { products: [] } }, "POST", `${AP}/price-experimentation-api/v2/universes/1/product-transaction-volumes:batchGet`, { products: [] });
-  await one(A, { action: "reviews", ...u, limit: 10 }, "GET", `${PGR}/assets/1/reviews?limit=10`);
+  const GAME = "https://games.roblox.com/v1/games?universeIds=1", rv = (d) => call(A, { action: "reviews", ...u, limit: 10 }, (url) => json(url === GAME ? { data: d } : { reviews: [] }));
+  const main = await rv([{ id: 1, rootPlaceId: 77 }]);
+  assert.deepEqual([main.r.ok, main.sent.map((s) => s.url)], [true, [GAME, `${PGR}/assets/77/reviews?limit=10`]], "by the main place: Roblox refuses the experience's own id");
+  const none = await rv([]);
+  assert.deepEqual([none.r.code, none.sent.length], ["bad_response", 1]);
   await one(A, { action: "reviews", assetId: 55 }, "GET", `${PGR}/assets/55/reviews`);
   await one(A, { action: "review_report", reviewId: "r1", category: "Spam", description: "ad" }, "POST", `${PGR}/reviews/r1/report`, { category: "Spam", description: "ad" });
   await one(A, { action: "creator_stats", ...u, statType: "PremiumUpsells", startTime: "2026-12-01" }, "GET",

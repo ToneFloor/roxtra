@@ -1,5 +1,4 @@
 // What goes together on an avatar: limits, swaps, and the order of the layers. Every function builds new lists and leaves its arguments as they were.
-import { many } from "../../../core/format";
 import { describeDiff, diffLooks, LAYER_ORDER, orderOf } from "./diff";
 import type { Look, Rules, WAsset, WearableType } from "./types";
 
@@ -190,15 +189,6 @@ export function addMany(worn: readonly WAsset[], items: readonly WAsset[], rules
   for (const item of items) if (has(worn, item.id)) already.push(refusal(item, "worn", caps)); else fresh.push(item);
   const { assets, added, replaced, errors } = buildPlan(worn, fresh, new Set(), rules, caps);
   return { assets, added, replaced, errors: already.concat(errors) };
-}
-/** "2 hats", "1 hair accessory". */
-export function wornText(assets: readonly WAsset[], typeId: number, rules?: Rules | null, fallback = "item"): string {
-  const named = [...kindsOf(rules), ...assets.map((a) => a.assetType)].find((t) => t.id === typeId && t.name), name = (named?.name ?? fallback).toLowerCase();
-  return many(countOf(assets, typeId), name, /(pants|shorts|makeup)$/.test(name) ? name : `${name.replace(/y$/, "ie")}s`);
-}
-export function toastText(toggle: Exclude<Toggle, { error: string }>, item: WAsset, rules?: Rules | null): string {
-  const gone = toggle.replaced.map((a) => a.name).join(", ");
-  return `${item.name} is ${toggle.action === "add" ? "on" : "off"}. You wear ${wornText(toggle.assets, item.assetType.id, rules, item.assetType.name)}.${gone ? ` Replaced: ${gone}.` : ""}`;
 }
 
 // ── type lists ──

@@ -41,7 +41,6 @@ export function parseRolimonsRows(rows: unknown): Map<number, RolimonsItem> {
 }
 
 export type Basis = "rap" | "value";
-export const parseBasis = (v: unknown): Basis => (v === "rap" ? "rap" : "value");
 export type Worth = { amount: number; source: "value" | "default" | "rap" | "none" };
 /** Rolimons' value, else its default, else the RAP Roblox gave, else unknown ("none"). */
 export function itemWorth(it: RolimonsItem | null | undefined, robloxRap: number | null | undefined): Worth {

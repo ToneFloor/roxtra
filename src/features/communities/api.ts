@@ -8,7 +8,7 @@ import { parsePending, type Pending } from "./folders";
 import { parseMine, type Mine } from "./list";
 import { parseMe, parseOnline, parseRoles, type Me, type Role } from "./members";
 import { outgoing } from "./money";
-import { count, id, isObj, listed, obj, rows, str } from "./parse";
+import { count, isObj, listed, obj, str } from "./parse";
 import { parseRevenue, type Revenue } from "./public";
 import { flatten, type Perms } from "./roles";
 

@@ -12,7 +12,6 @@ assert.equal(m.addDays("2026-12-31", 1), "2027-01-01");
 assert.equal(m.addDays("2026-03-01", -1), "2026-02-28");
 assert.equal(m.addDays("2024-03-01", -1), "2024-02-29", "leap year");
 assert.equal(m.addDays("2026-03-08", 1), "2026-03-09", "DST changeover day does not shift the date");
-assert.equal(m.daysBetween("2026-01-01", "2026-12-31"), 364);
 assert.equal(m.weekday("2026-12-15"), 2, "Tuesday");
 assert.equal(m.monthOf("2026-12-15"), "2026-12");
 assert.deepEqual(m.monthKeysBack("2026-12-15", 50), ["rx.pt.m.2026-12", "rx.pt.m.2026-11", "rx.pt.m.2026-10"]);
