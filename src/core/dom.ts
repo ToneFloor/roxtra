@@ -18,13 +18,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Props, 
   return el;
 }
 
-const typed = new Set<Element & { value?: string }>();
+const typed = new Set<HTMLElement & { value?: string }>();
 /** A field the user types in. */
-export const wrote = (e: Event): void => { for (const el of typed) if (!el.isConnected) typed.delete(el); typed.add(e.composedPath()[0] as Element); };
-/** Is there text that would be lost? Not a search, a tick, a slider or a choice. */
+export const wrote = (e: Event): void => { for (const el of typed) if (!el.isConnected) typed.delete(el); typed.add(e.composedPath()[0] as HTMLElement); };
+/** Is there text that would be lost? Not a search, a tick, a slider or a choice, and not what the kit has saved already (`was`). */
 export const writing = (): boolean => [...typed].some((e) => {
-  const tag = e.cloneNode() as Element; tag.removeAttribute("value"); // React writes the text there: it can hold "search" too
-  return e.isConnected && !/search|<sel|type="(check|ra|col)/i.test(tag.outerHTML) && (e.value ?? e.textContent);
+  const tag = e.cloneNode() as Element, text = e.value ?? e.textContent; tag.removeAttribute("value"); // React writes the text there: it can hold "search" too
+  return e.isConnected && !/search|<sel|type="(check|ra|col)/i.test(tag.outerHTML) && text && text !== e.dataset?.was;
 });
 
 type Live = { sel: string; add: (el: Element) => void | (() => void); seen: Map<Element, void | (() => void)>; attrs?: MutationObserver; filter?: string[] };

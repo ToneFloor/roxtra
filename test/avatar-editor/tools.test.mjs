@@ -69,7 +69,7 @@ test("a price, Limiteds only: outfits have no such thing, so their list stays an
 });
 test("back from another tab: your list is read again from its start. The old one stays until then, when it doesn't come, and when you are further down", async (t) => { // breaks if what was bought stays out, or a list you look at empties or jumps
   let have = [own(5, "Shirt", 1, 11)], status = 200, asked = 0; globalThis.fetch = async () => { asked++; return new Response(JSON.stringify({ avatarInventoryItems: have }), { status }); };
-  const scroll = Object.assign((await show("Clothing")).querySelector(".scroll"), { scrollTop: 0, clientHeight: 400 }), [shirt] = ui.cards, clock = Date.now, back = async () => { const now = Date.now() + 5000; Date.now = () => now; dispatchEvent(new Event("focus")); await later(30); return ui.list; }; t.after(() => { Date.now = clock; });
+  const scroll = Object.assign((await show("Clothing")).querySelector(".scroll"), { scrollTop: 0, clientHeight: 400 }), [shirt] = ui.cards, clock = Date.now, back = async () => { const now = Date.now() + 5000; Date.now = () => now; dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); await later(30); return ui.list; }; t.after(() => { Date.now = clock; });
   have = [own(6, "New", 1, 12), ...have]; assert.deepEqual(await back(), ["New", "Shirt"]); assert.equal(ui.cards[1], shirt, "the same card is not drawn again");
   have = []; status = 400; assert.deepEqual(await back(), ["New", "Shirt"]); assert.equal(asked, 3); status = 200; scroll.scrollTop = 900; assert.deepEqual(await back(), ["New", "Shirt"]); assert.equal(asked, 3);
 });
@@ -77,7 +77,7 @@ test("scrolled to the end while your list is read again, and that read is lost: 
   let asked = 0, lose; const clock = Date.now; t.after(() => { Date.now = clock; ui.far = false; });
   globalThis.fetch = async () => { if (++asked === 2) await new Promise((go) => { lose = go; }); else if (asked === 1) ui.far = true; return new Response(JSON.stringify({ avatarInventoryItems: [own(asked, `Page ${asked}`, 1, 11)], ...(asked === 1 ? { nextPageToken: "n" } : {}) }), { status: asked === 2 ? 400 : 200 }); };
   Object.assign((await show("Clothing")).querySelector(".scroll"), { scrollTop: 0, clientHeight: 400 }); assert.deepEqual(ui.list, ["Page 1"]);
-  const now = clock() + 5000; Date.now = () => now; dispatchEvent(new Event("focus")); await later(30); assert.equal(asked, 2);
+  const now = clock() + 5000; Date.now = () => now; dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); await later(30); assert.equal(asked, 2);
   ui.far = false; ui.end(); lose(); await later(30); assert.deepEqual(ui.list, ["Page 1", "Page 3"]);
 });
 test("an outfit is sent while the user goes on to another list: that one is left alone", async () => { // breaks if the late answer loads, and scrolls up, whatever is open by then

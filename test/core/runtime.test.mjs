@@ -101,29 +101,28 @@ test("a part that got no answer is asked again while its feature runs, a clear n
 // Fails if a part that Roblox did not answer for stays away until a reload.
 test("what was given up comes back when the user returns to the tab", async (t) => {
   const real = globalThis.setTimeout, now = Date.now; t.after(() => { globalThis.setTimeout = real; Date.now = now; });
-  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 15_000 || ms === 60_000 ? 5 : ms, ...a);
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms > 10_000 ? 5 : ms, ...a);
   let up = false, parts = 0;
   const lost = () => { if (!up) throw Object.assign(new Error("no answer"), { status: 0 }); };
   await boot({ a: ["peek.enabled", "*", "now", lost], b: ["peek.enabled", "*", "now", (ctx) => void ctx.again(async () => { parts++; lost(); })] });
   await page.calm(80);
   assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [3, 3]);
-  const come = async () => { document.dispatchEvent(new Event("visibilitychange")); await page.calm(80); };
-  await come(); assert.equal(parts, 3, "not at once");
-  up = true; Date.now = () => now() + 61_000;
-  await come(); assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [4, 4]);
-  Date.now = () => now() + 200_000; await come(); assert.equal(parts, 4, "it worked: over");
+  const back = async () => { page.leave(); page.come(); await page.calm(80); };
+  await back(); assert.equal(parts, 3, "not at once");
+  up = true; Date.now = () => now() + 61_000; await page.calm(80); // back early, and here since then
+  assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [4, 4]);
+  Date.now = () => now() + 200_000; await back(); assert.equal(parts, 4, "it worked: over");
 });
 
-// Fails if what changed elsewhere in the first seconds stays unseen until the next return.
-test("a return a few seconds too early counts when the pause is over, once", async () => {
+// Fails if what changed elsewhere during the pause stays unseen until the next return.
+test("a return before the pause is over counts when it is over, once", async () => {
   let n = 0;
   await boot({ a: ["peek.enabled", "*", "now", (ctx) => ctx.back(400, () => { n++; })] });
-  for (const e of [document, window]) e.dispatchEvent(new Event(e === window ? "focus" : "visibilitychange"));
-  assert.equal(n, 0, "not at once"); await page.calm(600); assert.equal(n, 1);
-  // one return is two events. Breaks if the second one plans another look a moment later: every return would ask Roblox twice
+  page.leave(); page.come(); assert.equal(n, 0, "not at once"); await page.calm(600); assert.equal(n, 1);
+  // one return is two events, the second one can come seconds later. Breaks if it plans another look: every return would ask Roblox twice
   const now = Date.now; Date.now = () => now() + 5000;
-  for (const e of [document, window]) e.dispatchEvent(new Event(e === window ? "focus" : "visibilitychange"));
-  await page.calm(600); assert.equal(n, 2); Date.now = now;
+  page.leave(); page.show(true); assert.equal(n, 2); await page.calm(50); window.dispatchEvent(new Event("focus")); await page.calm(600); assert.equal(n, 2);
+  page.leave(); page.come(); assert.equal(n, 3, "really away again"); Date.now = now;
 });
 
 test("a list of features that did not come is asked again, and its features then start", async () => { // breaks if: one lost file costs a page all its features until a reload

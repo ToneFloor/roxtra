@@ -53,10 +53,10 @@ export const start: Start = async (ctx) => {
   b.fit();
   ctx.undo(() => { passes.el.remove(); products?.remove(); open.el.remove(); b.home(); b.fit(); });
 
-  const renew = () => void ctx.again(async () => { for (const s of shelves) await s.renew(); });
+  let turn = 0, off = () => {};
+  const renew = () => { const mine = ++turn; void ctx.again(async () => { for (const s of shelves) if (mine === turn) await s.renew(); }); }; // only the newest one goes on asking
   ctx.on(window, "navigation-update-user-currency", () => { renew(); ctx.after(5000, renew); }); // bought with Roblox's own button. Twice: its lists can be behind
-  let off = () => {};
-  ctx.back(60_000, () => { off(); off = ctx.near(passes.el, renew); });
+  ctx.back(60_000, () => { turn++; off(); off = ctx.near(passes.el, renew); }); // turn++: one that failed before waits for this return too, and would read everything as well
 
   // the lists don't wait for this: only the prices with Plus come later
   void ctx.again(async () => { look.tier = await plusTier(ctx, null, true); if (look.tier) for (const s of shelves) s.draw(true); });

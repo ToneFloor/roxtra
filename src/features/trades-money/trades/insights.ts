@@ -1,7 +1,7 @@
 // The "Trade insights" panel: my trades with their result, what the rules say, and what is in each one. Lists come from the shared store,
 // so the panel and Roblox's own page always agree. Risk, history, rules and decline load when they are first needed.
 import { h, watchSettings } from "../../../core";
-import { again as askAgain, passes } from "../../../core/again";
+import { again as askAgain, back, passes } from "../../../core/again";
 import { dateTime } from "../../../core/format";
 import { sleep } from "../../../core/net";
 import { button, enter, icon, mask, real, type Child, type Dialog } from "../../../ui";
@@ -75,6 +75,8 @@ export function openInsights(ctx: View): Dialog {
     } };
     await Promise.all([work(), work(), work()]).catch((e: unknown) => { if (!isAbort(e)) throw e; }).finally(() => filling.delete(type));
   }
+  // those that stayed lost: again when the user is back. A clear no stays one
+  back(() => { for (const id of asked) { const t = tradeOf(id); if (t?.why && passes(t.why)) { asked.delete(id); t.failed = false; } } changed(); return true; }, life.signal);
   async function score(list: Trade[]): Promise<void> {
     if (!on.risk) return;
     const todo = list.filter((t) => !risks.has(t.id));

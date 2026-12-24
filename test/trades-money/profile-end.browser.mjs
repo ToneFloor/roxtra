@@ -53,7 +53,7 @@ await run("one value", {}, async (b, check) => {
   const open = (o) => b.page("/users/21/profile", withCounts, routes(o)), INV = "https://inventory.roblox.com/v1/users/21/", down = (p) => p.evaluate(() => scrollTo(0, 9e9));
   const both = await open(); await both.waitForTimeout(1500); await down(both); await both.locator("#rx-limiteds").getByRole("heading", { name: "Limiteds" }).waitFor(); await both.waitForTimeout(600);
   check("the section is there: no line, not even for a moment", await both.evaluate(() => window.lines) === 0);
-  await b.set({ "profile.limiteds": false }); await line(both).waitFor(); check("section switched off: the line takes over", /value 1,500 · RAP 1,000/.test(await line(both).innerText()));
+  await b.set({ "profile.limiteds": false }); await line(both).waitFor(); check("section switched off: the line takes over", /value R\$ 1,500 · RAP R\$ 1,000/.test(await line(both).innerText()));
   await b.set({ "profile.limiteds": true }); await line(both).waitFor({ state: "detached" }); check("on again: the line goes", true); await both.close();
   const priv = await open({ [`${INV}can-view-inventory`]: { canView: false } }); await line(priv).waitFor(); check("private: no section will come, so the line is there without scrolling", await priv.evaluate(() => scrollY) === 0); await priv.close();
   const none = await open({ [`${INV}assets/collectibles*`]: list([]) }); await none.waitForTimeout(1500); check("not known yet: no line", await line(none).count() === 0); await down(none); await line(none).waitFor(); check("the section had nothing to show: the line comes", await none.getByRole("heading", { name: "Limiteds" }).count() === 0); await none.close();

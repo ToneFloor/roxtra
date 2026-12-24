@@ -59,7 +59,7 @@ export const start: Start = (ctx) => {
   async function ask(ids: number[], uid: number | null) {
     const unsure = new Set<number>();
     for (const id of ids) asking.add(id);
-    const lost = (e: unknown, which: Iterable<number>) => { for (const id of which) { unsure.add(id); tries.set(id, passes(e) ? (tries.get(id) ?? 0) + 1 : TRIES); } }; // a clear no is not asked again
+    const lost = (e: unknown, which: Iterable<number>) => { for (const id of which) { unsure.add(id); tries.set(id, passes(e) ? (tries.get(id) ?? 0) + 1 : Infinity); } }; // a clear no is not asked again
     try {
       const rows = await Promise.all(ids.map((id) => experience(ctx, id))), prices = paidPrices(rows), paid = ids.filter((id) => prices.has(id));
       lost({}, ids.filter((_, i) => !rows[i])); // Roblox left it out: that is not "free"
@@ -78,7 +78,8 @@ export const start: Start = (ctx) => {
     if (unsure.size) ctx.after(LATER, () => { rest(); lookAll(unsure); });
   }
 
-  ctx.back(60_000, () => { for (const [link, id] of cards) if (link.querySelector(".rx-paid") && onScreen(link.getBoundingClientRect())) { tries.delete(id); look(link, id); } }); // the tag stays until the answer
+  // a tag on the screen: bought by now? It stays until the answer. No tag: only where the answer got lost, because a free game is in `known`
+  ctx.back(60_000, () => { for (const [link, id] of cards) if (link.querySelector(".rx-paid") ? onScreen(link.getBoundingClientRect()) : !known.has(id) && tries.get(id) !== Infinity) { tries.delete(id); look(link, id); } });
   ctx.each<HTMLElement>(LINK, (link) => {
     const id = universeIdOfCard(link.id, link.getAttribute("href"));
     if (!id) return;

@@ -11,7 +11,7 @@ let lastHid = 0; // moving along a row of buttons: after the first, the next one
 export const tooltip: Tooltip = (anchor, text, o) => {
   const wait = o?.card ? 250 : 80; // the way into a card is longer
   let el: HTMLElement | null = null, t = 0, ears = new AbortController();
-  const keys = (e: KeyboardEvent) => { if (e.key === "Escape") { if (anchor.isConnected && !(e.composedPath()[0] as Element).matches("input,textarea")) e.stopPropagation(); off(); } };
+  const keys = (e: KeyboardEvent) => { if (e.key === "Escape") { if (anchor.isConnected && !focused(anchor)?.matches("input,textarea")) e.stopPropagation(); off(); } };
   // its button may scroll, or go away without the pointer leaving it
   const follow = () => { if (!anchor.isConnected) off(); else if (el) place(el, anchor); }, lost = () => { if (!anchor.isConnected) off(); };
   const on = () => {

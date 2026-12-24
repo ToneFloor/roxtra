@@ -52,6 +52,8 @@ doc("input", wrote);
 const renew = async () => {
   if (chrome.runtime?.id || document.hidden || /^(create|tradeWith)$/.test(page().name) || writing()) return;
   const { held } = await navigator.locks.query();
-  if (!writing() && !held?.some((l) => l.name?.startsWith("roxtra-")) && dispatchEvent(new Event("beforeunload", { cancelable: true }))) location.reload();
+  if (writing() || held?.some((l) => l.name?.startsWith("roxtra-"))) return;
+  const ask = document.createEvent("BeforeUnloadEvent"); ask.initEvent("beforeunload", false, true);
+  if (dispatchEvent(ask) && !ask.returnValue) location.reload();
 };
 doc("visibilitychange", renew); addEventListener("focus", renew); navigation.addEventListener("currententrychange", renew);

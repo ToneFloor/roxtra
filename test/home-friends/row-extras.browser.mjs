@@ -53,11 +53,11 @@ try {
   });
   await step("back from a game: Continue is asked anew and moves", async () => {
     await p.locator("#Continue").scrollIntoViewIfNeeded();
-    const focus = async () => { await p.waitForTimeout(1600); await p.evaluate(() => window.dispatchEvent(new Event("focus"))); };
+    const focus = async () => { await p.waitForTimeout(1600); await p.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); }); };
     const first = () => p.$$eval("#Continue>*", (cs) => cs.filter((c) => c.offsetWidth).sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x)[0].querySelector(".text-title-medium").textContent);
     await until(first, "Gamma", "the last answer"); let before = log.filter((l) => l === "recent").length;
     recent = [game(1, "Alpha"), game(3, "Gamma")];
-    await p.waitForTimeout(1600); await p.evaluate(() => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("focus")); });
+    await p.waitForTimeout(1600); await p.evaluate(() => { for (const e of ["blur", "focus", "focus"]) dispatchEvent(new Event(e)); });
     await until(first, "Alpha", "the new one"); assert.equal(log.filter((l) => l === "recent").length, before + 1, "one request for two events");
     recent = []; await focus();
     await until(() => log.filter((l) => l === "recent").length > before + 1, true, "asked, and the answer has no list"); await p.waitForTimeout(300); assert.equal(await first(), "Alpha", "the order stays meanwhile");

@@ -19,6 +19,7 @@ const BAR = `#header .container-fluid{display:block;padding:0}#header .rbx-navba
 #header .rbx-navbar-right{margin-right:12px}@media(max-width:1199px){#header .rbx-navbar-header{margin:0}#header .rbx-navbar{width:41.6667%}#header .rbx-navbar-right{margin-right:3px}#header .age-bracket-label-username{display:none}}@media(min-width:1141px){#header .rbx-navbar-header{width:175px;box-sizing:border-box;margin:0;padding:0 12px}}@media(min-width:1521px){#header .navbar-search{width:25vw}}
 /* measured on the signed-in page at 882 px, 2026-12-23: the menu is behind a button, the links stand in a second row */
 @media(max-width:991px){#left-navigation-container{display:none}#header{height:82px}#header .rbx-navbar-header{width:74px;margin:0 5px}#header .age-bracket-label-username{display:inline}#header .rbx-navbar{float:none;position:absolute;top:44px;left:0;width:100%;margin:0}#header #right-navigation-header{position:absolute;left:100px;right:0}#header .navbar-search{width:313px}}`;
+const TWO = /^two search boxes: #rx-gl-bar/; // Roblox's real list has its own search at that place, right under the one in the bar
 /** `nav` false: the page has a list of its own where the menu stands (communities). */
 function shell(html, { nav = true } = {}) {
   const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n").replace(/\.rbx-header[^{}]*\{[^}]*\}/g, "").replace(/([{;])width:970px/g, "$1max-width:970px").replace(/(^|[}\n])((?:ul|li)\{)/g, "$1.content $2"), user = /<meta name="user-data"[^>]*>/.exec(html)?.[0] ?? '<meta name="user-data" data-userid="10" data-name="me">';
@@ -123,9 +124,9 @@ export const pages = [
   page("friends", "/users/friends", tabbedPage(), { ...homeRoutes(), ...friendRoutes() }, { states: [["", null], ["requests", (p) => p.evaluate(() => { location.hash = "#!/friend-requests"; })]], back: (p) => p.evaluate(() => { location.hash = ""; }) }),
   page("inventory", `/users/${ME}/inventory`, tradesHtml(`<h1>me's Inventory</h1><p id="own">Roblox's list</p>`), inventoryRoutes),
   page("trades", "/trades", trades, tradeRoutes, { states: [["", null], ["row", hover('.x-row[data-id="2"] > span')]] }),
-  page("community", "/communities/609/x", rows(communityPage), groupRoutes(), { nav: false }),
+  page("community", "/communities/609/x", rows(communityPage), groupRoutes(), { nav: false, known: [TWO] }),
   page("communities list", "/communities/609/x", rows(listPage), groupRoutes(), { nav: false,
-    known: [/^stays after switching off: html: data-rx-cab/] }), // the first paint marks <html>; what takes the mark off waits for the community's header, which this page has not
+    known: [TWO, /^stays after switching off: html: data-rx-cab/] }), // the first paint marks <html>; what takes the mark off waits for the community's header, which this page has not
   page("community settings", "/communities/configure?id=609", configPage, groupRoutes()),
   page("charts", "/charts", charts(), { ...answers(shopWorld()), "https://games.roblox.com/v1/games/*/private-servers*": gameRoutes["https://games.roblox.com/v1/games/*/private-servers*"] }, { states: [["", null], ["tile", hover(".game-card-container")]] }),
   page("avatar", "/my/avatar", avatarPage().replace(/([{;])width:600px/g, "$1width:min(600px,100%)").replace(".right-wrapper{", ".right-wrapper{min-width:0;"), avatarWorld().routes(), {

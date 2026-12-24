@@ -18,6 +18,7 @@ await run("banned friends", {}, async (b, check) => {
     "https://users.roblox.com/v1/users": (q) => { const ids = JSON.parse(q.postData()).userIds; asked.push(...ids); return { json: { data: ids.filter((id) => NAMES[id]).map((id) => ({ id, name: NAMES[id][0], displayName: NAMES[id][1] })) } }; },
     "https://avatar.roblox.com/v2/avatar/users/*/avatar": { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: Object.fromEntries(["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map((p) => [`${p}Color3`, "F8D95C"])), assets: [], emotes: [] },
     "https://avatar.roblox.com/v1/avatar/render": async () => { renders.push(1); most = Math.max(most, ++busy); await new Promise((r) => setTimeout(r, 300)); busy--; return { json: { state: "Completed", imageUrl: `https://tr.rbxcdn.com/render-${renders.length}.webp` } }; },
+    "https://tr.rbxcdn.com/render-*": () => ({ headers: { "content-type": "image/svg+xml" }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"/>' }), // a file that can't be drawn is not shown
   });
 
   const calm = await b.page("/home", page(LIVING), routes);

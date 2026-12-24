@@ -104,8 +104,9 @@ try {
   await game.waitForSelector("#rx-playtime-chip button"); await game.waitForTimeout(500);
   check("Roblox's own week", /Played 1h 35m this week/.test(await game.locator("#rx-playtime-chip button").innerText()), await game.locator("#rx-playtime-chip button").innerText());
   if (shots) await game.screenshot({ path: `${shots}/playtime-chip.png` });
-  const label = (p) => p.locator("#rx-playtime-chip button").allInnerTexts().then(String), later = async (p) => { await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 660_000; }"); await p.evaluate(() => dispatchEvent(new Event("focus"))); };
-  weekly.universeWeeklyScreentimes[0].weeklyMinutes = 130; await game.evaluate(() => dispatchEvent(new Event("focus"))); await game.waitForTimeout(500);
+  const back = (p) => p.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); });
+  const label = (p) => p.locator("#rx-playtime-chip button").allInnerTexts().then(String), later = async (p) => { await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 660_000; }"); await back(p); };
+  weekly.universeWeeklyScreentimes[0].weeklyMinutes = 130; await back(game); await game.waitForTimeout(500);
   check("back at once: not asked again", asked === 1 && /1h 35m/.test(await label(game)), asked);
   await later(game); check("back from playing, ten minutes on: the time of now", /Played 2h 10m this week/.test(await soon(() => label(game), (t) => /2h/.test(t))) && await game.locator("#rx-playtime-chip").count() === 1, await label(game));
   const never = await b.page(`/games/${PLACE}/Other`, gamePage().replace('data-universe-id="50"', 'data-universe-id="77"'), r.routes); await soon(() => asked, (n) => n === 3); await never.waitForTimeout(700);

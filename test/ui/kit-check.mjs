@@ -384,7 +384,7 @@ const parts = {
  async drag(p) {
   const at = await p.evaluate(() => {
     root.box.replaceChildren(); log = []; const l = kit.h("div", { style: "width:300px" }, ...["A", "B", "C", "D"].map((t) => { const g = kit.iconButton({ icon: kit.iGrip, label: `Move ${t}` }).el; g.setAttribute("data-rx-grip", ""); return kit.h("div", { style: "height:40px" }, g, t); }));
-    window.box = l; root.box.append(l); kit.sortable(l, { grip: "[data-rx-grip]", label: (e) => e.textContent, onMove: (a, c) => log.push(`${a}>${c}`), signal: root.signal }); const q = l.querySelector("button").getBoundingClientRect(); return [q.left + 10, q.top + 10];
+    window.box = l; kit.sortable(l, { grip: "[data-rx-grip]", label: (e) => e.textContent, onMove: (a, c) => log.push(`${a}>${c}`), signal: root.signal }); root.box.append(l); const q = l.querySelector("button").getBoundingClientRect(); return [q.left + 10, q.top + 10];
   });
   const now = () => p.evaluate(() => `${[...box.children].map((e) => e.textContent).join("")} ${log.join()} ${[...box.children].map((e) => e.style.translate).join("")}`);
   await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move(at[0], at[1] + 50, { steps: 4 }); await p.mouse.move(at[0], at[1] + 85, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(350);
@@ -394,6 +394,9 @@ const parts = {
   const keys = await now(); check("drag with the keyboard: arrows move it, Space drops it, told once", mid.startsWith("CAB") && keys === "CABD 0>2 ", { mid, keys });
   await p.keyboard.press("Space"); await p.keyboard.press("ArrowUp"); await p.keyboard.press("Escape"); await p.waitForTimeout(350);
   check("Escape puts it back and tells nobody", (await now()) === "CABD 0>2 ", await now());
+  const told = await p.evaluate(() => box.nextElementSibling?.textContent); check("a list made before it stood on the page: moves by keyboard are still read out", told === "B is at 3 of 4", told);
+  await p.evaluate(() => { for (const e of [...box.children].slice(1)) e.remove(); box.querySelector("button").focus(); }); await p.keyboard.press("Space"); await p.keyboard.press("Escape"); await p.waitForTimeout(350);
+  check("the only row of a list stays in it", (await now()).startsWith("C "), await now());
  },
  async fields(p) {
   const at = await p.evaluate(() => {

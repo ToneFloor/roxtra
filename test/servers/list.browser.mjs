@@ -111,7 +111,7 @@ try {
   const stay = await b.page(`/games/${PLACE}/Tower`, gamePage(), { ...then.routes, [PUBLIC]: async (q) => JSON.parse(JSON.stringify(await then.routes[PUBLIC](q)).replaceAll('"id":"a', `"id":"${name}`)) }), here = () => ids(stay);
   await stay.click("#tab"); await stay.waitForSelector("#rx-list > li"); await press(stay.locator("#rx-more")); await soon(here, (l) => l.length === 30);
   await stay.locator('#rx-list [data-id="a25"]').scrollIntoViewIfNeeded(); await stay.waitForTimeout(500);
-  const back = () => stay.evaluate(() => { dispatchEvent(new Event("focus")); return scrollY; }), y = await back(); await stay.waitForTimeout(500); const soonAfter = then.count("/servers/Public");
+  const back = () => stay.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); return scrollY; }), y = await back(); await stay.waitForTimeout(500); const soonAfter = then.count("/servers/Public");
   name = "c"; await inExtension(stay, "{ const now = Date.now; Date.now = () => now() + 360_000; }"); await back();
   const other = await soon(here, (l) => l.length === 30 && l.every((id) => id[0] === "c")); await stay.waitForTimeout(500);
   check("back after six minutes: one new list by itself, as many cards and the same place; right after the first one none", soonAfter === 1 && then.count("/servers/Public") === 2 && other.length === 30 && other.every((id) => id[0] === "c") && y > 300 && Math.abs(await back() - y) < 2, [soonAfter, then.calls, other, y, await back()]);

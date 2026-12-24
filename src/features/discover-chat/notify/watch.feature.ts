@@ -28,7 +28,7 @@ export const start: Start = async (ctx) => {
     const text = v.replace(/[,\s]/g, ""), n = text === "" ? null : /^\d{1,10}$/.test(text) ? Number(text) : NaN;
     if (Number.isNaN(n)) { price.set({ error: "Enter a whole number of Robux, or nothing for any drop" }); return false; }
     if (!was || n === was.target) return true;
-    void changeActivity(me, { type: "target", id, item, target: n }).then(() => toast({ text: n === null ? "Alerts at any drop" : `Alerts at ${robux(n)} or less`, kind: "good" }), (e: unknown) => price.set({ value: have(), error: e instanceof Error ? e.message : "Couldn't save" }));
+    void changeActivity(me, { type: "target", id, item, target: n }).then(() => toast({ text: n === null ? "Alerts at any drop" : `Alerts at ${robux(n)} or less`, kind: "good" }), (e: unknown) => { price.set({ value: have(), error: e instanceof Error ? e.message : "Couldn't save" }); price.input.value = v; });
     return true;
   } });
   price.input.inputMode = "numeric";

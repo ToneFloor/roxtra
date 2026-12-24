@@ -36,7 +36,7 @@ test("the count on a button: asked again when the user comes back, from another 
   const now = async (run) => { run(); await page.calm(); return [globalThis.shown, n()]; }, back = () => { page.show(false); page.show(true); }, wake = () => { for (const go of later.splice(0)) go(); };
   assert.deepEqual([globalThis.shown, n()], ["3", 1]);
   count = 2; assert.deepEqual(await now(back), ["3", 1], "asked a moment ago"); ahead += 71_000; assert.deepEqual(await now(wake), ["2", 2], "so there is one more look when the minute is over");
-  count = 0; ahead += 61_000; assert.deepEqual(await now(() => dispatchEvent(new Event("focus"))), [null, 3], "a window in front: the tab was never hidden");
+  count = 0; ahead += 61_000; assert.deepEqual(await now(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); }), [null, 3], "a window in front: the tab was never hidden");
   count = 4; ahead += 61_000; assert.deepEqual(await now(() => page.go("/charts")), ["4", 4]);
   count = null; ahead += 61_000; await now(back); for (let i = 0; i < 8; i++) await now(wake); assert.deepEqual([globalThis.shown, n()], ["4", 10], "no answer, also not to the last try");
   const hide = (on) => () => void chrome.storage.local.set({ "roxtra.settings": { "bar.friendsButton": true, "hide.friendCount": on } });

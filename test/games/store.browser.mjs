@@ -30,7 +30,7 @@ await checks(b, {
     down = true; const n = asked.sent.length; await paid(); await until(async () => asked.sent.length > n, true, "asked"); await p.waitForTimeout(300); assert.match(await count(), /3 loaded.*1 owned/, "no answer: what was known stays");
     down = false; bought = true; await paid(); await until(count, /2 owned/, "counted"); assert.equal(await same(), "false,true,true", "only the card that says something else is another one");
     await p.waitForTimeout(5300); price = 200; // after the second look a purchase brings
-    await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 61_000; }"); await p.evaluate(() => dispatchEvent(new Event("focus"))); await until(() => p.locator("#rx-store .price").allInnerTexts().then(String), "R$ 50,R$ 200,R$ 80", "the price of now", 3000);
+    await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 61_000; }"); await p.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); }); await until(() => p.locator("#rx-store .price").allInnerTexts().then(String), "R$ 50,R$ 200,R$ 80", "the price of now", 3000);
   },
   async "nothing on sale"() { // breaks if: a shop that sells nothing any more opens empty, with no way to its passes
     const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: { gamePasses: [pass(13, "Old one", null)], nextPageToken: "" } }); await p.click("#tab-store a"); await press(p.locator("#rx-store").getByRole("button", { name: "Clear filters" })); await until(() => tiles(p), "Old one", "all passes");

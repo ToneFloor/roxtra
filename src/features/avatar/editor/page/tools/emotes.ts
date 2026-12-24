@@ -8,7 +8,7 @@ import { send } from "../../../api/avatar.shared";
 import { diffEmotes, emoteStep, emptyEmoteSlots, EMOTE_ASSET_TYPE, readEmotes, setEmoteSlot, type Emote, type EmoteSlots } from "../../../look/emotes";
 import { parseRefs } from "../../../look/refs";
 import { AVATAR_URL } from "../../../look/steps";
-import { read, type Life } from "../../../net";
+import { read, sleep, type Life } from "../../../net";
 import { moreEmotes, type Emotes } from "../../../tools/ownedPage";
 import { failed, picture } from "../../../view.shared";
 import type { Screen } from "../app";
@@ -63,7 +63,12 @@ export const screen: Screen = (e, ctx) => {
       if (!await seen) { tell(COVERED); return false; }
       note.textContent = "Saving…";
       let other: EmoteSlots | null = null;
-      const r = await send(e.ctx, e.me, async () => { const now = await slotsNow(e.ctx); if (diffEmotes(before, now).length) { other = now; return { error: "Your slots were changed somewhere else, so nothing was sent. They are up to date now: press again." }; } return emoteStep(setEmoteSlot(now, slot, x)); }, (id) => x?.assetId === id ? x.name : `#${id}`);
+      const r = await send(e.ctx, e.me, async () => {
+        let now = await slotsNow(e.ctx);
+        if (diffEmotes(before, now).length) { await sleep(e.ctx, 2000); now = await slotsNow(e.ctx); } // Roblox can be a moment behind itself
+        if (diffEmotes(before, now).length) { other = now; return { error: "Your slots were changed somewhere else, so nothing was sent. They are up to date now: press again." }; }
+        return emoteStep(setEmoteSlot(now, slot, x));
+      }, (id) => x?.assetId === id ? x.name : `#${id}`);
       if (r.state !== "refused") e.host({ rxEditor: "saved" });
       if (r.state === "done") { have = setEmoteSlot(before, slot, x); draw(); tell(x ? `${x.name} is in slot ${slot}` : `Slot ${slot} is empty`, "good"); return true; }
       tell(r.why); have = other ?? await slotsNow(ctx).catch(() => before);

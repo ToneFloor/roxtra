@@ -12,8 +12,8 @@ export const passes = (e: unknown): boolean => {
 export const isDrawing = (state: unknown): boolean => state === "Pending" || state === "TemporarilyUnavailable";
 /** A listener on the document that comes before Roblox's. */
 export const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
-  document.addEventListener(type, run, { capture: true, passive: true });
-  return () => document.removeEventListener(type, run, { capture: true });
+  document.addEventListener(type, run, true);
+  return () => document.removeEventListener(type, run, true);
 };
 /** Now, or when this tab is looked at again. */
 export const shown = (run: () => void): (() => void) => {
@@ -21,20 +21,21 @@ export const shown = (run: () => void): (() => void) => {
   const off = doc("visibilitychange", () => { if (!document.hidden) { off(); run(); } });
   return off;
 };
-/** The user comes back to this page, from another tab or from a window or game in front of it, `ms` from now at the earliest: a good moment to ask again. Once, unless `run` gives true.
- *  Up to 10 s too early counts when the pause is over: what changed out there in those seconds must not stay unseen. */
+/** The user comes back to this page, from another tab or from a window or game in front of it: a good moment to ask again. Once, unless `run` gives true.
+ *  Not within `ms` of the last time: then when that is over, because what changed out there must not stay unseen. */
 export const back = (run: () => unknown, signal?: AbortSignal, ms = 60_000): void => {
-  let from = Date.now() + ms, ran = 0, soon: ReturnType<typeof setTimeout> | undefined;
-  const end = () => { off(); removeEventListener("focus", go); clearTimeout(soon); };
-  const go = () => {
-    const now = Date.now(), left = from - now;
+  let from = Date.now() + ms, away = document.hidden || !document.hasFocus(), soon: ReturnType<typeof setTimeout> | undefined;
+  const hear = (on: "addEventListener" | "removeEventListener") => { for (const t of ["focus", "blur", "visibilitychange"]) window[on](t, here); };
+  const end = () => { hear("removeEventListener"); clearTimeout(soon); };
+  const look = () => {
     clearTimeout(soon);
-    if (document.hidden || left > 10_000 || now - ran < 1000) return; // one return says both: the tab is seen, the window has the focus
-    if (left > 0) { soon = setTimeout(go, left); return; }
-    ran = now; from = now + ms; if (!run()) end();
+    const left = from - Date.now();
+    if (document.hidden) return; // the next return
+    if (left > 0) { soon = setTimeout(look, left); return; }
+    from = Date.now() + ms; if (!run()) end();
   };
-  const off = doc("visibilitychange", go);
-  addEventListener("focus", go); signal?.addEventListener("abort", end);
+  const here = (e: Event) => { if (document.hidden || e.type === "blur") away = true; else if (away) { away = false; look(); } }; // one return says it twice: the tab is seen, the window has the focus
+  hear("addEventListener"); signal?.addEventListener("abort", end);
 };
 /** See Ctx.again. */
 export async function again({ signal }: { signal: AbortSignal }, name: string, go: () => Promise<unknown>): Promise<void> {

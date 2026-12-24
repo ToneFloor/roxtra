@@ -11,12 +11,12 @@ those files and in `docs/port/RESUSE-LOG.md`, both in tag `v1.0.1`. On 2026-12-2
 | Builders | the clean copy and the pages | the new files |
 | Checkers | both sides | a list of differences in behaviour, in words that hold no old code |
 
-The builders were AI agents in fresh sessions. They were told never to open the old code, its history, the three projects or anything based on them, and to report it if they did by accident. Afterwards every command of all eight builder sessions, and of the 45 helpers that changed files later, was read by a script: none of them opened an old file, the history or one of the three projects.
+The builders were AI agents in fresh sessions. They were told never to open the old code, its history, the three projects or anything based on them, and to report it if they did by accident. Afterwards every command of all eight builder sessions, and of the 62 helpers that changed files later, was read by a script: none of them opened an old file, the history or one of the three projects.
 
 What they did see of the old side, named here so nobody has to guess:
 - The start of each session showed a short list of folder names and export names of this repository. Names only, no code.
 - Two builders saw a little of three RoGold parts that stay: the first 25 lines of `refine.ts` and the exports of `thumbcam.ts`; and, while making the 3D view, about 25 lines of `refine.ts` and `gizmo.ts`. Nothing of it was used.
-- One session that fixed review findings saw, through a search, a few lines of our own test file `test/fixtures/old-0.8.0.mjs` (settings and storage names). After its last edit it was also shown work notes with folder names, export names and commit titles of the old version.
+- One session that fixed review findings saw, through a search, a few lines of our own test file `test/fixtures/old-0.8.0.mjs` (settings and storage names). After its last edit it was also shown work notes with folder names, export names and commit titles of the old version. In the last round one more helper saw a line of that test file the same way, and one listed the names of folders with test builds.
 - The session that led the work had read the old files. It wrote nothing in the new files that replace them; in the 3D view it only deleted three lines nobody used any more.
 - On the web: help and developer pages of Roblox, and one search for how Roblox picks the colour of a name in chat.
 

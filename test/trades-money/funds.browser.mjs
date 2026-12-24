@@ -24,7 +24,7 @@ await run("community funds", { settings: { "bar.friendsButton": true, "bar.messa
     await p.reload(); await until(p, "the total, kept", async () => /7\.5/.test(await SHOWN(mine))); check("the next page asks nothing", w.asked === 2, w.asked); await p.close();
   });
   await step("back after a while", async () => {
-    const w = world(), p = await b.page("/home", home(), w.routes), mine = p.locator(KEY), back = async () => { await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 360_000; }"); await p.evaluate(() => dispatchEvent(new Event("focus"))); };
+    const w = world(), p = await b.page("/home", home(), w.routes), mine = p.locator(KEY), back = async () => { await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 360_000; }"); await p.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); }); };
     await until(p, "the total", async () => /^R\$ 7\.55?K$/.test(await SHOWN(mine))); w.robux = 9000; await back(); await until(p, "the total of now", async () => /^R\$ 9\.55?K$/.test(await SHOWN(mine)));
     w.down = true; const n = w.asked; await back(); await until(p, "both asked, three times each", async () => w.asked >= n + 6, 20_000); await p.waitForTimeout(700); check("no answer: the number stays", /^R\$ 9\.55?K$/.test(await SHOWN(mine)), await SHOWN(mine)); await p.close();
   });

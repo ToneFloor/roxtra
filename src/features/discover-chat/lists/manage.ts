@@ -48,7 +48,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
   const inPlace = (was: HTMLElement, back: HTMLElement, o: { label: string; value: string; maxLength: number; placeholder?: string }, op: (v: string) => PlaylistOp): HTMLInputElement => {
     let saving: Promise<boolean> | undefined;
     const f = textField({ ...o, hideLabel: true, onSubmit: () => back.focus(), onSave: (v) => {
-      saving = changeLists(op(v)).then((s) => { draw(s); return true; }, (e: unknown) => { f.set({ value: o.value, error: say(e) }); input.value = v; return false; });
+      saving = changeLists(op(v)).then((s) => { draw(s); return true; }, (e: unknown) => { if (signal.aborted || !input.isConnected) bad(e); else { f.set({ value: o.value, error: say(e) }); input.value = v; } return false; });
     } }), input = f.input as HTMLInputElement;
     input.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); saving = undefined; back.focus(); } });
     input.addEventListener("blur", () => void Promise.resolve(saving).then((ok) => { if (ok !== false) f.el.replaceWith(was); }));

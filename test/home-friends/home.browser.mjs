@@ -81,7 +81,7 @@ try {
     const fay = FRIENDS.find((f) => f[2] === "Fay"), old = fay.slice(), badge = page.locator(`.friends-carousel-tile:has(a[href*="/${fay[0]}/"]) .avatar-status`), asks = () => log.filter((l) => l === `status ${fay[0]}`).length;
     const says = (t) => until(page, ([id, t]) => document.querySelector(`.friends-carousel-tile:has(a[href*="/${id}/"]) .rx-hm-status`)?.textContent.startsWith(t), [fay[0], t]), show = (on) => badge.evaluate((e, on) => { e.innerHTML = on ? '<span class="game icon-game" title="Tower"></span>' : ""; }, on);
     fay.splice(3, 2, 2, "Tower"); await show(true); await says("Playing Tower");
-    const before = asks(); await show(false); await page.waitForTimeout(900); assert.equal(asks(), before + 1, "asked once"); await says("Playing Tower"); // Roblox's answer lags
+    const before = asks(); await show(false); for (let i = 0; i < 50 && asks() === before; i++) await page.waitForTimeout(100); await page.waitForTimeout(500); assert.equal(asks(), before + 1, "asked once"); await says("Playing Tower"); // Roblox's answer lags
     await show(true); await page.waitForTimeout(900); assert.equal(asks(), before + 1, "the badge agrees");
     fay.splice(0, fay.length, ...old); await show(false); await says("Offline"); assert.equal(asks(), before + 2);
   });

@@ -116,13 +116,13 @@ test("an emote by link goes into the slot that was picked when it was sent", asy
 
 /** On a busy computer a fixed wait is too short. */
 const until = async (ok) => { for (let i = 0; i < 150 && !ok(); i++) await later(20); };
-test("emotes pressed quickly: each is saved, one after the other, into a slot of its own", async () => { // breaks if the second press is lost, takes the first one's slot, is sent although the first was refused, or is sent before the slots are known
-  let open, emotes = [], refuse = false; const gate = new Promise((ok) => { open = ok; }), sent = [];
+test("emotes pressed quickly: each is saved, one after the other, into a slot of its own", async () => { // breaks if the second press is lost, takes the first one's slot, is sent although the first was refused, or is sent before the slots are known; or if Roblox is a moment behind the first and that passes for a change from somewhere else, or a real one is overwritten
+  let open, emotes = [], old, refuse = false; const gate = new Promise((ok) => { open = ok; }), sent = [];
   fakeRoblox(async (q) => {
     const u = new URL(q.url);
     if (u.pathname.endsWith("/users/authenticated")) return { json: { id: ME } };
-    if (q.method === "PATCH") { const l = q.body.avatarDefinition.updateAvatarConfig.emoteRequestModels; sent.push(l.map((x) => [x.assetId, x.position])); if (refuse) return { status: 400, json: {} }; emotes = l.map((x) => ({ ...x, assetName: `E${x.assetId}` })); return { json: { success: true } }; }
-    if (u.pathname === "/v2/avatar/avatar") { await gate; return { json: { playerAvatarType: "R15", assets: [], emotes } }; }
+    if (q.method === "PATCH") { const l = q.body.avatarDefinition.updateAvatarConfig.emoteRequestModels; sent.push(l.map((x) => [x.assetId, x.position])); if (refuse) return { status: 400, json: {} }; if (old === undefined) old = emotes; emotes = l.map((x) => ({ ...x, assetName: `E${x.assetId}` })); return { json: { success: true } }; }
+    if (u.pathname === "/v2/avatar/avatar") { await gate; const now = old ?? emotes; if (old) old = null; return { json: { playerAvatarType: "R15", assets: [], emotes: now } }; }
     return { json: { avatarInventoryItems: [801, 802, 803, 804].map((id) => ({ itemId: id, itemName: `E${id}`, itemCategory: { itemType: 1, itemSubType: 61 } })) } };
   });
   ui.cards = []; const box = m.emotes.screen(editor(), ctx()), press = (id) => ui.cards.find((c) => c.name === `E${id}`).press(), note = () => box.querySelector("[role=status]").textContent;
@@ -132,6 +132,7 @@ test("emotes pressed quickly: each is saved, one after the other, into a slot of
   // "Empty slot N": the next slot can be emptied while the first is still being saved, and a second press on the same one sends nothing more
   refuse = false; sent.length = 0; const pick = (n) => box.querySelectorAll("button").find((b) => b.getAttribute("aria-label").startsWith(`Slot ${n}:`)).heard.click({ isTrusted: true }), empty = ui.buttons["Empty slot 1"];
   pick(1); assert.equal(empty(), undefined, "with a promise in hand the kit's button takes no other press"); empty(); pick(2); empty(); await until(() => note() === "Slot 2 is empty"); assert.deepEqual(sent, [[[802, 2]], []]);
+  emotes = [{ assetId: 900, assetName: "E900", position: 1 }]; await press(801); assert.equal(sent.length, 2); assert.match(note(), /changed somewhere else/); assert.equal(box.querySelectorAll("button")[0].getAttribute("aria-label"), "Slot 1: E900");
 });
 test("an emote is saved also when the panel is left meanwhile, and the editor says so", async () => {
   let answer, reads = 0; const wait = new Promise((ok) => { answer = ok; }), sent = [], stop = new AbortController(), e = editor();

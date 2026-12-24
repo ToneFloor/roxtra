@@ -45,7 +45,7 @@ export const screen: Screen = (e, ctx) => {
     }
   }
   let t = 0;
-  e.store.on((_, why) => { if (why === "live") return; clearTimeout(t); t = window.setTimeout(() => void draw(), 300); }, ctx.signal);
+  e.store.on((_, why) => { if (why === "live") return; clearTimeout(t); t = window.setTimeout(() => void draw(e.store.doc === shown).catch(() => {}), 300); }, ctx.signal);
   ctx.undo(() => clearTimeout(t));
   ctx.back(3_000, () => { since = Date.now(); void ctx.again(() => draw(true)); });
   void draw();

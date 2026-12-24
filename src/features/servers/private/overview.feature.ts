@@ -106,9 +106,10 @@ export const start: Start = async (ctx) => {
     try {
       const r = await change(ctx, "servers.privateManage", p, c, me!);
       if (ctx.signal.aborted) return;
-      say(r.text);
+      const why = c.kind === "name" && r.state === "refused"; // said at the field
+      say(why ? "" : r.text);
       if (r.state !== "cancelled") take(r.server ?? p, c.kind === "name" && r.state === "done" ? c.name : undefined); // a no: what was read again while the question stood there is newer
-      if (c.kind === "name" && r.state === "refused") field.set({ error: r.text });
+      if (why) field.set({ error: r.text });
     } finally { busy = false; turn++; b.set({ busy: false }); lock(); }
   }
   draw(); say("");
@@ -117,6 +118,6 @@ export const start: Start = async (ctx) => {
   ctx.watch(["servers.privateManage", "ui.dateFormat"], () => { draw(); say(""); });
   // Roblox's form below saves without a reload and tells nobody: look a moment after a press there, and when the user comes back
   let off = () => {};
-  ctx.on(document, "click", (e) => { if (!e.isTrusted || busy || e.composedPath().includes(host)) return; off(); off = ctx.after(2500, () => void reread()); }, { capture: true, passive: true });
+  ctx.on(document, "click", (e) => { if (!e.isTrusted || busy || e.composedPath().includes(host) || !(e.target as Element).closest("button,a,input,label,[role]")) return; off(); off = ctx.after(2500, () => void reread()); }, { capture: true, passive: true });
   ctx.back(5_000, () => void reread());
 };

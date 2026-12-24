@@ -97,7 +97,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get" | "signal">, anchor: 
     const rows = h("div", { class: "col" }), err = h("p", { class: "err small", role: "status" }), say = (e: unknown) => tell(e, err), drawn = new Map<string, HTMLElement>();
     const remove = async (cat: string) => {
       const name = cats.defs.find((d) => d.id === cat)?.name, used = Object.values(cats.assign).filter((l) => l.includes(cat)).length;
-      if (used && !await confirm({ title: `Delete ${name}?`, body: `The category goes, also from the ${used === 1 ? "person" : `${used} people`} in it. You can undo this right after.`, confirm: "Delete", danger: true, signal: ctx.signal })) return;
+      if (used && !await confirm({ title: `Delete ${hides("friends") ? "this category" : name}?`, body: `The category goes, also from the ${used === 1 ? "person" : `${used} people`} in it. You can undo this right after.`, confirm: "Delete", danger: true, signal: ctx.signal })) return;
       await removeCategory(me, cat).then((undo) => { undoable(name && !hides("friends") ? `"${name}" deleted` : "Category deleted", () => void undo().catch(say)); text.input.focus(); }, say);
     };
     const row = (d: Category): HTMLElement => {

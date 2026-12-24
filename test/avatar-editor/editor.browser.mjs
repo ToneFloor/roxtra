@@ -22,7 +22,7 @@ try { await checks("full editor", b, async (check) => {
 
   // ── back in this tab again and again: asked once, ten seconds after the last time at the earliest, and the avatar that is there is not built anew ──
   await f.evaluate(() => { const real = Worker.prototype.postMessage; globalThis.makes = 0; Worker.prototype.postMessage = function (m, ...a) { if (m?.do === "make") globalThis.makes++; return real.call(this, m, ...a); }; });
-  const reads = w.reads; for (let i = 0; i < 3; i++) { await f.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); }); await page.waitForTimeout(800); }
+  const reads = w.reads; for (let i = 0; i < 3; i++) { await f.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); }); await page.waitForTimeout(800); }
   await until("asked for what changed elsewhere", () => w.reads > reads, 15_000);
   check("back in this tab three times: one question to Roblox, and no new figure for the same avatar", w.reads === reads + 1 && await f.evaluate(() => globalThis.makes) === 0, { reads: w.reads - reads, makes: await f.evaluate(() => globalThis.makes) });
 

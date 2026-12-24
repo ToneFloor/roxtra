@@ -143,7 +143,7 @@ export function fakePage(address = "https://www.roblox.com/home") {
   observers = new Set();
   const document = new El("#document"), html = new El("html"), head = new El("head"), body = new El("body"), stats = { observers: 0, frames: 0 };
   const location = new URL(address), navigation = new EventTarget(), win = new EventTarget();
-  Object.assign(document, { readyState: "complete", hidden: false, documentElement: html, head, body, createElement: (t) => new El(t) });
+  Object.assign(document, { readyState: "complete", hidden: false, hasFocus: () => !document.hidden, documentElement: html, head, body, createElement: (t) => new El(t) });
   const ios = new Set();
   Object.assign(globalThis, {
     document, location, window: globalThis, HTMLVideoElement: El, HTMLElement: El, Element: El, navigation,
@@ -162,7 +162,10 @@ export function fakePage(address = "https://www.roblox.com/home") {
     document, body, head, el, stats,
     /** Roblox's in-page navigation: the address changes first, without an event the page sees. */
     go(path) { location.href = new URL(path, location.href).href; navigation.dispatchEvent(new Event("currententrychange")); },
-    show(on) { document.hidden = !on; document.dispatchEvent(new Event("visibilitychange")); },
+    show(on) { document.hidden = !on; for (const at of [document, win]) at.dispatchEvent(new Event("visibilitychange")); },
+    /** To another tab, and back: the browser says each twice. */
+    leave() { win.dispatchEvent(new Event("blur")); this.show(false); },
+    come() { this.show(true); win.dispatchEvent(new Event("focus")); },
     scrollTo(e) { for (const io of ios) if (io.els.has(e)) io.cb([{ target: e, isIntersecting: true }], io); },
     /** The browser's first look at something that is not on the screen: hidden (no size), or further down. */
     notSeen(e, size = 0) { for (const io of ios) if (io.els.has(e)) io.cb([{ target: e, isIntersecting: false, boundingClientRect: { width: size, height: size } }], io); },

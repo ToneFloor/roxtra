@@ -52,7 +52,7 @@ try {
   assert.equal(await b.jar(), "bob"); await tab.getByText("signed in as bobby_b").waitFor();
 
   // an unsaved account: asked first
-  await b.signIn("carol"); await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // logged in on roblox.com, and back to this tab
+  await b.signIn("carol"); await page.evaluate(() => { dispatchEvent(new Event("blur")); dispatchEvent(new Event("focus")); }); // logged in on roblox.com, and back to this tab
   await page.getByText("Save it before you switch").waitFor();
   await press($('[data-user="101"] .ax-switch')); await page.getByRole("dialog").getByText("Carol (@carol_c)").waitFor(); await shot("6-ask");
   assert.equal(await b.jar(), "carol", "nothing happens before the answer");

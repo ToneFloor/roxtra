@@ -1,7 +1,7 @@
 // The editor's frame: 3D on the left, lists or a tool on the right, Save at the bottom. Every tool is a file of its own that loads when it is opened.
 import { h, report, type Ctx } from "../../../../core";
 import { many } from "../../../../core/format";
-import { button, iconButton, mount } from "../../../../ui";
+import { button, focused, iconButton, mount } from "../../../../ui";
 import { skeleton, swap } from "../../../../ui/flow.shared";
 import { openMenu, tooltip } from "../../../../ui/float.shared";
 import { iBolt, iCamera, iCart, iGear, iLayers, iLeft, iMove, iPerson, iPlay, iRedo, iUndo } from "../../../../ui/icons";
@@ -106,9 +106,9 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   const show = () => { due ||= requestAnimationFrame(() => { due = 0; stage.show(store.doc); }); };
   store.on((_, why) => { show(); if (why !== "live") bar(); }, ctx.signal);
   ctx.on(window, "keydown", (k) => {
-    if (!k.isTrusted || !(k.ctrlKey || k.metaKey) || k.altKey) return;
-    const at = k.composedPath()[0], key = k.key.toLowerCase(), back = key === "z" && !k.shiftKey, forth = key === "y" || key === "z" && k.shiftKey;
-    if (!back && !forth || at instanceof HTMLElement && at.matches("input:not([type=range],[type=checkbox]),textarea,[contenteditable]")) return;
+    if (!k.isTrusted || !(k.ctrlKey || k.metaKey) || k.altKey || k.target !== root && k.target !== document.body) return; // a window over the editor has keys of its own
+    const at = focused(box), key = k.key.toLowerCase(), back = key === "z" && !k.shiftKey, forth = key === "y" || key === "z" && k.shiftKey;
+    if (!back && !forth || at && !at.matches("button,a,[tabindex],[type=range],[type=checkbox]")) return; // a field, or a box of its own that may hold one: the event names only `root`
     k.preventDefault();
     if (back) store.undo(); else store.redo();
   });

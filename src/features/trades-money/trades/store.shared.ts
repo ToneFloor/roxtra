@@ -166,12 +166,12 @@ export function price(ctx: View, ids: Iterable<number>): Promise<void> {
   if (!pricing && Date.now() < askAt) return Promise.resolve();
   return ask([...ids].filter((id) => Number.isSafeInteger(id) && id > 0 && !known.has(id))); // no answer to a question without an id would pass for an outage
 }
-let armed: AbortSignal | null = null; // the life of who waits for the user to come back
+let armed: AbortSignal | null = null; // the visit that waits for the user to come back
 /** Values grow old on an open page: when the user is back, all are asked for again in one message. A question about one of them goes first and waits for the worker's newer
  *  table: without it the old one is the answer. What we have stands until then. */
 function renew(ctx: View): void {
   if (armed && !armed.aborted) return;
-  armed = ctx.signal;
+  armed = stay.signal; // not the life of who asked: Trade insights can close before the user is back
   back(() => { armed = null; void price(ctx, []); }, armed);
   if (Date.now() - values.at > ROLIMONS_TTL_MS) void rolimonsValues([...known].slice(0, 1), true).then((r) => { if (r) void ask(known); });
 }

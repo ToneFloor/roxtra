@@ -43,7 +43,7 @@ export function settingsReady(): Promise<void> {
 }
 /** Throws before settingsReady(), and in the worker: guessing the default here could show something the user hides. */
 export function setting<K extends SettingId>(id: K): SettingValue<K> {
-  if (!now) throw new Error("Settings not read yet: await settingsReady(), in the worker readSettings()");
+  if (!now) throw new Error("Settings not read yet"); // await settingsReady(), in the worker readSettings()
   return valueIn(now, id) as SettingValue<K>;
 }
 /** Does a setting with one of these codes ("a1bc2d", three characters each) have another value than its default? Now and then a wrong yes, from the end of one and the start of the next: that only loads a list too many. */

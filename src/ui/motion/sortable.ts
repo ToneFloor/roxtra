@@ -18,11 +18,11 @@ export function slot(mids: readonly number[], from: number, middle: number): num
 export const sortable: Sortable = (list, o) => {
   use(CSS);
   const say = h("span", { class: "sr", role: "status" }), name = (el: HTMLElement) => o.label?.(el) ?? "Item";
-  const items = () => [...list.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c !== say && !c.hasAttribute("data-rx-leaving"));
+  const items = () => [...list.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !c.hasAttribute("data-rx-leaving"));
   const itemOf = (e: Event) => { const g = e.target instanceof Element ? e.target.closest(o.grip) : null; return g && e.isTrusted ? items().find((i) => i.contains(g)) : undefined; };
-  const put = (el: HTMLElement, to: number) => { const rest = items().filter((i) => i !== el); if (rest[to]) rest[to].before(el); else (rest.at(-1) ?? say).after(el); };
+  const put = (el: HTMLElement, to: number) => { const rest = items().filter((i) => i !== el); if (rest[to]) rest[to].before(el); else rest.at(-1)?.after(el); };
   const lift = (el: HTMLElement | null, on: boolean) => { if (el) attr(el, "data-rx-lifted", on); };
-  list.after(say);
+  list.addEventListener("focusin", () => { if (!say.isConnected) list.after(say); }, { signal: o.signal }); // not now: the list may not be on the page yet, and then it would never be
   let drag: AbortController | null = null, held: { el: HTMLElement; from: number } | null = null;
   o.signal?.addEventListener("abort", () => { drag?.abort(); say.remove(); }, { once: true });
 

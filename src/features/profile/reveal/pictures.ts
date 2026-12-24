@@ -9,7 +9,7 @@ const KEY = "roxtra.reveal.img", known = new Map<number, { p: Promise<string | n
 const life: Life = { signal: new AbortController().signal }; // several features wait for the same picture: it does not end with one of them
 let tail: Promise<unknown> = Promise.resolve(), pause = 0;
 /** Roblox drops the file after a month, some earlier. */
-const there = (src: string): Promise<boolean> => new Promise((r) => { const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = src; });
+const there = (src: string): Promise<boolean> => Promise.race([new Promise<boolean>((r) => { const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = src; }), sleep(life, 10_000).then(() => false)]); // the others wait behind it
 
 async function build(id: number): Promise<string | null> {
   const me = await whoIs(life);
