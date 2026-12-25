@@ -63,7 +63,7 @@ try {
 
   // ── options page: the panel, preview of a pasted pack, injection cases, built-in apply ──
   const opt = await ctx.newPage(); const optErrs = []; opt.on("pageerror", (e) => optErrs.push(e.message));
-  await opt.goto(`chrome-extension://${id}/options/options.html#g-Appearance`);
+  await opt.goto(`chrome-extension://${id}/options/options.html#look/theme-packs`);
   await opt.waitForSelector("#rx-themepacks", { timeout: 15000 });
   const btn = (name) => opt.getByRole("button", { name, exact: true });
   const look = opt.locator("#rx-themepacks .pp-look"), cards = opt.locator("#rx-themepacks").getByRole("button", { name: /^Look at (?!this pack)/ });
@@ -75,9 +75,9 @@ try {
     const area = opt.locator("#rx-themepacks textarea"); await area.waitFor(); await settled(area); await area.fill(text);
     await press(btn("Look at this pack")); await look.getByRole("heading", { name, exact: true }).waitFor();
   };
-  const inAppearance = await soon(() => opt.locator("#tabs [aria-current]").first().innerText(), (t) => t.trim() === "Appearance");
-  const wide = await opt.evaluate(() => { const w = (s) => rxDeep.all().filter((e) => e.matches(s) && e.offsetWidth).map((e) => e.offsetWidth); return { packs: Math.max(0, ...w("#rx-themepacks")), row: Math.max(0, ...w(".row")) }; });
-  check("Theme packs use the full Appearance width", inAppearance.trim() === "Appearance" && wide.row > 0 && wide.packs >= wide.row, JSON.stringify(wide));
+  const at = await soon(() => opt.locator("#nav [aria-current]").allInnerTexts(), (t) => t.length === 2);
+  const wide = await opt.evaluate(() => { const w = (s) => rxDeep.all().filter((e) => e.matches(s) && e.offsetWidth).map((e) => { const c = getComputedStyle(e); return e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }); return { packs: Math.max(0, ...w("#rx-themepacks")), row: Math.max(0, ...w(".row")) }; });
+  check("the address opens Look & layout at Theme packs, as wide as the settings below", at.join() === "Look & layout,Theme packs" && wide.row > 0 && wide.packs >= wide.row, `${at} ${JSON.stringify(wide)}`);
   check("four built-in packs listed", await soon(() => cards.count(), (n) => n >= 4) >= 4);
   // a hostile pasted pack: imported with the dangerous parts removed and explained
   const hostile = { roxtraTheme: 1, name: "Bad <b>pack</b>", mode: "dark", colors: { background: "#000", textStrong: "#fff", text: "red;}*{display:none" },

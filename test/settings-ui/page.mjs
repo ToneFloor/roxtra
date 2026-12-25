@@ -8,7 +8,7 @@ export async function until(get, right = Boolean, ms = 5000) {
   const end = Date.now() + ms;
   for (;;) { const v = await get(); if (right(v) || Date.now() > end) return v; await sleep(25); }
 }
-export const { SETTINGS } = await load("core/settings/registry.ts"), { SECTIONS, addressOf } = await load("features/settings-ui/sections.ts");
+export const { SETTINGS } = await load("core/settings/registry.ts"), { SECTIONS, HIGHLIGHTS, addressOf } = await load("features/settings-ui/sections.ts");
 const byId = new Map(SETTINGS.map((s) => [s.id, s]));
 /** Where a setting stands: its section, its group's address, and the setting it is folded under (itself, when it is none of the options). */
 export function placeOf(id) {
