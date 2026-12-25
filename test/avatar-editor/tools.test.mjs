@@ -46,16 +46,18 @@ const ui = globalThis.ui = { buttons: {}, chips: {} }, own = (itemId, itemName, 
 let lists;
 /** The real lists, with stand-ins for the kit: `ui` has what they show and what can be pressed. */
 async function show(name, filter = {}) {
-  lists ??= await makeLists(); ui.empty = null;
-  const at = { src: "Inventory", cat: m.lists.INVENTORY.findIndex((c) => c.name === name), sub: 0, filter: { ...m.lists.baseFilter("Inventory"), ...filter } }, box = lists.browse({ me: ME, store: { ready: true, on() {} } }, { signal: new AbortController().signal, undo() {} }, at);
+  lists ??= await makeLists(); ui.empty = null; ui.list = null;
+  const at = { src: "Inventory", cat: m.lists.INVENTORY.findIndex((c) => c.name === name), sub: 0, filter: { ...m.lists.baseFilter("Inventory"), ...filter } }, box = lists.browse({ me: ME, store: { ready: true, on() {} } }, { signal: new AbortController().signal, undo() {}, on() {} }, at);
+  for (let i = 0; i < 100 && !ui.list?.length && !ui.empty; i++) await later(20); // a busy computer takes longer than one short wait
   await later(30); return box;
 }
 async function makeLists() {
   const el = `const el = () => document.createElement("div");`, UI = "../../../../ui", El = document.body.constructor;
   El.prototype.replaceChildren ??= function (...k) { for (const x of [...this.kids]) x.remove?.(); this.kids = []; this.append(...k); };
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} }; document.fonts ??= {};
   globalThis.IntersectionObserver = class { constructor(run) { this.run = ui.end = () => run([{ isIntersecting: true }]); } observe() { queueMicrotask(() => { if (!ui.far) this.run(); }); } unobserve() {} disconnect() {} }; // `far`: the end of the list is not in view
   const b = await loadPage(`export { browse } from "${DIR}/browse"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire";`, {
-    [UI]: `${el} export const button = (o) => { ui.buttons[o.label] = o; return o.it = { el: el(), set(x) { Object.assign(o, x); } }; };`, [`${UI}/flow.shared`]: `${el} export const chip = (o) => { ui.chips[o.label] = o.onPress; return { el: el(), set() {} }; }, segments = chip, skeleton = el, emptyState = (o) => { ui.empty = o; return el(); }, noMatch = (clear) => { ui.empty = { title: "Nothing matches" }; ui.clear = clear; return el(); }, swap = (box, x) => box.replaceChildren(x);`,
+    [UI]: `${el} export const button = (o) => { ui.buttons[o.label] = o; return o.it = { el: el(), set(x) { Object.assign(o, x); } }; };`, [`${UI}/flow.shared`]: `${el} export const chip = (o) => { ui.chips[o.label] = o.onPress; return { el: el(), set() {} }; }, segments = chip, tabs = (o) => { for (const t of o.tabs) ui.chips[t.label] = () => o.panel(t.value); return { el: el() }; }, skeleton = el, emptyState = (o) => { ui.empty = o; return el(); }, noMatch = (clear) => { ui.empty = { title: "Nothing matches" }; ui.clear = clear; return el(); }, swap = (box, x) => box.replaceChildren(x);`,
     [`${UI}/float.shared`]: `export const openPopover = () => {}, select = openPopover;`, [`${UI}/forms.shared`]: `${el} export const checkbox = () => ({ el: el(), set() {} }), searchField = checkbox, textField = checkbox;`, [`${UI}/list`]: `${el} export const list = () => ({ el: el(), items(l) { ui.cards = l; ui.list = l.map((c) => c.name); } });`,
     "../../view.shared": `export const failed = (_, x) => { throw x; };`, "./cards": `export const cardEl = 0, cardPicture = 0, mark = 0, priceLine = 0, worn = 0;`, "./worn": `export const catalogLink = 0, openTab = 0;`, ...Object.fromEntries(FILES.map((f) => [`./tools/${f}`, f === "outfits" ? "export const create = (e, again) => { ui.again = again; };" : "export {};"])) });
   b.setCode(CODE); b.setMe(ME); return b;
@@ -119,6 +121,10 @@ test("a look with an item that the catalog leaves out: the others go on, and the
 test("the shop's menu is Roblox's as it is sent, after our own entry", () => {
   const sub = (name) => ({ name, taxonomy: name }), menu = m.lists.readMenu({ categories: [{ name: "Clothing", taxonomy: "c", subcategories: [sub("Shirts"), sub("Classic Shirts")] }, { name: "Accessories", taxonomy: "a", subcategories: [sub("Neck Accessory")] }] });
   assert.deepEqual(menu.map((c) => [c.name, ...c.subs.map((s) => s.name)]), [["Looks", "All"], ["Clothing", "All", "Shirts", "Classic Shirts"], ["Accessories", "All", "Neck Accessory"]]); assert.throws(() => m.lists.readMenu({}), /No shop menu/);
+});
+test("every category has a picture of its own, also Roblox's in the Marketplace", () => {
+  for (const names of [m.lists.INVENTORY.map((c) => c.name), m.lists.FAVORITES.map((c) => c.name), ["Looks", "All", "Body", "Clothing", "Accessories", "Backgrounds", "Animations", "Makeup"]]) assert.equal(new Set(names.map(m.lists.pictureOf)).size, names.length, names.join());
+  assert.equal(m.lists.pictureOf("Avatar animations"), m.lists.pictureOf("Animations")); assert.ok(m.lists.pictureOf("Something new"));
 });
 test("an outfit whose background Roblox does not name leaves yours on, and says so", async () => {
   const said = [], e = { ...editor({ look: look([A(1)]), bg: A(9, 92) }), say: (text) => said.push(text) };

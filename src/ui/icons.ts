@@ -45,4 +45,6 @@ export const iCopy = "M9.5 8.5h8A1.5 1.5 0 0 1 19 10v8a1.5 1.5 0 0 1-1.5 1.5h-8A
 export const iEdit = "M5 19l.8-3.8L15.5 5.5l3 3L8.8 18.2zM13.5 7.5l3 3";
 export const iBell = "M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10.5 20.5h3";
 export const iFilter = "M4.5 7h15M7.5 12h9M10.5 17h3";
+export const iGrid = "M5 5h5.5v5.5H5zM13.5 5H19v5.5h-5.5zM5 13.5h5.5V19H5zM13.5 13.5H19V19h-5.5z";
+export const iHead = "M6.5 10.5a5.5 5.5 0 0 1 11 0v2a5.5 5.5 0 0 1-11 0zM10 10.5v.8M14 10.5v.8M10 14.3h4M9.8 17.8v2.7M14.2 17.8v2.7";
 export const iChart = "M4.5 19.5h15M7.5 16v-4M12 16V6.5M16.5 16V9.5";
