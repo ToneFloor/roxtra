@@ -11,15 +11,15 @@ import { picture } from "./picture";
 import { Changed, readWorn, wear, wornFrom, type Worn } from "./store";
 import type { Get } from "../streamer/parts";
 
-export interface ThemePacksOptions { get: Get; signal: AbortSignal }
+export interface ThemePacksOptions { get: Get; signal: AbortSignal; /** The address of a picture of Roblox in one of our own packs. */ picture(id: string): string }
 
 const CSS = `
 .pp{display:grid;gap:20px}.pp .k-pane{display:grid;gap:20px}
 .pp-now{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;min-height:40px}.pp-now>p{flex:1;min-width:180px}
-.pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.pp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .pp-grid .k-cd{display:grid;gap:8px;align-content:start}
 .pp-grid header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.pp-sw{display:flex;height:28px;overflow:hidden;border-radius:var(--rx-r1);box-shadow:0 0 0 1px var(--rx-line)}.pp-sw>i{flex:1}
+.pp-grid img{display:block;width:calc(100% + 32px);margin:-16px -16px 4px;aspect-ratio:16/10;border-radius:var(--rx-r3) var(--rx-r3) 0 0;background:var(--rx-surface-2)}
 .pp-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pp-tools{margin-left:-16px}
 .pp-pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}.pp-pics>div{container-type:inline-size;max-width:560px}
 .pp-look>.k-pane:not(:empty){padding-bottom:20px}
@@ -27,7 +27,6 @@ const CSS = `
 .pp-warn{color:var(--rx-warn)}.pp ul{display:grid;gap:4px}`;
 
 const count = (n: number, one: string) => n ? `${n} ${one}${n === 1 ? "" : "s"}` : "";
-const swatches = (c: Record<string, unknown>) => h("div", { class: "pp-sw", "aria-hidden": "true" }, ...["background", "surface", "topBar", "accent", "textStrong"].map((k) => h("i", { style: { background: String(c[k] ?? "transparent") } })));
 function download(file: Record<string, unknown>): void {
   const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
   h("a", { href: url, download: "roxtra-theme.json" }).click();
@@ -57,7 +56,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
   // ── what is on, and the four that come with ROXTRA ──
   const cards = BUILTIN_PACKS.map((b) => {
     const on = badge("On", { tone: "good", dot: true }), source = `builtin:${b.id}`, name = String(b.pack.name);
-    const c = card({ label: `Look at ${name}`, onPress: () => check(b.pack, source), body: [swatches(b.pack.colors as Record<string, unknown>), h("header", null, h("h3", null, name), on), h("p", { class: "small muted" }, b.blurb)] });
+    const c = card({ label: `Look at ${name}`, onPress: () => check(b.pack, source), body: [h("img", { src: o.picture(b.id), alt: "", loading: "lazy" }), h("header", null, h("h3", null, name), on), h("p", { class: "small muted" }, b.blurb)] });
     return { el: c, show: () => { const is = worn?.source === source; on.hidden = !is; if (is) c.setAttribute("aria-current", "true"); else c.removeAttribute("aria-current"); } };
   });
   function show(now: Worn | null): void {

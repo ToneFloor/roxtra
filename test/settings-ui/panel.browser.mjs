@@ -20,7 +20,7 @@ try {
   assert.equal(await p.locator("[data-rx-group]").count(), 3); assert.equal(await p.locator(".rx-section-icon").count(), TABS.length);
   await p.locator("#draft").fill("half typed");
 
-  await p.locator("#roxtra").click(); await p.locator("#nav-profiles").click(); await sw("peek.enabled").waitFor();
+  await p.locator("#roxtra").click(); await press(p.locator("#nav-profiles")); await sw("peek.enabled").waitFor();
   assert.ok(await p.locator("#draft").isHidden(), "Roblox's form is hidden, not removed");
   assert.equal(await p.locator("#roxtra").getAttribute("aria-pressed"), "true");
   await press(sw("peek.enabled")); for (let i = 0; i < 50 && !("peek.enabled" in await stored()); i++) await p.waitForTimeout(100);
@@ -48,12 +48,14 @@ try {
   await p.locator("#q").fill("privacy"); await p.locator("#site-results button").first().waitFor();
   assert.deepEqual(await p.locator("#site-results button").allTextContents(), ["Privacy & content restrictions"]);
   await p.locator("#q").fill("quick buy"); await row("catalog.quickBuy").waitFor();
+  await p.locator("#q").fill("time before a card opens"); await p.locator(".row.ctx[data-id='peek.enabled']").waitFor(); await p.waitForTimeout(500);
+  assert.equal(await p.locator("aside.stage h2").textContent(), "Time before a card opens", "the big preview is about what was found, not about the grey row it hangs on");
   await p.locator("#q").fill("privacy"); await p.locator("#site-results button").first().click();
   assert.equal(await p.evaluate(() => location.hash), "#!/privacy");
   assert.equal(await p.locator("#draft").inputValue(), "half typed");
 
   // React replaces everything around the menu while the panel is open
-  await p.locator("#roxtra").click(); await p.locator("#nav-changed").click();
+  await p.locator("#roxtra").click(); await press(p.locator("#nav-changed"));
   await p.evaluate((html) => { document.querySelector("#settings-container").innerHTML = html; }, LAYOUT); await p.waitForTimeout(400);
   assert.equal(await p.locator("#roxtra-panel").count(), 1); assert.equal(await p.locator("#root h1").textContent(), "Your changes");
   assert.equal(await p.locator(".rx-section-icon").count(), TABS.length);

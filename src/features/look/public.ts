@@ -13,7 +13,7 @@
 //   roxtra    everything else only the viewer should see: playtime, codes, lists
 // Public prices of items are not private.
 //
-// THEME PACKS. `root.box.append((await themes()).themePacks({ get, signal }))` in the Appearance settings, once the user opens it.
+// THEME PACKS. `root.box.append((await themes()).themePacks({ get, signal, picture }))` in the Appearance settings, once the user opens it.
 //
 // LAYOUT. Tag the children of a box, then `ctx.style(orderCss(plan, box))`. Our own Home boxes keep their ids (#rx-motd, #rx-home).
 import { readKeys, report, setting, watchKeys, type Ctx } from "../../core";

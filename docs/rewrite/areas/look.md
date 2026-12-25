@@ -237,6 +237,7 @@ Sizes set `--rxt-radius --rx-radius --radius-medium --radius-large`, `--radius-s
 | Order: settings CSS, then pack, then the user's own CSS. AMOLED still wins | `appearance.browser`, `sheet.test`. In 0.8.0 the pack came after the user's CSS and won when both were equally specific |
 | A pack changed in another tab while a preview is open: not overwritten, user told | **untested by my scripts** |
 | Creator: light and dark edited apart, undo, clamp, keep alpha, two clicks to discard, no colour lost | `unit/themecreator`, `e2e-themecreator` |
+| Bar icons, magnifier and Roblox's logo fit the bar, also when a light theme has a dark bar | `packs.test` |
 | Built-in packs have no warnings and are not blue or purple | `unit/themepack` |
 | Docs and schema name every token | `unit/themepack` |
 | Reduce animations beats Smoother animations, as does the system setting | `e2e-motion`, `e2e-lookextras` |

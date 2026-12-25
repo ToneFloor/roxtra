@@ -20,6 +20,7 @@ One page with every setting. The same code (`view/app.ts`) draws it on our own p
 | `view/nav.ts`, `pick.ts` | the list at the left; what a search and Your changes show |
 | `view/manage.ts` | presets, backup, reset, about: its own file, loaded when opened |
 | `clips/<setting id>.webm` | the clips |
+| `clips/pack-<id>.webp` | Home in each theme pack of ours, on its card |
 
 **Addresses:** `options.html#people`, `#people/alerts` (a group), `#changed`, `#manage`, `#about`, `?q=words`. Roblox's own hash is never written.
 
@@ -28,6 +29,7 @@ One page with every setting. The same code (`view/app.ts`) draws it on our own p
 Films of the built extension on Roblox's real pages (kept copies, no account, no network), with made-up people: `scripts/clips/`. No drawn examples: when a feature changes its look, film it again.
 
 - `node scripts/clips/record.mjs home home.usernames` films one into `clips/`. `RX_CLIPS` is the folder with the kept pages (outside the repo), `RX_OUT` the build.
+- `node scripts/clips/packs.mjs` puts each theme pack on and takes its picture.
 - A setting without a clip of its own shows the clip of the setting it hangs on.
 - A clip plays three times, then rests on its last picture. With reduced motion only that picture shows.
 - They must hold no real player, account name or private amount: look at each one before it is committed.

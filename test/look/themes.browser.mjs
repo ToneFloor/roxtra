@@ -14,7 +14,7 @@ const data = window.data = {}, hear = new Set(), tell = (c) => hear.forEach((f) 
 window.chrome = { runtime: { id: "x", getURL: (p) => "chrome-extension://x/" + p, sendMessage: async (m) => { try { return { ok: true, value: m.type === "swap" ? await swapIn(m.data) : undefined }; } catch (e) { return { ok: false, error: String(e.message) }; } } },
   storage: { onChanged: { addListener: (f) => hear.add(f), removeListener: (f) => hear.delete(f) }, local: { get: async (k) => { if (window.broken) throw new Error("no"); return structuredClone(Object.fromEntries([].concat(k).filter((x) => x in data).map((x) => [x, data[x]]))); },
     set: async (o) => { const c = {}; for (const k in o) { c[k] = { oldValue: data[k], newValue: o[k] }; data[k] = structuredClone(o[k]); } tell(c); }, remove: async (l) => { const c = {}; for (const k of [].concat(l)) { c[k] = { oldValue: data[k] }; delete data[k]; } tell(c); } } } };
-window.open2 = async (o = {}) => { await settingsReady(); document.getElementById("host")?.remove(); const host = h("div", { id: "host" }); document.body.append(host); const root = mount(host); root.box.append(themePacks({ get: setting, signal: root.signal, embedded: false, ...o })); };`;
+window.open2 = async (o = {}) => { await settingsReady(); document.getElementById("host")?.remove(); const host = h("div", { id: "host" }); document.body.append(host); const root = mount(host); root.box.append(themePacks({ get: setting, signal: root.signal, picture: () => "", ...o })); };`;
 const js = (await esbuild.build({ stdin: { contents: HARNESS, resolveDir: SRC, loader: "ts" }, bundle: true, format: "iife", write: false, logLevel: "error", define: { __RX_TEST__: "true" }, plugins: [tablesPlugin(await settingsTables())] })).outputFiles[0].text;
 const exe = process.env.CHROMIUM, browser = await chromium.launch(exe ? { executablePath: exe } : { channel: "chromium", headless: true }), errors = [], leaks = [];
 async function page({ mode = "dark", embedded = false, creator = "visual", width = 1000 } = {}) {
@@ -43,13 +43,14 @@ await checks(() => browser.close(), {
     await press(btn(p, "Apply")); await until(() => worn(p).then((w) => w?.source), "builtin:midnight-red", "on"); assert.match(await css(p), /--rx-accent:#c62f2f/);
     await press(btn(p, "Undo").last()); await until(() => worn(p), null, "undone"); await press(btn(p, "Look at Paper")); await press(btn(p, "Apply")); await until(() => worn(p).then((w) => w?.pack.name), "Paper", "paper"); await press(btn(p, "Take off")); await until(() => worn(p), null, "off"); await p.close();
   },
-  async "a hostile pack: safe parts only, each loss explained, its CSS only with a tick and never inside Roblox"() {
+  async "a hostile pack: safe parts only, each loss explained, its CSS only with a tick and in plain sight"() {
     const p = await page();
     await paste(p, { ...PACK, name: "Bad <b>x</b>", images: { pageBackground: "https://evil.example/a.png" }, icons: { navHome: `<svg ${NS} onload='alert(1)'><script>alert(1)</script><path d='M0 0' fill='currentColor'/></svg>` }, colors: { ...PACK.colors, text: "red;}*{display:none" } });
     await press(p.getByRole("button", { name: /note/ })); await p.getByText(/pageBackground: the image must be/).waitFor(); await press(btn(p, "Apply")); await until(() => worn(p).then((w) => w?.pack.name), "Bad bx/b", "name cleaned");
     const text = await css(p), icons = [...text.matchAll(/base64,([\w+/=]+)/g)].map((m) => atob(m[1])).join(); assert.ok(!/evil|display:none|letter-spacing/.test(text) && icons && !/script|onload/.test(icons));
     await folded(p); await paste(p, PACK); await press(p.getByRole("checkbox", { name: /own CSS/ })); await press(btn(p, "Apply")); await until(async () => /@scope[^{]*\{\s*h1\{letter-spacing:1px\}/.test(await css(p)), true, "ticked"); await p.close();
-    const q = await page({ embedded: true }); await paste(q, PACK); await q.getByText(/stays off here/).waitFor(); assert.equal(await q.getByRole("checkbox").count(), 0); await press(btn(q, "Apply")); await until(() => worn(q).then((w) => w?.allowCss), false, "no CSS from Roblox's page"); await q.close();
+    const q = await page(), fade = (o) => q.evaluate((x) => { document.getElementById("host").style.opacity = x; }, o); await paste(q, PACK); await press(q.getByRole("checkbox", { name: /own CSS/ })); await btn(q, "Apply").waitFor(); await q.waitForTimeout(500); await fade("0.8"); await btn(q, "Apply").click(); await q.waitForTimeout(400); assert.equal(await worn(q), null, "a page that fades the panel out gets no CSS on");
+    await fade(""); await press(btn(q, "Apply")); await until(() => worn(q).then((w) => w?.allowCss), true, "in plain sight it does"); await q.close();
   },
   async "nonsense and a broken storage are said, nothing is written"() {
     const p = await page(); await press(btn(p, "Paste a pack")); await p.locator("textarea").fill("hello"); await press(btn(p, "Look at this pack")); await p.getByText(/not valid JSON/).waitFor(); await press(btn(p, "Close"));

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { load } from "../kit.mjs";
 const { SETTINGS } = await load("core/settings/registry.ts"), { SECTIONS, HIGHLIGHTS, addressOf } = await load("features/settings-ui/sections.ts"), { build } = await load("features/settings-ui/words.ts");
 const by = new Map(SETTINGS.map((s) => [s.id, s])), groups = SECTIONS.flatMap((section) => section.groups.map((group) => ({ section, group, ids: group.ids.split(" ").filter(Boolean) }))), placed = groups.flatMap((g) => g.ids);
-const src = new URL("../../src/features/", import.meta.url), clips = fs.readdirSync(new URL("settings-ui/clips/", src)).map((f) => f.replace(/\.webm$/, ""));
+const src = new URL("../../src/features/", import.meta.url), clips = fs.readdirSync(new URL("settings-ui/clips/", src)).filter((f) => f.endsWith(".webm")).map((f) => f.replace(/\.webm$/, ""));
 
 test("every setting stands in one group; what hangs on another one comes with it", () => {
   assert.deepEqual(placed.filter((id, i) => placed.indexOf(id) !== i), [], "twice");

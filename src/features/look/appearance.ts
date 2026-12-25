@@ -138,7 +138,7 @@ ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a}!impor
   if (get("perf.lighter")) css.push(LIGHTER);
   for (const [id, rules] of RETRO) if (get(id)) css.push(rules);
   const logo = cleanImageUrl(get("theme.logo")), picture = cleanImageUrl(get("theme.background"));
-  if (logo) css.push(`${BB} :is(#header.rbx-header,.rbx-header) :is(.icon-logo,.icon-logo-r){background:url("${logo}") center/contain no-repeat!important}`);
+  if (logo) css.push(`${BB} :is(#header.rbx-header,.rbx-header) :is(.icon-logo,.icon-logo-r){background:url("${logo}") center/contain no-repeat!important;filter:none!important}`); // a theme pack may turn Roblox's own logo light or dark
   if (picture) css.push(background(picture, get));
   const bars = scrollbar(get);
   if (bars) css.push(bars);

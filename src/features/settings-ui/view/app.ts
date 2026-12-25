@@ -16,7 +16,7 @@ import type { SettingsStore } from "../store";
 import { makeCards, type Card } from "./cards";
 import { makeGallery } from "./gallery";
 import { makeNav } from "./nav";
-import { loadManage, loadMore, once } from "./parts";
+import { loadManage, loadMore, once, packPicture } from "./parts";
 import { makeStage } from "./stage";
 
 export type AppOptions = {
@@ -160,7 +160,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     gallery.hidden = now !== "start"; manage.hidden = now !== "manage"; panes.hidden = now === "start" || now === "manage";
     title.textContent = now === "search" ? "Search results" : NAMES[key]!;
     nav.mark(q ? null : key);
-    if (seen.length || !panes.hidden) stage.show(seen);
+    if (seen.length || !panes.hidden) stage.show(picked ? seen.filter((id) => picked.show.has(id)) : seen); // what was found, not the grey rows it hangs on
     const packs = cards.find((c) => c.group.packs)!;
     if (!packs.el.hidden) openThemes(packs).catch(() => toast({ text: "Couldn't load theme packs. Open this page again to retry.", kind: "bad" }));
     // drawn once: its presets count what is set now, not what was when it was left
@@ -178,7 +178,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
   const openThemes = (at: Card): Promise<void> => opening ??= (async () => {
     at.body.classList.add("packs"); at.body.setAttribute("aria-busy", "true");
     try {
-      const el = (await o.themes()).themePacks({ get: ((id: string) => values()[id]) as Get, signal });
+      const el = (await o.themes()).themePacks({ get: ((id: string) => values()[id]) as Get, signal, picture: packPicture });
       if (!signal.aborted) { at.body.append(el); void enter(el, { from: "fade" }); }
     } catch (e) { opening = null; throw e; } finally { at.body.removeAttribute("aria-busy"); }
   })();
