@@ -137,11 +137,11 @@ try {
   await setSettings({ "profile.friendsRow": true }); fixtureOpts.friends = true; fr.n = 12;
 
   // Inventory
-  const asked = () => inv.filter((u) => /\/can-view-inventory$/.test(u)).length, quiet = () => inv.length === asked() && asked() <= 1;
+  const asked = () => inv.filter((u) => /\/can-view-inventory$/.test(u)).length, quiet = () => inv.every((u) => /can-view-inventory$|\/collectibles\?/.test(u)) && asked() <= 1;
   await part("Inventory opens and pages", async () => {
   await open();
   await page.waitForTimeout(600);
-  check("Inventory starts collapsed and requests no list (only, once, whether it may be seen: the Rolimons card asks)", quiet() && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
+  check("Inventory starts collapsed and requests no list (only, once, whether it may be seen, and their Limiteds: the card with the worth asks)", quiet() && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
   await page.click("#rx-pinv h2"); await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 10000 });
   check("a click on the header opens it: 25 cards", await page.locator("#rx-pinv .rx-pi-card").count() === 25);
   check("Limiteds, Rolimons and the Inventory share one can-view question", asked() === 1, JSON.stringify(inv));

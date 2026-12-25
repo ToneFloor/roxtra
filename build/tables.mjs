@@ -82,7 +82,7 @@ export async function scan(settings, pages) {
     if (f.on !== "always") checkOn(f, f.on);
     const w = f.when, key = typeof w === "object" && w ? Object.keys(w)[0] : null;
     if (!(["now", "dom", "idle"].includes(w) || (["appears", "near", "hover", "message"].includes(key) && typeof w[key] === "string"))) bad(f, "unknown when");
-    if (f.slot && !(typeof f.slot.at === "string" && ["before", "after", "first", "last"].includes(f.slot.where) && f.slot.height > 0)) bad(f, "slot needs at, where and height");
+    if (f.slot && !(typeof f.slot.at === "string" && ["before", "after", "first", "last"].includes(f.slot.where) && (f.slot.height > 0 || typeof f.slot.height === "string"))) bad(f, "slot needs at, where and height");
   }
   const early = await metas(".early.ts", "early");
   for (const e of early) {
