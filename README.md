@@ -41,7 +41,7 @@ Releases requesting new permissions need a manual update. Pause the scheduled jo
 Keep Developer mode on. ROXTRA checks for a newer local version every 15 minutes. It waits while Roblox is active,
 a ROXTRA page is open or the vault is unlocked. Refresh existing Roblox tabs when convenient.
 Older builds need one manual reload to pick up this feature.
-The helper does not renew itself. If you set it up before 1.1.0, copy it again: the old one takes away parts that open Roblox tabs still need.
+The helper does not renew itself. If you set it up before 1.1.0, copy it again: the old one refuses 1.2.0 and newer.
 
 **Manual updates**
 

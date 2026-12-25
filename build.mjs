@@ -174,9 +174,10 @@ async function build() {
     for (const [file, data] of out) { const to = path.join(dir, file.replace(/^f\//, F + "/")); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, data); }
     for (const hook of found.hooks) await (await import(new URL(`file://${hook.replace(/\\/g, "/")}`).href)).build({ out: dir, f: F, target, esbuild, watch, base });
     const has = (f) => fs.existsSync(path.join(dir, f));
-    const m = manifest(target, { version, f: F, early, pages: pages.PAGES, has, shared: has(F) ? fs.readdirSync(path.join(dir, F)).sort().map((f) => `${F}/${f}`) : [], packs: Object.keys(packs), workerParts: [...out.keys()].filter((f) => f.startsWith("w/")).sort() });
-    // Chrome refuses the whole extension, without a word in the tests, when one of these is missing
-    const listed = [m.action.default_popup, m.options_ui.page, ...Object.values(m.icons), ...m.content_scripts.flatMap((c) => [...c.js, ...(c.css ?? [])]), m.background.service_worker ?? m.background.scripts[0]];
+    const all = (d) => has(d) ? fs.readdirSync(path.join(dir, d)).sort().map((f) => `${d}/${f}`) : []; // by name: update.py looks for each file the manifest lists, and refuses "clips/*"
+    const m = manifest(target, { version, f: F, early, pages: pages.PAGES, has, shared: all(F), clips: all("clips"), packs: Object.keys(packs), workerParts: [...out.keys()].filter((f) => f.startsWith("w/")).sort() });
+    // Chrome or update.py refuses the whole extension, without a word in the tests, when one of these is missing
+    const listed = [m.action.default_popup, m.options_ui.page, ...Object.values(m.icons), ...m.content_scripts.flatMap((c) => [...c.js, ...(c.css ?? [])]), m.background.service_worker ?? m.background.scripts[0], ...m.web_accessible_resources.flatMap((w) => w.resources)];
     for (const f of listed) if (!has(f)) throw new Error(`The manifest lists ${f}, which nobody built`);
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(m, null, 2));
   }
