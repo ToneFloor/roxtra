@@ -37,6 +37,7 @@ box.append(h("div", { class: "v" }, h("div", { class: "scroll" }, h("ul", { "ari
 const close = () => parent.postMessage({ rxAcct: 1, close: true }, WWW);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented) close(); });
 document.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); }, true); // the key that opened the window may still be down
+addEventListener("click", (e) => { if (e.detail > 1) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); // the second half of a double click on a row could land on "Switch without saving"
 
 // A press on an account switches, without a question: everything here is one of your own saved logins, and the browser can't tell a frame reliably
 // whether something lies over it (1.2.0 asked again and again on a busy computer, and nobody could switch).

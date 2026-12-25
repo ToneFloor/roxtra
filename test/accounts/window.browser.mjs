@@ -38,7 +38,7 @@ try {
   assert.equal(await site.evaluate(() => document.activeElement.id), "rx-acct-switcher", "Tab stays inside");
   await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone();
   assert.ok(await site.evaluate(() => document.activeElement === document.querySelector("#navbar-settings button")), "the focus is back on the gear");
-  await gear(); await site.focus("#sw"); await site.keyboard.press("Enter"); await win.locator("#manage").waitFor(); assert.equal(await native(), 0, "Enter opens ours"); assert.equal(await b.jar(), "alice"); await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone();
+  await gear(); await site.focus("#sw"); await site.keyboard.down("Enter"); await win.locator("#manage").waitFor(); assert.equal(await native(), 0, "Enter opens ours"); await win.locator('[data-user="102"]').focus(); for (let i = 0; i < 5; i++) await site.keyboard.down("Enter"); await site.waitForTimeout(300); await site.keyboard.up("Enter"); assert.equal(await b.jar(), "alice"); await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone();
 
   // scripts and tricks
   await gear(); await site.evaluate(() => document.getElementById("sw").click()); await site.waitForTimeout(400);
@@ -65,6 +65,8 @@ try {
   // an unsaved account is asked about; signed in elsewhere since the list was drawn: asked too
   await b.signIn("carol"); await site.reload(); await open(); await win.locator("#save").waitFor(); await shot("unsaved"); await press(win.locator('[data-user="101"]'));
   await win.getByRole("button", { name: /Save/ }).first().waitFor(); await shot("ask"); assert.equal(await b.jar(), "carol", "nothing before the answer");
+  const force = await win.getByRole("button", { name: "Switch without saving" }).boundingBox(); await site.mouse.move(force.x + 60, force.y + 20); await site.mouse.down({ clickCount: 2 }); await site.mouse.up({ clickCount: 2 }); await site.waitForTimeout(700);
+  assert.equal(await b.jar(), "carol", "the second half of a double click on a row isn't an answer");
   await goes(win.getByRole("button", { name: /Save.*switch/ })); assert.equal(await b.jar(), "alice"); assert.equal((await b.vault()).accounts.length, 3);
   await open(); await b.signIn("else"); await press(win.locator('[data-user="102"]')); await win.getByText("Someone Else").first().waitFor(); assert.equal(await b.jar(), "else");
   await goes(win.getByRole("button", { name: "Switch without saving" })); assert.equal(await b.jar(), "bob");

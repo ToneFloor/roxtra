@@ -74,7 +74,7 @@ export function switcher(o: { ask: Ask; manage(): void; show(view: View): void; 
     o.show({
       kind: "list", error, checking: checking && !cur && s.signedIn, now: cur && row(cur, saved ?? undefined),
       save: cur && !saved ? act("Save", async () => { await o.ask("saveCurrent", { from: cur.userId }); await load(); }, { id: "save", main: true }) : null,
-      rows: s.accounts.filter((a) => a !== saved).map((a) => { const r: Row = row(a, a); r.press = async () => cur && !saved ? askSave(cur, a) : switchTo(r, a); return r; }),
+      rows: s.accounts.filter((a) => a !== saved).map((a) => { const r: Row = row(a, a); r.press = async () => { if (!cur || saved) return switchTo(r, a); if (!running) askSave(cur, a); }; return r; }),
       warn: !checking && !cur && s.signedIn ? { text: "Couldn't verify who's logged in.", again: refresh("Refresh") } : null,
       actions: [act("Add an account", () => o.ask("addAnother"), { id: "add" }), manage()],
     });

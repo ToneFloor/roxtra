@@ -15,11 +15,11 @@ const restore = { ok: false, code: "restore", error: "Recovery is unfinished." }
 /** The window now asks twice when it opens: what is stored (at once), then who is signed in. The first is answered from the reply to the
  *  second and not counted, so every list of questions below is 0.8.0's. When the first already ends it, there is no second. */
 async function open(...responses) {
-  const ops = []; let view;
+  const ops = [], sent = []; let view;
   const ask = async (op, input) => {
     const next = responses[0], first = op === "state" && input?.check === false;
     if (first && next?.ok && next.enabled && next.unlocked) return { ...next, current: null };
-    ops.push(op); responses.shift();
+    ops.push(op); sent.push(input); responses.shift();
     if (next instanceof Error) throw next;
     if (!next?.ok) throw Object.assign(new Error(next?.error), next);
     return next;
@@ -29,7 +29,7 @@ async function open(...responses) {
   const rowText = (r) => (r.who.displayName || r.who.name) + "@" + r.who.name;
   const controls = () => [...(view.kind === "list" ? [...(view.warn ? [view.warn.again] : []), ...(view.save ? [view.save] : []), ...view.rows.map((r) => ({ label: rowText(r), run: r.press }))] : view.kind === "lock" ? [{ label: "Unlock" }] : []), ...view.actions];
   return {
-    ops, get view() { return view; }, actions: () => controls().map((a) => a.label), current: () => view.kind === "list" && view.now ? { text: rowText(view.now) } : undefined,
+    ops, sent, get view() { return view; }, actions: () => controls().map((a) => a.label), current: () => view.kind === "list" && view.now ? { text: rowText(view.now) } : undefined,
     items: () => view.kind === "list" ? view.rows.length + (view.now ? 1 : 0) : 0, text: () => view.kind === "say" ? view.text : view.kind === "list" ? view.warn?.text ?? view.error : view.error,
     press: async (text) => { const a = controls().find((x) => x.label === text); assert.ok(a, controls().map((x) => x.label).join()); void a.run(); await tick(); await tick(); },
   };
@@ -203,6 +203,13 @@ test("a passphrase corrected and sent while the wrong one is still checked comes
   void view.unlock("wrnog"); void view.unlock("right"); await tick(); held.resolve(); await tick(); await tick();
   assert.deepEqual([sent, errors, view.kind], [["wrnog", "right"], [""], "list"]);
 });
+test("while something is under way, a press on another account does nothing, unsaved or not", async () => {
+  let view; const asked = [], frank = { userId: 3, name: "frank_sample", displayName: "Frank" };
+  const ask = async (op) => { asked.push(op); return op === "addAnother" ? new Promise(() => {}) : { ...state, current: frank }; };
+  void switcher({ ask, manage() {}, show: (v) => { view = v; }, busy() {} }).start(); await tick(); await tick(); await tick();
+  const list = view; assert.ok(list.save); void list.actions[0].run(); await tick(); void list.rows[0].press(); await tick();
+  assert.equal(view, list, "no question whose buttons would do nothing"); assert.equal(asked.at(-1), "addAnother");
+});
 test("the signed-in account isn't saved: ask first, and only the button that says so forces the switch", async () => {
   const frank = { userId: 3, name: "frank_sample", displayName: "Frank" }, ui = await open({ ...state, current: frank }, { ok: false, code: "unsaved", error: "x", current: frank }, { ok: true });
   assert.ok(ui.actions().includes("Save"));
@@ -210,4 +217,5 @@ test("the signed-in account isn't saved: ask first, and only the button that say
   assert.deepEqual(ui.actions(), ["Save and switch", "Switch without saving", "Back"]);
   assert.deepEqual(ui.view.names, ["Frank (@frank_sample)", "@lake_sample"]); assert.ok(ui.view.names.every((n) => ui.text().includes(n)), "every name in the text is marked, so Streamer mode can mask it");
   await ui.press("Back"); assert.equal(ui.items(), 3); assert.deepEqual(ui.ops, ["state"], "Back sends nothing");
+  await ui.press("Lake@lake_sample"); await ui.press("Switch without saving"); assert.deepEqual(ui.ops, ["state", "switch"], "one press, one request"); assert.deepEqual([ui.sent.at(-1).force, ui.sent.at(-1).from], [true, 3]);
 });
