@@ -213,7 +213,8 @@
    ".rx-pi-tg",
    ".rx-sec-head",
    ".rx-social",
-   ".rx-stat"
+   ".rx-stat",
+   "slot profile/rolimons"
   ]
  },
  "profile": {
@@ -222,7 +223,6 @@
    "#rx-ptabs",
    "#rx-tags",
    "#rx-wear",
-   ".rx-arrow",
    ".rx-bubble",
    ".rx-cats",
    ".rx-follows",
@@ -235,15 +235,16 @@
    ".rx-wr-head",
    ".rx-wr-limited",
    ".rx-wr-row",
-   ".rx-wr-scroll"
+   ".rx-wr-scroll",
+   "slot profile/rolimons"
   ],
   "about": [
    "#rx-about",
+   "#rx-peek",
    "#rx-pinv",
    "#rx-ptabs",
    "#rx-tags",
    "#rx-wear",
-   ".rx-arrow",
    ".rx-bubble",
    ".rx-cats",
    ".rx-face",
@@ -259,7 +260,8 @@
    ".rx-wr-head",
    ".rx-wr-limited",
    ".rx-wr-row",
-   ".rx-wr-scroll"
+   ".rx-wr-scroll",
+   "slot profile/rolimons"
   ]
  },
  "trades": {

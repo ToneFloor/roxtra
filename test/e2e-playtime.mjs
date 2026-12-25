@@ -263,11 +263,12 @@ try {
   // ── options page link + rows ──
   const op = await ctx.newPage();
   await step("settings page", async () => {
-  await op.goto(`chrome-extension://${id}/options/options.html#manage-settings`);
+  await op.goto(`chrome-extension://${id}/options/options.html#manage`);
   await op.waitForSelector("#shell.ready");
-  check("Manage settings links to Playtime", await op.locator('#playtime-link[href="playtime.html"]').isVisible());
+  await op.locator("#playtime-link").waitFor({ timeout: 5000 }).catch(() => {});
+  check("Presets & backup links to Playtime", await op.locator('#playtime-link[href="playtime.html"]').isVisible());
   await op.fill("#q", "playtime");
-  await op.waitForSelector("#root.results");
+  await op.waitForSelector('[data-id="playtime.track"]');
   for (const key of ["playtime.track", "playtime.chip"]) {
     check(`search shows the ${key} switch`, await op.locator(`[data-id="${key}"] [role="switch"]`).isVisible());
   }

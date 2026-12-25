@@ -48,6 +48,7 @@ try {
     assert.deepEqual([lines["Fay"], lines["Kit"], lines["Add Friends"]], [["@fay", "Offline"], ["@kit"], []]);
     assert.deepEqual([log.filter((l) => l.startsWith("names")).length, log.filter((l) => l.startsWith("status")).length, log.filter((l) => l.startsWith("places")).length], [1, 1, 1], "one request each");
     const first = () => page.$$eval(".friends-carousel-tile", (ts) => ts.sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).slice(0, 3).map((t) => t.querySelector(".text-truncate-end").textContent));
+    for (let i = 0; i < 50 && (await first())[1] !== "Ivy"; i++) await page.waitForTimeout(100); // the tiles slide to their new places
     assert.deepEqual(await first(), ["Add Friends", "Ivy", "Zed Z"], "my pin first, the other account's pin nowhere");
     assert.equal(await page.locator("#friend-tile-button .rx-pin").count(), 0, "no button inside Roblox's button");
   });

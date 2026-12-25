@@ -108,7 +108,8 @@ try {
     check("reset clears the change count", await changedCount(o2) === 0);
     await go(o2, "start");
     const cards = o2.locator("#start .hl");
-    check("every Highlight has a named switch", HIGHLIGHTS.length > 0 && await cards.count() === HIGHLIGHTS.length && await cards.getByRole("switch", { name: /\S/ }).count() === HIGHLIGHTS.length);
+    const named = await cards.getByRole("switch", { name: /\S/ }).count() + await cards.locator("[aria-haspopup=listbox]").and(cards.getByRole("combobox", { name: /\S/ }).or(cards.getByRole("button", { name: /\S/ }))).count();
+    check("every Highlight has a named switch or choice", HIGHLIGHTS.length > 0 && await cards.count() === HIGHLIGHTS.length && named === HIGHLIGHTS.length, `${named} of ${HIGHLIGHTS.length}`);
     await o2.screenshot({ path: path.join(OUT, "options-light.png") });
     await o2.emulateMedia({ colorScheme: "dark" }); await o2.waitForTimeout(400); await o2.screenshot({ path: path.join(OUT, "options-dark.png") }); await o2.emulateMedia({ colorScheme: "light" });
     await o2.locator('.hl[data-id="peek.enabled"] [role=switch]').click(); await waitForSave("peek.enabled", false);

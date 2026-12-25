@@ -439,7 +439,7 @@ try {
   await step("Settings export / import carry the friend data, per account", async () => {
     // ════════ 11. Settings export / import carry the friend data, per account ════════
     const opt = await ctx.newPage();
-    await opt.goto(`chrome-extension://${extId}/options/options.html#manage-settings`);
+    await opt.goto(`chrome-extension://${extId}/options/options.html#manage`);
     await opt.waitForSelector("#export");
     const [dl] = await Promise.all([opt.waitForEvent("download"), opt.click("#export")]);
     const expPath = path.join(OUT, "fc-export.json"); await dl.saveAs(expPath); fileSeen = true;
