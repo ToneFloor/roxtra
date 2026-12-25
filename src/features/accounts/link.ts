@@ -25,6 +25,4 @@ export async function unlock(via: Ask, newest: () => string): Promise<void> {
 }
 /** Our script on www.roblox.com: the window opened with this secret, or closed. The frame inside says what is wrong, so this never fails. */
 export const tellWindow = (open: boolean, token?: string): Promise<unknown> => send(acctWindow, { open, token }).catch(() => undefined);
-/** Before a switch that can lose the login in the browser: the kit's confirm, on the page and in the window. */
-export const LEAVE = { title: "Switch without saving?", body: "The account that is logged in now is not saved here. You may need its password to get back to it.", confirm: "Switch without saving", danger: true } as const;
 export const openAccounts = (): Promise<unknown> => send(acctOpen);

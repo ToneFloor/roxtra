@@ -15,19 +15,18 @@ export function open(back: HTMLElement | null, closed: () => void): () => void {
   const win = openDialog({
     title: "Switch Accounts", size: "s", closed: true,
     css: ".k-wn>.k-bd{position:relative;padding:0;overflow:hidden}.rows{position:absolute;inset:0;padding:0 16px}.rows>:not(.k-fa){display:flex;align-items:center;gap:var(--rx-s3);min-height:64px;padding:var(--rx-s2)}.rows>:not(.k-fa)>:last-child{width:45%}.rows>.k-fa{padding:var(--rx-s2)}iframe{position:relative;display:block;width:100%;height:min(360px,calc(100dvh - 120px));border:0;border-radius:0 0 var(--rx-r3) var(--rx-r3);color-scheme:normal}",
-    // never a filter or a fade on the frame: a confirm inside it would refuse every press. Names are masked inside. Tab past the end comes back to the Close button
+    // never a filter or a fade on the frame: names are masked inside. Tab past the end comes back to the Close button
     body: [rows, frame, h("div", { tabindex: 0, onfocus: () => win.el.querySelector<HTMLElement>("header button")?.focus() })],
     onClose: () => { off.abort(); closed(); void tellWindow(false); },
   });
   win.root.host.id = "rx-acct-switcher";
   let loads = 0;
-  // Every frame: the page can zoom our window to nothing, and the frame inside can't see that. So we undo it and tell the frame how it stands; the
-  // secret comes along, so the page can't say it for us. Addressed to our page: Roblox's scripts never see it.
+  // Every frame: the page can zoom our window to nothing, so we undo that. The secret is addressed to our page: Roblox's scripts never see it.
   const beat = () => {
     if (off.signal.aborted) return;
     requestAnimationFrame(beat);
-    const full = !unzoom(win.root.host, frame) && frame.getBoundingClientRect().width > 0.9 * Math.min(400, innerWidth - 24);
-    if (loads) frame.contentWindow?.postMessage({ rxAcct: 1, token, full }, origin);
+    unzoom(win.root.host, frame);
+    if (loads) frame.contentWindow?.postMessage({ rxAcct: 1, token }, origin);
   };
   beat();
   frame.addEventListener("load", () => {

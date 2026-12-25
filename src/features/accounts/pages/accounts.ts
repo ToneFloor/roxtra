@@ -15,7 +15,7 @@ import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { maskOwnPage } from "../../look/public";
 import { pageHead } from "../../settings-ui/public";
-import { ask, LEAVE, type PublicAccount, type Question, type Refusal, type State, unlock, type Who } from "../link";
+import { ask, type PublicAccount, type Question, type Refusal, type State, unlock, type Who } from "../link";
 import { moderationLink } from "../moderationLink";
 import CSS from "./accounts.view.css";
 
@@ -159,7 +159,7 @@ function askSave(cur: Who | null): Promise<"save" | "force" | null> {
 async function switchTo(b: Button, a: PublicAccount, asked = false): Promise<void> {
   const cur = st?.current ?? null, unsaved = !!cur && !st!.accounts.some((x) => x.userId === cur.userId);
   const how = unsaved || asked ? await askSave(cur) : "";
-  if (how === null || (how === "force" && !await confirm(LEAVE))) return;
+  if (how === null) return;
   let ask2: Refusal | null = null;
   await act(b, async () => {
     if (how === "save") await ask("saveCurrent", { from: cur?.userId });

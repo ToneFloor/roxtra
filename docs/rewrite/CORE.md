@@ -175,7 +175,7 @@ The build fails when a page starts with more than half of 0.8.0's bytes, and pri
 
 ## Frames, and what web pages can see
 - Only `options/switcher.html` and `avatar/page/index.html` can be shown inside roblox.com: `chrome.runtime.getURL(...)` in an `<iframe>` in a closed root. In there `chrome` works and there is no `ctx` and no Roblox login. Talk to the worker with `from: "frame"` messages. `"extension"` messages refuse a frame.
-- Never `parent.postMessage` from a frame: it tells Roblox's page our extension id. Any page that learns the address can show the frame too, so an account action in it needs its own confirm. No blur, fade or filter on a frame that can ask for one (plan decision 44).
+- Never `parent.postMessage` from a frame: it tells Roblox's page our extension id. Any page that learns the address can show the frame too, so the worker answers a frame only with the secret our own window gave it. No blur, fade or filter on a frame that can ask for one (plan decision 44).
 - Feature files are web-accessible, because loading them later in any other way needs a new permission. In Chromium their address changes every session, so a page can't look for ROXTRA by its id. A page that learns one gets public source code that does nothing without the core. The core, settings and `chrome` live in a private world. Pages can still notice our elements.
 
 ## Tests
