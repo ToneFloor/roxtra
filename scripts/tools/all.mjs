@@ -1,4 +1,4 @@
-// Every tool the chat sees: the tables of the community, key, developer and account tools, plus the five area files.
+// Every tool the chat sees: the tables of the community, key, developer and account tools, plus the six area files.
 // The worker's limits must equal these. tools/list is compared with 0.8.0 byte for byte, so texts here only change on purpose.
 import { BOOL, CURSOR, EXPIRY, FIELDS, ID, INT, NONE, PATH_STR, RANK, READS, RO, ROBUX, STR, STR0, live, obj } from "./shared.mjs";
 import * as createTools from "./create.mjs";
@@ -6,6 +6,7 @@ import * as experienceTools from "./experience.mjs";
 import * as opsTools from "./ops.mjs";
 import * as economyTools from "./economy.mjs";
 import * as socialTools from "./social.mjs";
+import * as liveTools from "./live.mjs";
 
 const STEP = obj({ op: STR, tool: STR, params: { type: "object" } }, ["params"]);
 const LIVE_DEFS = [
@@ -122,7 +123,7 @@ const DEV_DEFS = [
     obj({ userIds: { type: "array", items: ID, minItems: 1, maxItems: 100 }, usernames: { type: "array", items: { ...STR, maxLength: 50 }, minItems: 1, maxItems: 100 }, details: BOOL }), true),
 ];
 
-const AREAS = [createTools, experienceTools, opsTools, economyTools, socialTools];
+const AREAS = [createTools, experienceTools, opsTools, economyTools, socialTools, liveTools];
 const DEFS = [...LIVE_DEFS, ...CLOUD_DEFS, ...DEV_DEFS, ...AREAS.flatMap((m) => m.DEFS)];
 /** Name -> definition, for every tool that runs something. */
 export const LIVE = new Map(DEFS.map((d) => [d.tool.name, d]));

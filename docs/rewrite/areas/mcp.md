@@ -37,13 +37,14 @@ There is no setting id. The gate is the optional browser permission `nativeMessa
 | 10 operations tools: data stores, servers, Luau, bans, configs, analytics, webhooks, ads, secrets | Connect or saved key | chat |
 | 8 economy tools: wallet, trades, buy, inventory, private servers, payouts, watch, favorites | Connect | chat |
 | 8 social tools: friends, messages, play, avatar, outfits, profile, group settings, group moderation | Connect | chat |
+| 1 live tool: publish a private test build and play it in the Roblox app (`scripts/tools/live.mjs`) | Windows and the program `live`; no browser needed | chat |
 | `roxtra_help` | always | chat |
 | Dry run on every write that has the argument | per call | chat |
 | Offline report reader (`agent.mjs`) | command line | any computer |
 | Installer (`install-mcp.ps1`) | command line | Windows |
 | Installer (`install-mcp.mjs`) | command line | Linux, macOS |
 
-Total: 84 tools. The 40 area tools hold 460 actions, 266 of them writes. Appendix A lists every tool, action and argument.
+Total: 85 tools. The 41 area tools hold 467 actions, 273 of them writes. Appendix A lists every tool, action and argument.
 
 **Missing elsewhere:**
 
@@ -675,6 +676,10 @@ Actions that use a saved API key, not the browser login: all of `datastores`, `m
   - Writes: decline_join, ban, unban, keyword_add, keyword_update, keyword_delete, announcement_draft, announcement_publish, announcement_update, announcement_delete, relationship_request, relationship_accept, relationship_decline, relationship_remove, assign_role, unassign_role
   - Needs: `decline_join(userId^userIds); ban(userId); unban(userId); keyword_add(keyword); keyword_update(keywordId, keyword); keyword_delete(keywordId); forum_posts(categoryId); forum_comments(categoryId, postId); announcement_draft(title, content); announcement_publish(draftId); announcement_update(announcementId, title, content); announcement_delete(announcementId); relationships(relationship); relationship_request(relationship, otherGroupId); relationship_accept(relationship, otherGroupId); relationship_decline(relationship, otherGroupId); relationship_remove(relationship, otherGroupId); assign_role(userId, roleId); unassign_role(userId, roleId)`
   - Args: `groupId*:int; userId:int; userIds:[int]1..100; roleId:int; apiKeyId:str≤100; keyword:str≤1000; keywordId:int; isPrivate:bool; archived:bool; categoryId:str/^[\w-]+$/≤100; postId:str/^[\w-]+$/≤100; pinned:bool; title:str≤200; content:str≤10000; draftId:str/^[\w-]+$/≤100; announcementId:str/^[\w-]+$/≤100; sendNotifications:bool; relationship:allies|enemies; requests:bool; otherGroupId:int; startIndex:int0..; cursor:str≤2000; limit:int1..100; dryRun:bool; twoStepCode:str/^[0-9]{6}$/≤6`
+- `roxtra_live` (op `live`, which the browser does not know: it runs in the helper; never for a guest)
+  - Runs alone, in turn: do, wait, log, shot, stop, publish, publish_and_play
+  - Needs: `do(placeId, job); publish(file, placeId); publish_and_play(file, placeId, job)`
+  - Args: `placeId:int; job:str≤4000000; file:str≤4096; all:bool; dryRun:bool`
 - `roxtra_help` (read): no arguments
 
 ## 10. Needs (phase 2)
@@ -691,7 +696,7 @@ To accounts: yes, recovery `status` may stop restoring (your 4.14).
 
 ## 11. Status
 
-**Built: all 84 tools with their 460 actions, connect, disconnect, the activity log, Share with MCP, dry runs, the helper and the offline reader.** The `remote` browser check passes on the owner's PC.
+**Built: all 85 tools with their 467 actions, connect, disconnect, the activity log, Share with MCP, dry runs, the helper and the offline reader.** The `remote` browser check passes on the owner's PC.
 The popup row and list are drawn by settings-ui (`popup/remote.ts`), the Share button by communities (`config-roles.ts`). Both use `mcp/public.ts`.
 
 Where things are: `gate.ts` is the only part that is always loaded. `worker/` holds the bridge, queue, login check, spending rule, log and cache. `groups/<name>/<name>.ts` is
