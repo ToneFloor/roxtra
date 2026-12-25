@@ -59,7 +59,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   first.visible = false; first.add(...[...store.first(), ink(), ...(opts.effects ? glow.inks : [])].map((m) => new Mesh(floor.geometry, m))); scene.add(first, wall.root);
   const ready = gl.compileAsync(scene, camera);
   /** Everything that follows the bones and the camera, just before it is drawn. */
-  const around = (dt: number): void => { wall.step(camera.position, aim.set(...view.shown.at), !!posed || !!studio); fx?.step(dt, camera); };
+  const around = (dt: number): void => { if (now) now.root.rotation.y = view.shown.spin * Math.PI / 180; wall.step(camera.position, aim.set(...view.shown.at), !!posed || !!studio); fx?.step(dt, camera); };
 
   // ── drawing ──
   function light(plain: boolean): void {
@@ -130,11 +130,12 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
 
   // ── lights of the studio ──
   const aims: { sun: V3 | null; moon: V3 | null } = { sun: null, moon: null }; let stare: V3 | null = null;
-  const eye = (): V3 => { const p = camera.position, r = now?.root.position; return [p.x - (r?.x ?? 0), p.y - (r?.y ?? 3), p.z - (r?.z ?? 0)]; };
+  /** The camera's place, seen from the figure. */
+  const eye = (): V3 => { const p = camera.position.clone(); if (now) now.root.worldToLocal(p); else p.y -= 3; return [p.x, p.y, p.z]; };
 
-  /** The box the picture's camera looks at: read off again only after the figure or its pose changed. */
+  /** The box the picture's camera looks at, of a figure that faces ahead: read off again only after the figure or its pose changed. */
   let frameOf: { of: Shown; at: number; b: typeof EMPTY } | null = null;
-  const framed = () => { if (!now) return EMPTY; if (frameOf?.of !== now || frameOf.at !== motion.changes) frameOf = { of: now, at: motion.changes, b: bounds(now) }; return frameOf.b; };
+  const framed = () => { if (!now) return EMPTY; if (frameOf?.of !== now || frameOf.at !== motion.changes) { const r = now.root.rotation, was = r.y; r.y = 0; frameOf = { of: now, at: motion.changes, b: bounds(now) }; r.y = was; } return frameOf.b; };
   const spot = new Vector3(), place = (v: V3): Place => { spot.set(...v).project(camera); return { x: (spot.x + 1) / 2 * w, y: (1 - spot.y) / 2 * h }; };
   function handles(id: number): Handles | null {
     const g = now?.hangs.get(id), bone = g && now?.bones[g.bone]; if (!g || !bone) return null;
@@ -157,7 +158,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     /** The same avatar again ("Try again", or the user is back in this tab): only when something of it can still come. */
     show(d: Doc) { if (d === doc) { if (!short) return; link.retry(); } show(d); },
     play(what: Play) { stood = false; motion.play(what); wake(); }, get playing(): Play { return motion.what; }, jump() { if (posed) return; motion.jump(); wake(); },
-    /** the editor's own field of view, in degrees */ get lens(): number { return FOV; }, recentre: () => view.recentre(), onFree(f: (on: boolean) => void) { freeWatchers.add(f); }, onFrame(f: () => void) { watchers.add(f); return () => { watchers.delete(f); }; }, handles,
+    /** the editor's own field of view, in degrees */ get lens(): number { return FOV; }, recentre: () => view.recentre(), /** degrees; higher brings the figure's front to the right */ turn: (by: number) => view.twist(by), onFree(f: (on: boolean) => void) { freeWatchers.add(f); }, onFrame(f: () => void) { watchers.add(f); return () => { watchers.delete(f); }; }, handles,
     /** The figure stands as in Roblox's picture while the camera is there, unless the panel chose a movement. */
     pose(p: Pose | null) {
       const m = motion.what; if (p && !posed && !motion.held && m && "move" in m && m.move === "idle") { stood = true; motion.look(null); }

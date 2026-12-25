@@ -64,7 +64,7 @@ try { await checks("editor gate", b, async (check) => {
 
   // ── the window that asks for an outfit's name sends too ──
   page = await b.open(); f = await ready(page); const were = w.sent.length, naming = async () => { await f.getByRole("button", { name: "Save as outfit" }).click(); const box = f.getByRole("dialog").getByRole("textbox"); await box.waitFor(); return box; };
-  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await page.waitForTimeout(700);
+  await f.getByRole("tab", { name: "Avatars" }).click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await page.waitForTimeout(700);
   let name = await naming(); await name.press("Enter"); await name.press("Escape"); await page.waitForTimeout(2000); check("closed right after Enter: no outfit is made", w.sent.length === were, w.sent.slice(were));
   name = await naming(); await page.evaluate(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.95;pointer-events:none"; document.body.append(d); }); await page.waitForTimeout(1500);
   await name.press("Enter"); await f.getByRole("dialog").getByText(/covered or moved it/).waitFor(); await page.waitForTimeout(700); check("under something else it makes no outfit, and says why", w.sent.length === were, w.sent.slice(were)); await page.close();

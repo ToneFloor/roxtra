@@ -1,7 +1,7 @@
 // A small picture in front of the names of Roblox's own tabs, from CSS alone. look/recent.ts (tabIcon) picks which.
 import { iClock, iHanger, iPerson, iStar } from "../../../ui/icons";
 
-const ICONS: Readonly<Record<string, string>> = {
+export const ICONS = {
   recent: iClock,
   avatars: iPerson,
   /** a whole figure, arms out */
@@ -23,5 +23,6 @@ const file = (d: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg 
 const tab = (name = "") => `ul#horizontal-tabs>li[data-rx-ico${name && `="${name}"`}]>:first-child::before`;
 
 /** For the page, not for our closed boxes. Every line is at least as high as 1em, so the row keeps its height. */
-export const TAB_CSS = `${tab()}{content:"";display:inline-block;width:1em;height:1em;margin-inline-end:.3em;vertical-align:-.125em;background:currentColor;mask:var(--rx-tab-ico) center/contain no-repeat}
+const css = () => `${tab()}{content:"";display:inline-block;width:1em;height:1em;margin-inline-end:.3em;vertical-align:-.125em;background:currentColor;mask:var(--rx-tab-ico) center/contain no-repeat}
 ${Object.entries(ICONS).map(([name, d]) => `${tab(name)}{--rx-tab-ico:${file(d)}}`).join("\n")}`;
+export const TAB_CSS = /* @__PURE__ */ css(); // the full editor takes only the pictures

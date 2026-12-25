@@ -1,7 +1,9 @@
 // What the lists on the right hold: which categories there are, where each list comes from, and Roblox's rows as cards. No page, and nothing is remembered here.
 import { count, id, item as itemRow, rows, text } from "../../../../core/lookups";
+import { iGrid, iHead, iPeople, iStar } from "../../../../ui/icons";
 import { isObj } from "../../look/types";
 import { read, sleep, type Life } from "../../net";
+import { ICONS } from "../../staged/tabicons";
 import { putsOn } from "./state";
 import type { SetKind } from "./wear";
 
@@ -73,6 +75,11 @@ const SOME: readonly Category[] = [
   EXTRAS,
 ];
 export const FAVORITES: readonly Category[] = [{ name: "Everything", subs: [{ name: "All", want: SOME.flatMap((c) => c.subs.flatMap((s) => s.want ?? [])).sort((a, b) => Number(a[0] === "Look") - Number(b[0] === "Look")) }] }, ...SOME];
+
+/** The Marketplace's names come from Roblox, so a picture is found by a word in the name. The first that fits counts: "Avatar animations" are animations. */
+const PICTURES: readonly (readonly [RegExp, string])[] = [[/^every|^all\b/i, iGrid], [/look|communit/i, iPeople], [/anim/i, ICONS.animations], [/emote/i, ICONS.emotes], [/access/i, ICONS.accessories], [/cloth/i, ICONS.clothing], [/make.?up/i, ICONS.makeup], [/background/i, ICONS.backgrounds],
+  [/head|face|hair/i, iHead], [/body|bodies/i, ICONS.body], [/avatar|character|outfit/i, ICONS.avatars]];
+export const pictureOf = (name: string): string => PICTURES.find(([word]) => word.test(name))?.[1] ?? iStar;
 
 // ── the shop's menu ──
 /** Stands where a category of Roblox's has its code: the looks people published. Roblox's menu does not have them. */

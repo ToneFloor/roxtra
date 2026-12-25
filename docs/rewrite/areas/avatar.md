@@ -101,7 +101,7 @@ Proof words: **ran** = executed here. **read** = seen in the code, not executed.
 
 - `localOutfits` (chrome local, **no prefix, not per account**): up to 1000 entries of `{name, id, creator, date, image?, buffer, bg}`. `buffer` is base64 of the renderer's own outfit format. `image` is a 150 px webp data URL.
 - `rxav.recovery-outfit`: one such entry or `null`.
-- `rxav.s-postprocessing` (false), `rxav.s-rbfquality` (false), `rxav.s-mute-sounds` (false), `rxav.s-show-accessory-counter` (false), `rxav.s-recovery-outfit` (true).
+- `rxav.s-postprocessing` (false), `rxav.s-rbfquality` (false), `rxav.s-mute-sounds` (false), `rxav.s-show-accessory-counter` (false), `rxav.s-recovery-outfit` (true). `rxav.s-moved`: not a setting; there after the first drag in 3D, so the hint about it is not shown again.
 - `roxtra.outfitRotator@<uid>`: `{enabled, userId, outfitIds (2-100), intervalMinutes (5-1440), lastRotatedAt, lastOutfitId, lastOutfitName, lastResult, claim}`.
 - `roxtra.gameOutfits@<uid>`: place id to `{default?, R6?, R15?}`. An old plain number means `default`.
 - Old keys without `@<uid>` move once. The owner is the account stored in the rotator, else the signed-in one (`shared/userStores.ts:45-56`, owned by `profile`).
