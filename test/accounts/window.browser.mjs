@@ -74,7 +74,7 @@ try {
   await b.signIn("else"); await site.reload(); await open(); await win.locator("#save").waitFor(); const inner = () => frames()[0], bare = () => inner().evaluate(readable, NAMES);
   assert.ok((await bare()).length > 4, "control: off, names can be read");
   await b.set({ "streamer.preset": "streaming" }); await until("the window masks its names while it is open", async () => !(await bare()).length); await shot("streamer");
-  assert.equal(await site.evaluate((w) => { let bad = 0; for (let e = document.querySelector(w).shadowRoot.querySelector("iframe"); e; e = e.parentElement ?? e.getRootNode().host) { const c = getComputedStyle(e); if (c.filter !== "none" || c.opacity !== "1") bad++; } return bad; }, WIN), 0, "no blur or fade on the frame (decision 44)");
+  await until("no blur or fade on the frame, once it has come in (decision 44)", () => site.evaluate((w) => { let bad = 0; for (let e = document.querySelector(w).shadowRoot.querySelector("iframe"); e; e = e.parentElement ?? e.getRootNode().host) { const c = getComputedStyle(e); if (c.filter !== "none" || c.opacity !== "1") bad++; } return !bad; }, WIN));
   await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone(); await open(); await win.locator('[data-user="102"]').waitFor(); assert.deepEqual(await bare(), [], "masked from the first drawing on");
   await press(win.locator('[data-user="102"]')); await win.getByRole("button", { name: "Save and switch" }).waitFor(); assert.deepEqual(await bare(), [], "the question too"); await shot("streamer-ask");
   await goes(win.getByRole("button", { name: "Switch without saving" })); assert.equal(await b.jar(), "bob");
