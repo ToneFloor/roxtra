@@ -20,7 +20,7 @@ export const SECTIONS: readonly Section[] = [
     { title: "Avatar and outfit", hint: "What a player wears, in 3D and with prices.", ids: "profile.wearing profile.copyOutfit profile.avatar3d profile.viewOutfits profile.avatarDownload profile.avatarCard" },
     { title: "Inventory and worth", hint: "What a player owns and how much it is worth.", ids: "profile.rolimons profile.limiteds limiteds.usd profile.inventory profile.passes" },
     { title: "About the player", hint: "Facts and notes that Roblox leaves out.", ids: "profileExtras.enabled profile.status profile.friendedFrom profile.followsYou profile.playtime completion.enabled profile.ageChecked profile.socialLinks profile.usernameColor" },
-    { title: "Page layout", hint: "Tabs, shortcuts and rows on a profile.", ids: "profile.sectionTabs profile.links profile.sendTrade profile.friendsRow profile.communityRoles profile.groupFilters profile.hiddenGames banned.profile" },
+    { title: "Page layout", hint: "Tabs, shortcuts and rows on a profile.", ids: "profile.sectionTabs profile.links profile.sendTrade profile.friendsRow profile.groupFilters profile.hiddenGames banned.profile" },
     { title: "Tags beside names", hint: "Small labels that say who somebody is.", ids: "tags.profile tags.mutual tags.custom tags.verified tags.star tags.staff tags.new tags.veteran tags.banned" },
   ] },
   { key: "games", title: "Games", icon: "game", groups: [
@@ -44,7 +44,7 @@ export const SECTIONS: readonly Section[] = [
     { title: "Item page", hint: "Prices, owners and a 3D view of any item.", ids: "items.extras item.insights item3d.enabled item.updatedSales items.previousPrice item.attributes items.hidden" },
     { title: "Marketplace", hint: "Buy faster and see what you already own.", ids: "catalog.quickBuy catalog.ownedMarker items.hover catalog.leftCount catalog.heroUnits buy.balanceAfter" },
     { title: "Inventory", hint: "Your items and favorites in one grid.", ids: "inventory.panel inventory.bulkBadges" },
-    { title: "Creator Store", hint: "Files, old versions and hidden assets.", ids: "item.assetTools item.animPreview item.storeFavorite item.offSalePage" },
+    { title: "Creator Store", hint: "Files, old versions and hidden assets.", ids: "item.assetTools item.storeFavorite item.offSalePage" },
   ] },
   { key: "trading", title: "Trading & Robux", icon: "swap", groups: [
     { title: "Trades", hint: "What each side is worth, before you say yes.", ids: "trades.insights trades.confirm trades.proof" },

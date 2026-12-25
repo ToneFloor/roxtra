@@ -306,7 +306,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | viewIdEnabled | has `items.bundleIds` | |
 | copyIdEnabled / copyUniverseIdEnabled | has `ui.contextMenu` | |
 | DownloadCreateEnabled (+ asset name) | has create.roblox.com Download (`createStore.ts`) | |
-| AnimatedImageGifPreviewEnabled | has `item.animPreview` | plays on the page; no GIF or APNG download |
+| AnimatedImageGifPreviewEnabled | gone since 1.2 | Roblox plays Animated Images itself (2026-12-24) |
 | FavoriteAssetEnabled | has `item.storeFavorite` (off) | asks first |
 | DownloadVersionHistoryEnabled | has `item.placeVersions` | |
 | offSaleCreatePageEnabled | has `item.offSalePage` | a card with the public details; Roblox's own page is not rebuilt |

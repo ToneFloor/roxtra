@@ -163,7 +163,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Also sold in these games: the games where an item can be bought
 - ✅ Wear / Take off from the item page: opens a confirm card first (off by default)
 - ✅ Item pages: Updated date and sales under Roblox's Created row; a File row with Download (.rbxm), Content (the images and meshes an item uses) and Explorer (what is inside the file, as a tree); downloads for a clothing template, image, sound, texture or mesh, also as two icons next to the cart and on Creator Store pages
-- ✅ Creator Store and Creator Hub (create.roblox.com), on by default: Animated Images play where Roblox shows a blank picture; an asset the store "couldn't find" gets a card with its public details and Download; every row of a place's version history gets a Download button that saves that version for Studio.
+- ✅ Creator Store and Creator Hub (create.roblox.com), on by default: an asset the store "couldn't find" gets a card with its public details and Download; every row of a place's version history gets a Download button that saves that version for Studio.
 - ✅ Favorite button in the Creator Store (off by default): next to Download, with the number of favorites. It asks before it adds or removes one.
 - ✅ Version list with Save on items you created (needs a check on your own item)
 

@@ -1,18 +1,10 @@
-// create.roblox.com. Breaks when a hostile animation file gets past the limits, the wrong version or place is read, or a favourite is sent for another
+// create.roblox.com. Breaks when the wrong version or place is read, or a favourite is sent for another
 // account, from another page, twice, or while the switch is off, or a lost answer is called a failure.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeChrome, fakeRoblox, load, startWorker } from "../kit.mjs";
 
 const m = await load("features/items/create/parse.ts");
-const file = (rect = [0, 0, 64, 32], over = {}) => ({ clips: [{ frames: [{ index: 0, duration: 50 }, { index: 1, duration: 5 }] }], frames: [{ asset: "rbxassetid://7", rect }, { asset: "rbxassetid://8", rect: [64, 0, 128, 32] }], ...over });
-const read = (o) => m.parseAnimation(JSON.stringify(o));
-test("animated image: frames, and what is refused", () => {
-  assert.deepEqual(read(file()), [{ sheet: 7, x: 0, y: 0, w: 64, h: 32, ms: 50 }, { sheet: 8, x: 64, y: 0, w: 64, h: 32, ms: 20 }]);
-  for (const rect of [[0, 0, 5000, 32], [-1, 0, 5, 5], [5, 5, 5, 9], [9, 9, 1, 1], ["a", 0, 1, 1], [0, 0, 1], null]) assert.throws(() => read(file(rect)), String(rect));
-  for (const o of [null, {}, { clips: [] }, file(undefined, { frames: [] }), file(undefined, { frames: [{ asset: "https://evil.example/x", rect: [0, 0, 1, 1] }, {}] }), file(undefined, { clips: [{ frames: Array(600).fill({ index: 0 }) }] })]) assert.throws(() => read(o));
-  assert.throws(() => m.parseAnimation("<roblox!"));
-});
 test("versions and places", () => {
   assert.deepEqual(["12", " v12 ", "Version 1,234", "12 Published", "1234"].map(m.versionOf), [12, 12, 1234, 12, 1234]);
   assert.deepEqual(["", "0", "12/01/2026", "12.5", "Published 12", "1,23"].map(m.versionOf), [null, null, null, null, null, null]);

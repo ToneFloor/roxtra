@@ -1,4 +1,4 @@
-// create.roblox.com: animated images, the off-sale card, a place's versions, Favorite, and the Download button they share a spot with.
+// create.roblox.com: the off-sale card, a place's versions, Favorite, and the Download button they share a spot with.
 //   node build.mjs --test && RX_OUT=dist-test node test/items/create.browser.mjs
 // Markup and test ids: the public store pages, read signed out on 2026-12-21 (STORE) and signed in on 2026-12-24 (NEW). The version table is a guess.
 // Breaks if: Download lands loose beside the card, a favourite is sent without the question or shown as saved when it was not, a version is fetched
@@ -21,7 +21,7 @@ const VERSIONS = doc(`<h1>Version history</h1><table><tbody>${[12, 11].map((v, i
 const cors = { "access-control-allow-origin": HOST };
 const say = (json, status = 200) => () => ({ json, status, headers: cors });
 const shot = async (p, name) => { if (!SHOTS) return; for (const mode of ["dark", "light"]) { await p.evaluate((m) => { document.documentElement.className = `color-mode-${m}`; }, mode); await p.waitForTimeout(500); await p.screenshot({ path: `${SHOTS}/${name}-${mode}.png` }); } await p.evaluate(() => { document.documentElement.className = "color-mode-dark"; }); };
-/** The file server. `/7`: a sheet of a red and a blue frame, drawn by the page itself. */
+/** The file server. */
 const files = async (p, bodies) => { const got = []; await p.route("https://c0.rbxcdn.com/**", (r) => { const name = r.request().url().split("/").pop(); got.push(name); return r.fulfill({ headers: cors, body: bodies[name] ?? "" }); }); return got; };
 const ASK = { "https://users.roblox.com/v1/users/authenticated": say({ id: ME }), "https://thumbnails.roblox.com/v1/assets?*": say({ data: [] }),
   "https://assetdelivery.roblox.com/v2/assetId/*": (q) => ({ json: { locations: [{ location: `https://c0.rbxcdn.com/${/assetId\/(\d+(?:\/version\/\d+)?)/.exec(q.url())[1].replace("/version/", "v")}` }] }, headers: cors }) };
@@ -34,18 +34,10 @@ await run("create.roblox.com", { "item.storeFavorite": true }, async (b, check, 
   let mine = null;
   let total = 41; const favs = { "https://catalog.roblox.com/v1/favorites/users/10/assets/*/favorite": () => ({ json: mine, headers: cors }), "https://catalog.roblox.com/v1/favorites/assets/*/count": async () => say(total)() };
 
-  const blank = await b.ctx.newPage(), sheet = Buffer.from((await blank.evaluate(() => { const c = document.createElement("canvas"); c.width = 128; c.height = 64; const g = c.getContext("2d"); g.fillStyle = "#e03030"; g.fillRect(0, 0, 64, 64); g.fillStyle = "#3060e0"; g.fillRect(64, 0, 64, 64); return c.toDataURL(); })).split(",")[1], "base64"); await blank.close();
-  const manifest = JSON.stringify({ clips: [{ frames: [{ index: 0, duration: 200 }, { index: 1, duration: 200 }] }], frames: [{ asset: "rbxassetid://7", rect: [0, 0, 64, 64] }, { asset: "rbxassetid://7", rect: [64, 0, 128, 64] }] });
   /** Download and Favorite stand in one row below Roblox's "Get". */
   const underGet = async (p) => { const at = (name) => p.getByRole("button", { name }).first(), down = at(/Download/), star = at(/^Favorite/); await down.waitFor(); await star.waitFor(); const [a, d, get] = await Promise.all([star, down, at("Get Image")].map((x) => x.boundingBox())); return [Math.abs(a.y + a.height / 2 - d.y - d.height / 2) <= 1 && a.x > d.x && d.y >= get.y + get.height, { a, d, get }]; };
-  await part("animated image and favourite", async () => {
-    const p = await b.page(`${HOST}/store/asset/555/star`, STORE, { ...ASK, ...asset(), ...favs }), got = await files(p, { 555: manifest, 7: sheet });
-    await p.reload(); await p.locator("[data-rx=anim-preview]").waitFor();
-    const colour = () => p.evaluate(() => [...document.querySelector("[data-rx=anim-preview]").getContext("2d").getImageData(5, 5, 1, 1).data].slice(0, 3).join());
-    const seen = new Set(); await until(p, "both frames", async () => { seen.add(await colour()); return seen.has("224,48,48") && seen.has("48,96,224"); }); check("both frames are played", true);
-    const size = await p.locator("[data-rx=anim-preview]").boundingBox(); check("it has the size of the picture it stands in for", size.width === 360 && size.height === 360 && !await p.locator("img.pic").isVisible(), size);
-    check("the sheet is fetched once per visit", got.filter((x) => x === "7").length <= 2, got);
-
+  await part("favourite", async () => {
+    const p = await b.page(`${HOST}/store/asset/555/star`, STORE, { ...ASK, ...asset(), ...favs });
     const row = p.locator("#rx-create-download"), star = p.getByRole("button", { name: /^Favorite/ });
     check("one row under Get: Download, then Favorite", ...await underGet(p)); await shot(p, "store");
     await star.evaluate((e) => e.click()); await p.waitForTimeout(300); check("a script's click asks nothing", await p.getByRole("alertdialog").count() === 0);
@@ -57,12 +49,12 @@ await run("create.roblox.com", { "item.storeFavorite": true }, async (b, check, 
     await mode("ok"); await yes(); await p.getByRole("button", { name: /^Favorited · 42/ }).waitFor(); check("added, once", (await sent()).filter((x) => x === "POST https://catalog.roblox.com/v1/favorites/users/10/assets/555/favorite").length === 3);
     total = 57; await b.set({ "item.storeFavorite": false }); await until(p, "Favorite goes", async () => await p.getByRole("button", { name: /^Favorite/ }).count() === 0); await b.set({ "item.storeFavorite": true }); await p.getByRole("button", { name: /^Favorite · 57/ }).waitFor(); check("the number is asked anew, never from memory", true);
     await b.set({ "item.assetTools": false }); await until(p, "Favorite stays without Download", async () => await row.count() === 0 && await p.getByRole("button", { name: /^Favorite/ }).isVisible()); check("Download off: Favorite keeps its place", true); await b.set({ "item.assetTools": true });
-    await b.set({ "item.animPreview": false }); await until(p, "Roblox's picture is back", () => p.locator("img.pic").isVisible()); check("preview off, live", true); await b.set({ "item.animPreview": true }); await p.close();
+    await p.close();
   });
 
   await part("the new store page", async () => {
-    const p = await b.page(`${HOST}/store/asset/555/star`, NEW, { ...ASK, ...asset(), ...favs }); await files(p, { 555: manifest, 7: sheet }); await p.reload();
-    await p.locator("[data-rx=anim-preview]").waitFor(); check("the image plays in its picture's place", !await p.locator("img.pic").isVisible()); check("Download and Favorite are under Get too", ...await underGet(p)); await shot(p, "store-new"); await p.close();
+    const p = await b.page(`${HOST}/store/asset/555/star`, NEW, { ...ASK, ...asset(), ...favs });
+    check("Download and Favorite are under Get too", ...await underGet(p)); await shot(p, "store-new"); await p.close();
   });
 
   await part("off sale", async () => {

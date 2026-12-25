@@ -1,21 +1,6 @@
-// Readers for what the About dialog and the community tiles show. Same rules as parse.shared.ts.
+// Readers for what the About dialog shows. Same rules as parse.shared.ts.
 import { ago } from "../../core/format";
 import { id, obj, rows, text } from "./parse.shared";
-
-/** Community id to this person's role there. */
-export function parseRoles(v: unknown): Map<number, string> {
-  const roles = new Map<number, string>();
-  for (const r of rows(v)) {
-    const group = id(obj(r["group"])?.["id"]), name = text(obj(r["role"])?.["name"], 80).trim(); // again: the cut can end on a space
-    if (group && name && !roles.has(group)) roles.set(group, name);
-  }
-  return roles;
-}
-/** The community a link points at, with or without a language in front. */
-export function communityId(href: string | null): number | null {
-  const u = href === null ? null : URL.parse(href, "https://www.roblox.com");
-  return u && /^https?:$/.test(u.protocol) && /^(www\.)?roblox\.com$/.test(u.hostname) ? id(/^\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,4})?\/)?(?:communities|groups)\/(\d+)(?:\/|$)/i.exec(u.pathname)?.[1]) : null;
-}
 
 /** A count from Roblox, also as text. Anything else adds nothing. */
 const amount = (v: unknown): number => { const n = typeof v === "number" || typeof v === "string" ? Number(v) : 0; return n > 0 && Number.isFinite(n) ? n : 0; };

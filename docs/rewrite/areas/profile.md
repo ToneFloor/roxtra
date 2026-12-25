@@ -38,7 +38,7 @@ Pages: P = `/users/N/profile`, F = Friends pages, H = Home, A = `/my/account#!/p
 | 13 | About: private note per player | `profileExtras.notes` | on | P |
 | 14 | Social links under the bio | `profile.socialLinks` | on | P |
 | 15 | "Follows you" after the @username | `profile.followsYou` | on | P |
-| 17 | Their role under each community tile | `profile.communityRoles` | on | P |
+| 17 | Their role under each community tile | `profile.communityRoles` | gone since 1.2 | Roblox writes the role itself (2026-12-24) |
 | 18 | Copy outfit panel: every item, owned or not, price, Plus estimate, resale price, balance after | `profile.copyOutfit` | on | P |
 | 19 | Wear what I own, optional Save as new outfit | `profile.copyOutfit` | on | P |
 | 20 | Buy missing, one at a time; second confirm above the cap or 30 items | `profile.copyOutfitCap` | 1000 (100-50000) | P |

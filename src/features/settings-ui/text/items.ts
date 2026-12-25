@@ -32,7 +32,6 @@ export default {
   "item.assetTools": { title: "Item files", short: "Add Download, Content and Explorer to inspect an item’s files and components." },
   "item.versions": { title: "Versions of your creations", short: "Show earlier versions of items made by you or a community you manage." },
   "item.placeVersions": { title: "Old versions of your places", short: "A Download button on every row of a place’s version history on the Creator Hub." },
-  "item.animPreview": { title: "Play Animated Images", short: "Play the image on its Creator Store page, where Roblox shows a blank picture." },
   "item.offSalePage": { title: "Assets the Creator Store can’t find", short: "Show the name, creator, dates and picture of an off-sale asset on the “couldn’t find the page” page." },
   "item.storeFavorite": { title: "Favorite in the Creator Store", short: "A Favorite button with the count, next to Download. It asks first.", does: "Adds or removes a favorite" },
   "inventory.panel": { title: "Inventory and favorites grid", short: "Add a button that opens ROXTRA’s grid on Inventory and Favorites pages." },

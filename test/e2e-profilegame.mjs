@@ -1,6 +1,5 @@
 // MOCK ONLY: profile and game page features. Stand-in pages (class names of the live site and of the earlier ROXTRA fixtures), every Roblox API stubbed, nothing reaches Roblox.
-//   profile: social links (profile.socialLinks), Follows you (profile.followsYou),
-//            roles on community tiles (profile.communityRoles); all off -> no element and no request
+//   profile: social links (profile.socialLinks), Follows you (profile.followsYou); all off -> no element and no request
 //   game:    ALT button (games.altText), free badge quota (games.badgeQuota), server restart/shutdown (games.serverControls, default OFF,
 //            confirm first, only with canManage), the hide.* Cleanup sheet (Play in browser, sidebar counts, Download app)
 // Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-profilegame.mjs   (SHOTS=<dir> for screenshots)
@@ -117,9 +116,6 @@ try {
     R = { t: await words(page.locator(FOLLOWS).first()), after: await page.evaluate((s) => document.querySelector(".stylistic-alts-username")?.nextElementSibling?.matches(s), FOLLOWS) };
     check("profile: 'Follows you' right after the @username", R.t === "Follows you" && R.after === true, JSON.stringify(R));
     check("profile: following-exists asked for [42]", JSON.stringify(posts.find((p) => p[0] === "follow")?.[1]) === JSON.stringify({ targetUserIds: [42] }), JSON.stringify(posts));
-    await page.waitForSelector(".rx-crole", { timeout: 10000 }).catch(() => {});
-    R = await page.evaluate(() => [...document.querySelectorAll("#collection-carousel-item")].map((t) => t.querySelector(".rx-crole")?.textContent ?? null));
-    check("profile: role under community tiles (Owner, Member, none for a community not in the answer)", JSON.stringify(R) === JSON.stringify(["Owner", "Member", null]), JSON.stringify(R));
     await page.screenshot({ path: path.join(OUT, "profilegame-profile-light.png") });
     check("profile: no page errors", errs.length === 0, errs.join("\n"));
     await page.close();
@@ -139,12 +135,12 @@ try {
 
   await part("profile, all off", async () => {
     // ── profile: all off -> nothing drawn, nothing asked ──
-    await setSettings({ "profile.socialLinks": false, "profile.followsYou": false, "profile.communityRoles": false, "friends.categorize": false });
+    await setSettings({ "profile.socialLinks": false, "profile.followsYou": false, "friends.categorize": false });
     calls.length = 0; posts.length = 0;
     page = await ctx.newPage(); await setup(page);
     await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2500); await page.click(".more-btn"); await page.waitForTimeout(1000);
-    R = await page.locator('.rx-social,.rx-follows,[data-rx="follows"],.rx-crole').count();
+    R = await page.locator('.rx-social,.rx-follows,[data-rx="follows"]').count();
     const asked = calls.filter((c) => /profile-platform|following-exists|groups\/roles/.test(c));
     check("profile off: no element", R === 0, String(R));
     // groups/roles (creator stats) belongs to another feature; profiles/get is shared with friends.categorize, which is off here too
@@ -152,7 +148,7 @@ try {
     await page.close();
   }, shut);
 
-  await setSettings({ "profile.socialLinks": true, "profile.followsYou": true, "profile.communityRoles": true, "friends.categorize": true });
+  await setSettings({ "profile.socialLinks": true, "profile.followsYou": true, "friends.categorize": true });
 
   await part("game, as installed", async () => {
     // ── game: defaults (ALT on, quota off, server controls off) ──

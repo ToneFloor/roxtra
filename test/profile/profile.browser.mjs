@@ -84,11 +84,6 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   const at = await order(page), pos = (s) => at.findIndex((x) => x.includes(s));
   check("order: wearing, friends, communities, favorites, inventory last", pos("wearing") < pos("friends") && pos("friends") < pos("communities") && pos("communities") < pos("favorite") && at.at(-1) === "rx-pinv", at);
 
-  // roles
-  await page.locator(".profile-communities").scrollIntoViewIfNeeded();
-  await page.locator(".rx-crole").nth(1).waitFor();
-  check("roles as text, never HTML, and not where Roblox says it itself", (await page.locator(".rx-crole").allTextContents()).join() === "Boss <b>x</b>,Member" && await page.locator(".rx-crole b").count() === 0);
-
   // Inventory
   check("closed Inventory asks nothing (may-see once: the card with the worth)", count("inventory") === 0 && count("may-see") <= 1 && count("outfits") === 0, log);
   await page.evaluate(() => document.querySelector("#rx-pinv .rx-pi-tg").click());
@@ -199,11 +194,11 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   await tabs(b, check);
 
   // everything of ours off
-  await b.set(Object.fromEntries(["profileExtras.enabled", "profile.wearing", "profile.friendsRow", "profile.inventory", "profile.socialLinks", "profile.followsYou", "profile.communityRoles", "profile.copyOutfit", "friends.categorize"].map((k) => [k, false])));
+  await b.set(Object.fromEntries(["profileExtras.enabled", "profile.wearing", "profile.friendsRow", "profile.inventory", "profile.socialLinks", "profile.followsYou", "profile.copyOutfit", "friends.categorize"].map((k) => [k, false])));
   const log3 = [], off = await b.page(PROFILE, profilePage(), profileRoutes(log3));
   await off.locator(".more-btn").hover(); await off.waitForTimeout(2500);
   const asked = log3.filter((w) => ["social", "follows", "friends", "roles", "inventory", "worn", "insights", "made"].includes(w));
-  check("all off: nothing drawn, nothing asked", asked.length === 0 && await off.locator("#rx-wear,#rx-friends,#rx-pinv,#rx-about,.rx-social,.rx-crole").count() === 0, asked);
+  check("all off: nothing drawn, nothing asked", asked.length === 0 && await off.locator("#rx-wear,#rx-friends,#rx-pinv,#rx-about,.rx-social").count() === 0, asked);
   await off.close();
 
   // Outfits, last: the avatar area draws them, so a fault there hides nothing above
