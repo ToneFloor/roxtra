@@ -10,7 +10,7 @@ import { COUNTS, enter, icon } from "./page.shared";
 /** Roblox's column with the name and the @username. */
 const NAMES = ".user-profile-header-info :has(>*>.stylistic-alts-username)", ROOM = 42, BROAD = 960;
 // In a narrow window the room under the name is kept from the start. A wider one needs none: the card lies beside the name, or beside the @username when the name is long
-export const feature: Feature = { on: { all: ["profileExtras.enabled", "profile.rolimons"] }, pages: ["profile"], when: { near: COUNTS }, slot: { at: NAMES, where: "last", height: `clamp(0px,(${BROAD}px - 100vw)*99,${ROOM}px)` } };
+export const feature: Feature = { on: "profile.rolimons", pages: ["profile"], when: { near: COUNTS }, slot: { at: NAMES, where: "last", height: `clamp(0px,(${BROAD}px - 100vw)*99,${ROOM}px)` } };
 
 const WIDE = 240, GAP = 24;
 const SPOT = "[data-rx-slot='profile/rolimons']";

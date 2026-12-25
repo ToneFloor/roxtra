@@ -18,7 +18,7 @@ export const SECTIONS: readonly Section[] = [
   { key: "profiles", title: "Profiles", icon: "person", groups: [
     { title: "Quick look", hint: "Point at a player or a community to see more without leaving the page.", ids: "peek.enabled" },
     { title: "Avatar and outfit", hint: "What a player wears, in 3D and with prices.", ids: "profile.wearing profile.copyOutfit profile.avatar3d profile.viewOutfits profile.avatarDownload profile.avatarCard" },
-    { title: "Inventory and worth", hint: "What a player owns and how much it is worth.", ids: "profile.limiteds limiteds.usd profile.inventory profile.passes" },
+    { title: "Inventory and worth", hint: "What a player owns and how much it is worth.", ids: "profile.rolimons profile.limiteds limiteds.usd profile.inventory profile.passes" },
     { title: "About the player", hint: "Facts and notes that Roblox leaves out.", ids: "profileExtras.enabled profile.status profile.friendedFrom profile.followsYou profile.playtime completion.enabled profile.ageChecked profile.socialLinks profile.usernameColor" },
     { title: "Page layout", hint: "Tabs, shortcuts and rows on a profile.", ids: "profile.sectionTabs profile.links profile.sendTrade profile.friendsRow profile.communityRoles profile.groupFilters profile.hiddenGames banned.profile" },
     { title: "Tags beside names", hint: "Small labels that say who somebody is.", ids: "tags.profile tags.mutual tags.custom tags.verified tags.star tags.staff tags.new tags.veteran tags.banned" },
