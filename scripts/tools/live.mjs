@@ -71,7 +71,7 @@ async function inTurn(run) {
 }
 
 /** One Roblox ticket (one use, one minute) of a saved account. The browser asks for it, as its Play button does, and is switched to the
- *  account and back for that. Never with the saved login from here: Roblox ends a login that is used outside its browser (25 Dec 2026).
+ *  account and back for that. Never with the saved login from here: a login stays in its browser.
  *  The ticket is never returned to a chat, logged or written. @param {number} userId @param {number} placeId @param {any} bridge */
 const ticketOf = (userId, placeId, bridge) => inTurn(async () => {
   const before = (await bridge("accounts.list", {}))?.current?.userId;

@@ -680,7 +680,7 @@ Actions that use a saved API key, not the browser login: all of `datastores`, `m
   - Runs alone, in turn: publish, publish_and_play. Side by side, so several players can play at once: do, wait, log, shot, stop
   - Needs: `do(placeId, job); publish(file, placeId); publish_and_play(file, placeId, job)`
   - Args: `placeId:int; player:str≤40; job:str≤4000000; file:str≤4096; all:bool; dryRun:bool`
-  - `player`: the helper switches the browser to that account (`accounts.switch`), lets it ask for a ticket (`social.play`), switches back, and hands the ticket to `live` through its stdin. It is never returned or logged. A saved login is never used outside the browser: Roblox ends it
+  - `player`: the helper switches the browser to that account (`accounts.switch`), lets it ask for a ticket (`social.play`), switches back, and hands the ticket to `live` through its stdin. It is never returned or logged. A saved login is never used outside the browser
 - `roxtra_help` (read): no arguments
 
 ## 10. Needs (phase 2)
