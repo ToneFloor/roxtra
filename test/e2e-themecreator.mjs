@@ -1,4 +1,4 @@
-// Theme creator end to end (headless Chromium, extension pages only: no roblox.com). Options page > Appearance > Theme packs >
+// Theme creator end to end (headless Chromium, extension pages only: no roblox.com). Options page > Look & layout > Theme packs >
 // "Create a theme": the lazy module loads, a click on the preview's top bar selects it, a typed colour re-draws the preview, the
 // dark palette is edited separately, Undo steps back, Apply stores the compiled pack; the Classic mode lists every colour; the
 // creator's own chrome is neutral (no blue/purple) and its preview and side panel never overlap, in light and dark.
@@ -23,7 +23,7 @@ try {
   const id = new URL(sw.url()).host;
   await closeWelcome(ctx); await deepPages(ctx);
   const opt = await ctx.newPage(); const errs = []; opt.on("pageerror", (e) => errs.push(e.message));
-  await opt.goto(`chrome-extension://${id}/options/options.html#g-Appearance`);
+  await opt.goto(`chrome-extension://${id}/options/options.html#look/theme-packs`);
   await opt.waitForSelector("#rx-themepacks", { timeout: 15000 });
   const btn = (name) => opt.getByRole("button", { name, exact: true });
   check("creator module not loaded before the click", await opt.evaluate(() => !document.querySelector("#rx-theme-creator") && !performance.getEntriesByType("resource").some((r) => /creator/.test(r.name))));

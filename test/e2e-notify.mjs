@@ -4,6 +4,7 @@
 //   node build.mjs --test, then RX_OUT=dist-test node test/e2e-notify.mjs
 import { launchTempContext } from "./temp-profile.mjs";
 import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "./discover-chat/world.mjs";
+import { isOn, row as optionRow, show } from "./settings-ui/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -346,13 +347,12 @@ try {
   });
   await step("options page", async () => {
     // ── options page ──
-    // 2026-12-20: the options page was redesigned (#shell, rows carry data-id; no per-group sections), so rows are found by setting id.
-    const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html`); await op.locator("#shell.all").waitFor();
+    const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html`); await op.locator("#shell.ready").waitFor();
     const IDS = ["notify.friends", "notify.friendsPinned", "notify.trades", "notify.messages", "notify.items", "notify.newReleases", "notify.quiet"];
-    const optRows = []; // rows of other groups are there but hidden
-    for (const k of IDS) { const r = op.locator(`.row[data-id="${k}"]`), here = (await r.count()) === 1; optRows.push({ k, here, c: here && await r.getByRole("switch", { includeHidden: true }).first().isChecked() }); }
+    const optRows = []; // a row is made when it is first shown
+    for (const k of IDS) { await show(op, k); const here = await optionRow(op, k).isVisible(); optRows.push({ k, here, c: here && await isOn(op, k) }); }
     check("options: every notification setting has a row", optRows.every((r) => r.here), JSON.stringify(optRows.filter((r) => !r.here)));
-    await op.locator("#nav-manage-settings").click(); await op.locator("#activity-link").waitFor().catch(() => {});
+    await op.locator("#nav-manage").click(); await op.locator("#activity-link").waitFor().catch(() => {});
     check("options: Activity link", (await op.locator("#activity-link").count()) === 1 && /activity\.html$/.test(await op.locator("#activity-link").getAttribute("href")));
     // Sub-options of an OFF parent may default ON (pinned friends, new releases).
     check("options: background toggles default OFF; pinned, new releases default ON",
