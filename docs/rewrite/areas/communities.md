@@ -46,7 +46,7 @@ Setting defaults come from `src/shared/settings.ts`. C = `/communities/<id>` and
 | 9 | Role / Owner badge, member count, funds and quick links on list rows | `groups.listTools` | on | C, `/communities` |
 | 10 | Folders and own order in the list; drag, Alt+Up / Alt+Down | `groups.folders` | on | C, `/communities` |
 | 11 | Your pending join requests at the end of the list | `groups.pendingRequests` | off | C, `/communities` |
-| 12 | Leave several communities (acts on the account) | `groups.bulkLeave` | off | `/communities` only |
+| 12 | Leave several communities (acts on the account) | `groups.bulkLeave` | off | Above your list, also beside an open community: `/communities` opens one by itself since December 2026 |
 | 13 | Configure tools, Members tab: role filter, search, last online, CSV | `groups.configTools` | on | `/communities/configure?id=` |
 | 14 | Configure tools, Roles tab: counts, ids, permission table, compare, CSV | `groups.configTools` | on | same |
 | 15 | Agent JSON and "Share with MCP" for two picked roles | `groups.configTools` | on | same (share: Chromium only) |

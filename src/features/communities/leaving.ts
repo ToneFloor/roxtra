@@ -17,5 +17,5 @@ export function resolveLeave(picked: Iterable<number>, from: readonly Leaving[])
   return from.filter((c) => ids.has(c.id));
 }
 
-/** /communities or /groups, with or without a language in front. Not one community, not its settings. */
-export const isListPath = (path: string): boolean => /^(\/[a-z]{2,3}(-[a-z0-9]{2,4})?)?\/(communities|groups)\/?$/i.test(path);
+/** /communities, or a community itself: Roblox shows your list beside it, and opens your first one by itself (2026-12-24). With or without a language in front. Not the settings of one. */
+export const isListPath = (path: string): boolean => /^(\/[a-z]{2,3}(-[a-z0-9]{2,4})?)?\/(communities|groups)(\/\d+(\/[^/]*)?)?\/?$/i.test(path);
