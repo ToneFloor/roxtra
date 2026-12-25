@@ -37,8 +37,9 @@ export const start: Start = async (ctx) => {
   const away = () => target() !== user, left = () => ctx.signal.aborted || away();
 
   // Where they stand: each directly after the element its spot gives.
+  // Roblox has these buttons twice, for wide and for narrow windows, and shows one set (2026-12-24)
   const native = (is: (label: string) => boolean): Element[] => [...document.querySelectorAll(HEADER)]
-    .map((head) => [...head.querySelectorAll("button,a,[role=button]")].filter((el) => is(labelOf(el)) && !el.closest("[role=menu]"))).find((l) => l.length) ?? [];
+    .map((head) => [...head.querySelectorAll("button,a,[role=button]")].filter((el) => is(labelOf(el)) && el.checkVisibility() && !el.closest("[role=menu]"))).find((l) => l.length) ?? [];
   const last = () => native(isHeaderLabel).at(-1) ?? [...document.querySelector(HEADER)?.children ?? []].filter((el) => !el.matches("[data-rx],[id^=rx-]")).at(-1) ?? null;
   const cancelSpot = () => native(isCancelLabel)[0] ?? (result ? last() : null);
   const trustSpot = () => { const at = last(), next = at?.nextElementSibling; return next?.matches("[data-rx=cancel-request]") ? next : at; };
@@ -167,6 +168,7 @@ export const start: Start = async (ctx) => {
   let due = false;
   const look = () => { if (!due) { due = true; ctx.frame(() => { due = false; }, sync); } };
   ctx.watch([cancel.on, trust.on], sync);
+  ctx.on(window, "resize", look);
   ctx.each(HEADER, (head) => { // its own observer: Roblox may change only the words of a button, which `each` can't see
     const o = new MutationObserver(look);
     o.observe(head, { childList: true, subtree: true, characterData: true });

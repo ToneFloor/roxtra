@@ -93,7 +93,7 @@ Parents in the options page: native → rolimons → insights; valueBasis → ro
 42. Edit in Studio on your games. `home.quickEdit` = true.
 43. Friends order. `home.friendsOrder` = `""`.
 44. Pinned friends row. `home.pinnedRow` = **false**.
-45. Wheel scroll on the friends row. `home.friendsWheel` = **false**.
+45. (Wheel scroll on the friends row: gone since 1.2.)
 46. Hide the Home title. `home.hideTitle` = **false**.
 47. Home width. `home.width` = `""`.
 

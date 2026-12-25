@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
-import { day, FRIENDS, homePage, homeRoutes, ME, month, put, stored, steps, wrong } from "./mocks.mjs";
+import { classic, day, FRIENDS, homePage, homeRoutes, ME, month, put, stored, steps, wrong } from "./mocks.mjs";
 
 const PINS = `roxtra.friends.pins@${ME}`, SETTINGS = "https://apis.roblox.com/user-settings-api/v1/user-settings";
 const until = (page, run, arg) => page.waitForFunction(run, arg, { timeout: 8000 });
@@ -118,6 +118,18 @@ try {
     const cont = await page.$$eval("#Continue>*", (cs) => ({ all: cs.length, seen: cs.filter((c) => c.offsetWidth).sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).map((c) => c.querySelector(".text-title-medium").textContent) }));
     assert.deepEqual(cont, { all: 6, seen: ["Gamma", "Alpha", "Sevens <b>x</b>", "Test Place"] }, "played order, private game added, Roblox's four tiles still there");
     assert.equal(await page.locator("#Recommended [style*=order]").count(), 0, "the same games elsewhere are left alone");
+  });
+
+  await step("the Home with classic cards", async () => {
+    const p = await b.page("/home", homePage({ row: classic }), routes);
+    await until(p, () => document.querySelectorAll("[data-rx-cont]").length === 2);
+    await p.waitForTimeout(700);
+    const seen = () => p.$$eval("#Continue>li", (cs) => cs.filter((c) => c.offsetWidth).sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).map((c) => `${c.querySelector(".game-card-name").textContent}|${c.querySelector("a").id}`));
+    assert.deepEqual(await seen(), ["Gamma|3", "Alpha|1", "Sevens <b>x</b>|7", "Test Place|8800"], "played order and the private game");
+    await b.set({ "home.continueAccurate": false, "home.continuePrivate": false }); await until(p, () => !document.querySelector("[data-rx-cont],[data-rx-cont-off]")); await p.waitForTimeout(700); // they glide back
+    assert.deepEqual(await seen(), ["Alpha|1", "Beta|2", "Gamma|3", "Delta|4"], "off: Roblox's own row");
+    await until(p, () => /2K/.test(document.querySelector('a[id="2"] .game-card-info .rx-pc')?.textContent)); assert.equal(await p.locator("#Continue .rx-pc").count(), 1, "a count only where the friend took its place");
+    await b.set({ "home.continueAccurate": true, "home.continuePrivate": true }); await p.close(); await page.bringToFront();
   });
 
   await step("player counts", async () => {

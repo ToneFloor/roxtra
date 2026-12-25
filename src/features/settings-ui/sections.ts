@@ -11,7 +11,7 @@ export const addressOf = (section: Section, group: Group): string => `${section.
 
 export const SECTIONS: readonly Section[] = [
   { key: "home", title: "Home", icon: "home", groups: [
-    { title: "Friends row", hint: "What stands under each friend, and who comes first.", ids: "home.status home.usernames home.pins home.friendsOrder home.rows home.friendsArrows home.friendsWheel hide.addFriends" },
+    { title: "Friends row", hint: "What stands under each friend, and who comes first.", ids: "home.status home.usernames home.pins home.friendsOrder home.rows home.friendsArrows hide.addFriends" },
     { title: "Game rows", hint: "Continue, Favorites and the numbers under each game.", ids: "home.order home.continueAccurate home.subplace home.continuePrivate home.playerCounts" },
     { title: "Top of the page", hint: "The heading, your playtime and shortcuts.", ids: "home.playtime home.greeting home.privacy home.customizeButton home.width home.hideTitle home.hideEvent" },
   ] },

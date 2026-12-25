@@ -1,6 +1,6 @@
 // Sidebar modes (tiny / menu-button toggle / closed / pinned / hide Plus), age group + voice-ban notice, game card size +
 // lock scroll (the look area), and the Home extras (home-friends: friends order, pinned
-// row, wheel, title, width). On a BIG mocked logged-in Home: Roblox's real left-menu markup and the CSS that reserves its width
+// row, title, width). On a BIG mocked logged-in Home: Roblox's real left-menu markup and the CSS that reserves its width
 // (Navigation bundle + stylesheet, read 2026-12-19), 150 friends and 300+ game tiles. Every roblox.com request except the stand-in page
 // and the mocked APIs is aborted and counted.
 import { launchTempContext } from "./temp-profile.mjs";
@@ -63,18 +63,16 @@ button.options-dropdown{all:unset;display:block}a{color:inherit;text-decoration:
 <div id="navigation-container"><div id="header" class="rbx-header"><div class="rbx-navbar-header"><div id="header-menu-icon" class="rbx-nav-collapse"><button type="button" class="menu-button btn-navigation-nav-menu-md" title="nav menu">≡</button></div></div><b>ROBLOX</b>
 <ul class="nav navbar-right rbx-navbar-icon-group"><li class="age-bracket-label text-header"><a class="text-link dynamic-overflow-container" href="https://www.roblox.com/users/10/profile"><span class="avatar avatar-headshot-xs"></span><span class="text-overflow age-bracket-label-username font-caption-header">bob_builds</span></a></li></ul></div>
 <div id="left-navigation-container"><div class="left-nav fixed left-[0] [z-index:1001] bg-surface-0 motion-safe:[transition-property:transform,visibility] large:visible large:[transform:unset] invisible [transform:translateX(-100%)]"><div class="flex width-[289px] height-full scroll-y"><div class="width-[288px]"><div class="padding-x-large padding-y-medium flex flex-col"><nav><ul class="flex flex-col gap-small">${MENU}</ul></nav></div></div><div role="separator" style="width:1px;background:var(--color-stroke-default)"></div></div></div></div></div>
-<main class="container-main" id="container-main"><div class="content"><div id="HomeContainer"><div class="section"><h1>Home</h1></div><div class="place-list-container"><div class="game-home-page-container"><div id="sections">
+<main class="container-main" id="container-main"><div class="content"><div id="HomeContainer"><div class="section"><div class="col-xs-12 container-header"><h1>Home</h1></div></div><div class="place-list-container"><div class="game-home-page-container"><div id="sections">
 <div class="friend-carousel-container"><div><div class="react-friends-carousel-container"><h2 class="section-title">Friends (${FRIENDS})</h2><div class="friends-carousel-container"><div class="friends-carousel-list-container">${Array.from({ length: FRIENDS }, (_, i) => friend(i)).join("")}</div></div></div></div></div>
 ${grid("Recommended For You", 0, 12)}${sort("Continue", "Continue", 100)}${sort("StandoutGames", "Standout Games", 200)}<div data-testid="home-feed">${grid("Recommended For You", 1000, FEED)}</div>${sort("Favorites", "Favorites", 300)}
 </div></div></div></div></div></main></div><div id="chat-container"></div>
 <script>
-// React stand-ins: the menu button toggles Roblox's drawer state through the root listener; a wheel handler on the root counts.
-// It is not passive, like one that turns the wheel sideways: with only passive ones the browser scrolls first and then looks what is under the pointer, which is no longer the row
-window.drawerToggles = 0; window.rootWheels = 0;
+// React stand-ins: the menu button toggles Roblox's drawer state through the root listener.
+window.drawerToggles = 0;
 const nav = document.querySelector(".left-nav");
 document.getElementById("navigation-container").addEventListener("click", (e) => { if (e.target.closest(".menu-button")) document.dispatchEvent(new CustomEvent("headerMenuIconClick")); });
 document.addEventListener("headerMenuIconClick", () => { window.drawerToggles++; const open = nav.classList.contains("visible"); nav.classList.toggle("visible", !open); nav.classList.toggle("invisible", open); nav.classList.toggle("[transform:translateX(-100%)]", open); });
-document.getElementById("wrap").addEventListener("wheel", (e) => { window.rootWheels++; window.lastWheel = e.deltaX + "," + e.deltaY + " on " + e.target.tagName + "#" + e.target.id + "." + e.target.className; }, { passive: false });
 </script></body></html>`;
 
 let theme = "light"; const unexpected = []; let voiceCalls = 0, ageCalls = 0, presenceCalls = 0, gamesCalls = 0;
@@ -209,22 +207,10 @@ try {
   });
 
   await part("friends row", async () => {
-    await setSettings({ "home.friendsOrder": "game,studio,online,offline", "home.pinnedRow": true, "home.friendsWheel": true, "home.hideTitle": true, "home.width": "wide" });
+    await setSettings({ "home.friendsOrder": "game,studio,online,offline", "home.pinnedRow": true, "home.hideTitle": true, "home.width": "wide" });
     const fr = await soon(friendsNow, (f) => f.sorted && f.first[0] === 1 && f.pinIds.length === 2 && !f.pinnedInRow, 8000);
     check("friends ordered: in game, Studio, online, offline", fr.sorted && fr.first[0] === 1, JSON.stringify(fr));
     check("pinned friends in their own row above, gone from the row below, no duplicate ids", JSON.stringify(fr.pinIds) === "[1005,1009]" && !fr.pinnedInRow && fr.above && fr.dupIds === FRIENDS, JSON.stringify(fr));
-  });
-
-  await part("wheel", async () => {
-    const overflow = () => page.$eval(".friends-carousel-list-container", (l) => getComputedStyle(l).overflowX);
-    await soon(overflow, (v) => v === "auto"); // the wheel feature is a file of its own: its style and its listener come together, maybe after the pinned row
-    const list = await page.locator(".friends-carousel-container").boundingBox(), wheels = () => page.evaluate(() => window.rootWheels);
-    await page.mouse.move(list.x + 200, list.y + list.height / 2);
-    const w0 = await wheels(); await page.mouse.wheel(0, 120); const scrolled = await soon(() => page.evaluate(() => scrollY)); await page.waitForTimeout(800); // the browser keeps one wheel target for half a second
-    const w1 = await wheels(), reached = w1 > w0 ? await page.evaluate(() => window.lastWheel) : ""; await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(100);
-    await page.mouse.wheel(120, 0); const w2 = await soon(wheels, (n) => n > w1);
-    const wheel = { vertical: w1 - w0, sideways: w2 - w1, scrolled, scroll: await overflow(), reached };
-    check("wheel over friends: a vertical wheel never reaches the row's handlers (page scrolls), sideways still does; scrollbar on", wheel.vertical === 0 && wheel.scrolled > 0 && wheel.sideways === 1 && wheel.scroll === "auto", JSON.stringify(wheel));
   });
 
   await part("title and width", async () => {
@@ -283,7 +269,7 @@ try {
 
   await part("all off", async () => {
     // ── everything off again: Roblox untouched ──
-    await setSettings({ "bar.sidebarTiny": false, "bar.hidePlus": false, "bar.ageGroup": false, "bar.voiceBan": false, "list.cardSize": "", "list.lockScroll": false, "home.friendsOrder": "", "home.pinnedRow": false, "home.friendsWheel": false, "home.hideTitle": false, "home.width": "" });
+    await setSettings({ "bar.sidebarTiny": false, "bar.hidePlus": false, "bar.ageGroup": false, "bar.voiceBan": false, "list.cardSize": "", "list.lockScroll": false, "home.friendsOrder": "", "home.pinnedRow": false, "home.hideTitle": false, "home.width": "" });
     const clean = await soon(() => page.evaluate(() => { const css = rxDeep.css(); return { bars: css.includes("--left-nav-reserved-width"), lists: /data-rx-(gl|lock)/.test(css), vb: !!document.querySelector(".rx-vb"), age: !!document.querySelector(".rx-age"),
       pin: !!document.getElementById("rx-pinrow"), hiddenFriends: [...document.querySelectorAll(".friends-carousel-list-container > *")].filter((w) => !w.offsetWidth).length, w: getComputedStyle(document.querySelector(".content")).maxWidth, margin: parseFloat(getComputedStyle(document.querySelector("main")).marginLeft) }; }), isClean);
     check("all off: no CSS left, no chips, no pinned row, every friend back in the row, Roblox's width and menu back", isClean(clean), JSON.stringify(clean));

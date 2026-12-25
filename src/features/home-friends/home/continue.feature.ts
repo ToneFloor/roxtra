@@ -18,7 +18,9 @@ const SECTIONS = ['[data-rx-hs="sort:continue"]', '[data-rx-hs="text:continue"]'
 export const feature: Feature = { on: { any: ["home.continueAccurate", "home.continuePrivate"] }, pages: ["home"], when: { near: SECTIONS.join(",") } };
 
 const CONT = "data-rx-cont", OFF = "data-rx-cont-off";
-const ITEM = '[id="collection-carousel-item"]', TILE = ".sdui-game-tile", LINK = "a.sdui-game-tile-primary", NAME = '.text-title-medium[data-sdui-text="true"]', FOOT = ".sdui-game-tile-footer-row";
+// Roblox has two Homes (both in use, 2026-12-24): one of sdui tiles, and one of the classic game cards
+const ITEM = '[id="collection-carousel-item"],li.game-card', TILE = ".sdui-game-tile,.game-card-container", LINK = "a:is(.sdui-game-tile-primary,.game-card-link)";
+const NAME = '.text-title-medium[data-sdui-text="true"],.game-card-name', FOOT = ".sdui-game-tile-footer-row,.game-card-info";
 const PICTURE = '[data-testid="sdui-tile-image-container"],.thumbnail-2d-container';
 const MINUTE = typeof __RX_TEST__ !== "undefined" && __RX_TEST__ ? 1500 : 60_000;
 const KEPT = 5 * 60_000; // switching the settings off and on asks nothing new
@@ -56,7 +58,7 @@ function copyOf(from: HTMLElement, g: Game, secret: boolean, height: number): { 
   const el = from.cloneNode(true) as HTMLElement, all = () => [...el.querySelectorAll<HTMLElement>("*")];
   const link = el.querySelector<HTMLElement>(LINK)!, name = el.querySelector<HTMLElement>(NAME)!;
   let foot = el.querySelector<HTMLElement>(FOOT);
-  if (!foot) { foot = h("div", { class: FOOT.slice(1) }); link.closest(TILE)!.append(foot); }
+  if (!foot) { foot = h("div", { class: "sdui-game-tile-footer-row" }); link.closest(TILE)!.append(foot); }
   const keep = [link, name, foot, ...el.querySelectorAll(PICTURE)], drop = (x: Element) => { if (!keep.some((k) => x.contains(k))) x.remove(); };
   for (const x of all()) if (x.hasAttribute("data-rx") || [...x.classList].some((c) => c.startsWith("rx-"))) drop(x);
   const img = link.querySelector("img") ?? h("img");
@@ -68,6 +70,7 @@ function copyOf(from: HTMLElement, g: Game, secret: boolean, height: number): { 
     for (const { name: k } of [...x.attributes]) if (k.startsWith("data-rx") || ["title", "aria-label", "aria-labelledby", "aria-describedby"].includes(k)) x.removeAttribute(k);
     for (const c of [...x.classList]) if (/^(rx|k)-/.test(c)) x.classList.remove(c);
     if (x.style.backgroundImage) x.style.backgroundImage = "";
+    if (x.matches(".game-card-link")) x.id = String(g.universeId); // the classic card's id is its game
     if (x.matches("a")) x.setAttribute("href", `https://www.roblox.com/games/${g.placeId}?placeId=${g.placeId}&universeId=${g.universeId}`);
     for (const n of [...x.childNodes]) if (n.nodeType === Node.TEXT_NODE) n.remove();
   }

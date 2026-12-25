@@ -37,7 +37,7 @@ const GONE: readonly (readonly [SettingId, string])[] = [
   ["hide.messageCount", count("/my/messages")],
   ["hide.appButton", ".download-app-nav-item"],
   // the list's own child around the tile, or the row would keep a gap
-  ["hide.addFriends", `#HomeContainer .react-friends-carousel-container [class*="friends-carousel-list-container"]>:has(.friends-carousel-tile .add-friends-icon-container)`],
+  ["hide.addFriends", `#HomeContainer .react-friends-carousel-container [class*="friends-carousel-list-container"]>:has(.add-friends-icon-container)`],
 ];
 
 const RETRO: readonly (readonly [SettingId, string])[] = [

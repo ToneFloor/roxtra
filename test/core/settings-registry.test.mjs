@@ -11,7 +11,7 @@ const { SETTINGS } = await load("core/settings/registry.ts");
 const { GROUPS } = await load("core/settings/types.ts");
 // taken out on purpose (owner, 2026-12-22): waiting in line for a friend's server, our own view of the Messages page, and Games you develop.
 // 2026-12-24: ID verified, Roblox closed the service that told it
-const GONE = OPTIONS.filter((o) => /^(queue|messages\.|games\.topSongs$|home\.(develop|quickEdit)$|profile\.(idVerified|communityRoles)$)/.test(o.id)).map((o) => o.id), KEPT = OPTIONS.filter((o) => !GONE.includes(o.id));
+const GONE = OPTIONS.filter((o) => /^(queue|messages\.|games\.topSongs$|home\.(develop|quickEdit|friendsWheel)$|profile\.(idVerified|communityRoles)$)/.test(o.id)).map((o) => o.id), KEPT = OPTIONS.filter((o) => !GONE.includes(o.id));
 const byId = new Map(SETTINGS.map((s) => [s.id, s]));
 // the settings of PR #34, written for 0.8.0's code: new ids, and theme.font with one more choice
 const ADDED = new Map(JSON.parse(fs.readFileSync(new URL("new-settings.json", import.meta.url), "utf8")).map((o) => [o.id, o]));
@@ -51,7 +51,7 @@ test("page scripts see the same defaults, and a stored value of the wrong type f
 });
 
 test("a setting that was taken out is ignored, stored or in a file", async () => {
-  assert.equal(GONE.length, 9);
+  assert.equal(GONE.length, 10);
   const { KEY, readSettings } = await load("core/settings/store.ts"), { planImport } = await load("core/settings/import.ts"), { migrateSettings } = await load("core/settings/write.ts");
   const old = Object.fromEntries(OPTIONS.filter((o) => GONE.includes(o.id)).map((o) => [o.id, o.type === "toggle" ? true : 30]));
   fakeChrome({ local: { [KEY]: { ...old, "peek.delay": 500 } } });

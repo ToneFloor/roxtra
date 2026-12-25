@@ -9,8 +9,8 @@ import { games } from "../data/api.shared";
 import { chunk, num } from "../data/read";
 import { universeFromHref } from "./row-model";
 
-// two kinds of tile: the new ones carry the game in their link, the classic ones in their id
-const TILES = [".sdui-game-tile", "li.hover-game-tile"].map((t) => `.game-home-page-container ${t}`).join(",");
+// the new tiles and the small classic cards carry the game in their link, the wide classic ones in their id
+const TILES = [".sdui-game-tile", "li.hover-game-tile", "li.game-card.game-tile"].map((t) => `.game-home-page-container ${t}`).join(",");
 export const feature: Feature = { on: "home.playerCounts", pages: ["home"], when: { near: TILES } };
 
 const CSS = `.rx-pc{display:inline-flex;align-items:center;gap:3px;color:var(--rx-text-muted);font-size:12px;line-height:16px;white-space:nowrap}.rx-pc>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
@@ -37,7 +37,7 @@ export const start: Start = async (ctx) => {
     const title = `${number(n)} playing now`, text = players(n);
     if (t.chip?.isConnected) { if (t.chip.title !== title) { t.chip.title = title; t.chip.children[1]!.textContent = text; } return; }
     // right after the rating. On the classic tiles with Roblox's own classes, whose icon needs `.game-card-info` around it
-    const info = el.querySelector(".wide-game-tile-metadata .game-card-info");
+    const info = el.querySelector(".wide-game-tile-metadata .game-card-info,.game-card-friend-info");
     t.chip = h("span", { class: "rx-pc", title }, info ? h("span", { class: "info-label icon-playing-counts-gray" }) : icon(iPerson, 16), h("span", { class: info && "info-label playing-counts-label" }, text));
     (info ?? el.querySelector(".sdui-game-tile-footer,.wide-game-tile-metadata") ?? el).append(t.chip);
     late.observe(el, { childList: true, subtree: true, characterData: true });
@@ -73,7 +73,7 @@ export const start: Start = async (ctx) => {
   ctx.back(OLD, () => { asked.clear(); lost = 0; for (const [el, t] of tiles) watch(el, t); });
 
   ctx.each(TILES, (el) => {
-    const universe = el.matches("li") ? num(el.id) : universeFromHref(el.querySelector("a[href]")?.getAttribute("href")) ?? 0;
+    const universe = num(el.id) || (universeFromHref(el.querySelector("a[href]")?.getAttribute("href")) ?? 0);
     if (!universe || el.closest(".friend-carousel-container,[data-rx-cont]")) return;
     const t: Tile = { universe, chip: null, off() {} };
     tiles.set(el, t); watch(el, t);

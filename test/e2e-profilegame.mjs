@@ -58,7 +58,7 @@ const GAME = (dark) => `<!doctype html><html><head><title>game</title><meta name
 // ── Home stand-in (friends row: Roblox's Add friends tile first, then friends) ──
 const ftile = (inner) => `<div><div class="friends-carousel-tile" style="width:90px">${inner}</div></div>`;
 const HOME = `<!doctype html><html><head><title>home</title><meta name="user-data" data-userid="10" data-name="me"></head><body class="rbx-body light-theme"><div id="HomeContainer">
-<div class="react-friends-carousel-container"><div class="friends-carousel-list-container-not-full" style="display:flex;gap:8px">${ftile('<div class="add-friends-icon-container">+</div><span>Add friends</span>')}
+<div class="react-friends-carousel-container"><div class="friends-carousel-list-container-not-full" style="display:flex;gap:8px"><div class="friends-carousel-tile" style="width:90px"><div class="add-friends-icon-container">+</div><span>Add friends</span></div>
 ${ftile('<a class="avatar-card-link" href="/users/7/profile">Amy</a>')}${ftile('<a class="avatar-card-link" href="/users/8/profile">Bo</a>')}</div></div></div></body></html>`;
 const calls = []; let canManage = true;
 const posts = [];
@@ -227,7 +227,7 @@ try {
   }, shut);
 
   await part("Add friends on Home", async () => {
-    // ── hide.addFriends on Home: only the Add friends tile goes, with its wrapper ──
+    // ── hide.addFriends on Home: only the Add friends tile goes (it has no div around it, unlike a friend) ──
     page = await ctx.newPage(); await setup(page);
     await page.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(800);
     const vis = () => page.evaluate(() => [...document.querySelectorAll(".friends-carousel-tile")].map((t) => t.checkVisibility()));

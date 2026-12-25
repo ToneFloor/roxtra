@@ -21,7 +21,7 @@ export const start: Start = (ctx) => {
   pageCss(`.rx-tile.rx-arrow{position:absolute!important;z-index:2!important;width:${SIZE}px!important;height:${SIZE}px!important}.rx-tile.rx-arrow[hidden]{display:none!important}`);
   ctx.style(CSS);
   ctx.each(`${ROW} ${LIST}`, (list) => {
-    const box = list.parentElement;
+    const box = list.closest<HTMLElement>(ROW); // Roblox's box right around the list is far wider than the page (sections.feature.ts)
     if (!box) return;
     const life = new AbortController();
     const { back, next, look } = pageRow(list, { width: TILE, gap: 0, signal: life.signal, arrow: (way, press) => {
