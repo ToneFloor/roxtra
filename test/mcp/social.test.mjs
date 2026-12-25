@@ -304,17 +304,38 @@ test("avatar and outfit wear: outfit wear sends only the owned parts", async () 
   assert.equal((await run("social.avatar", { action: "body_colors", bodyColors: { headColor: "red" } })).r.code, "bad_request");
 });
 
-test("play: join_user refuses without a server; joins return a roblox-player URI built from a fresh ticket", async () => {
+/** The browser's tabs. says: tab id -> what its page answers; a tab that is not in it has nobody who listens. */
+function tabs(open, says) {
+  const asked = [], made = [], gone = [];
+  chrome.tabs = {
+    query: async () => open, create: async (o) => { made.push(o); return { id: 99 }; }, remove: async (id) => { gone.push(id); },
+    sendMessage: async (id, m) => { asked.push([id, m.type]); const v = says[id]; const now = typeof v === "function" ? v() : v; if (now === undefined) throw new Error("nobody"); return { ok: true, value: now }; },
+  };
+  return { asked, made, gone };
+}
+const T40 = "T".repeat(40), FAR = [["authentication-ticket", "POST", () => assert.fail("the worker has no key: it must not ask itself")]];
+
+// Break: ask for the ticket with the worker's own fetch again.
+test("play: join_user refuses without a server; joins return a roblox-player URI built from a ticket that a Roblox page asked for", async () => {
   let x = await run("social.play", { action: "join_user", userId: 5 }, [["presence/users", "POST", { userPresences: [{ userId: 5, userPresenceType: 1 }] }]]);
   assert.equal(x.r.code, "not_joinable");
-  const ticketRoute = ["authentication-ticket", "POST", () => new Response("", { status: 200, headers: { "rbx-authentication-ticket": "T".repeat(40) } })];
-  x = await run("social.play", { action: "join_user", userId: 5 }, [["presence/users", "POST", { userPresences: [{ userId: 5, placeId: 3, gameId: "job-1" }] }], ticketRoute]);
+  const t = tabs([{ id: 7, incognito: true }, { id: 8 }, { id: 9 }], { 7: "wrong", 9: T40 });
+  x = await run("social.play", { action: "join_user", userId: 5 }, [["presence/users", "POST", { userPresences: [{ userId: 5, placeId: 3, gameId: "job-1" }] }], ...FAR]);
   assert.equal(x.r.ok, true, JSON.stringify(x.r));
   assert.deepEqual(x.r.data.target, { kind: "server", placeId: 3, jobId: "job-1" });
   assert.match(x.r.data.uri, /^roblox-player:1\+launchmode:play\+gameinfo:T{40}\+/);
   assert.match(decodeURIComponent(x.r.data.uri), /request=RequestGameJob&.*placeId=3&gameId=job-1/);
-  x = await run("social.play", { action: "join_game", placeId: 3 }, [["authentication-ticket", "POST", () => new Response("", { status: 401 })]]);
-  assert.equal(x.r.code, "no_ticket");
+  assert.deepEqual([t.asked, t.made], [[[8, "rx-ticket"], [9, "rx-ticket"]], []], "an old page that does not listen is passed over");
+});
+
+// Break: ask the next tab after a no, or leave the tab we opened.
+test("play: a no is not asked twice; without a Roblox page one is opened for it, and closed", async () => {
+  let t = tabs([{ id: 8 }, { id: 9 }], { 8: null, 9: T40 });
+  assert.equal((await run("social.play", { action: "join_game", placeId: 3 }, FAR)).r.code, "no_ticket"); assert.equal(t.asked.length, 1);
+  let tries = 0; t = tabs([], { 99: () => ++tries < 3 ? undefined : T40 });
+  assert.equal((await run("social.play", { action: "join_game", placeId: 3 }, FAR)).r.ok, true);
+  assert.deepEqual([tries, t.made, t.gone], [3, [{ url: "https://www.roblox.com/home", active: false }], [99]]);
+  t = tabs([], { 99: null }); assert.equal((await run("social.play", { action: "join_game", placeId: 3 }, FAR)).r.code, "no_ticket"); assert.deepEqual([t.asked.length, t.gone], [1, [99]]);
 });
 
 test("logout_others: logs out, checks the session, then re-saves; locked vault and signed-out paths", async () => {

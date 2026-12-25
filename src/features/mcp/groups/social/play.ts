@@ -1,21 +1,32 @@
 // roxtra_play. The worker gets the ticket and builds the address; the helper on the user's computer opens it and never shows it.
+import { open } from "../../../../core/messages";
+import { askTicket } from "../../../servers/public";
 import type { Fetch } from "../../worker/roblox";
 import { isObj, posInt, qs, type Obj } from "../../worker/value";
 import { ids, text } from "../args";
 import { call, get, idOf, req, stop, str, type Tools } from "../kit";
 
-const PRESENCE = "https://presence.roblox.com/v1/presence/users";
+const WWW = "https://www.roblox.com/", PRESENCE = "https://presence.roblox.com/v1/presence/users";
 type Target = { kind: "public"; placeId: number } | { kind: "server"; placeId: number; jobId: string };
 
-/** One use, one minute: a login credential. It goes into the one address and is never logged, stored or shown to the chat. */
-async function ticket(f: Fetch): Promise<string> {
-  const post = (token?: string) => f("https://auth.roblox.com/v1/authentication-ticket", { method: "POST", credentials: "include", cache: "no-store", body: "{}",
-    headers: { "content-type": "application/json", ...(token ? { "x-csrf-token": token } : {}) }, signal: AbortSignal.timeout(10_000) });
-  let r = await post();
-  const token = r.status === 403 ? r.headers.get("x-csrf-token") : null;
-  if (token) r = await post(token);
-  const v = r.ok ? r.headers.get("rbx-authentication-ticket")?.trim() ?? "" : "";
-  return /^[\x21-\x7e]{16,4096}$/.test(v) ? v : stop("no_ticket", "Roblox gave no authentication ticket (signed out, or the request was refused). Nothing was launched.");
+/** One use, one minute: a login credential. It goes into the one address and is never logged, stored or shown to the chat.
+ *  A Roblox page asks for it: Roblox ties a login to a key that only its pages have, and a request without its signature looks like a stolen login. */
+async function ticket(): Promise<string> {
+  const give = (v: string | null) => v && /^[\x21-\x7e]{16,8192}$/.test(v) ? v : stop("no_ticket", "Roblox gave no authentication ticket (signed out, or the request was refused). Nothing was launched.");
+  const nobody = Symbol(), ask = (tab: number) => chrome.tabs.sendMessage(tab, { type: askTicket.name }, { frameId: 0 }).then((r) => open<string | null>(r)).catch(() => nobody); // an answer, also a no, is never asked for twice
+  for (const t of await chrome.tabs.query({ url: `${WWW}*`, status: "complete", discarded: false })) {
+    const v = t.id === undefined || t.incognito ? nobody : await ask(t.id);
+    if (typeof v !== "symbol") return give(v);
+  }
+  const own = (await chrome.tabs.create({ url: `${WWW}home`, active: false })).id!;
+  try {
+    for (const end = Date.now() + 20_000; Date.now() < end;) {
+      const v = await ask(own);
+      if (typeof v !== "symbol") return give(v);
+      await new Promise((go) => setTimeout(go, 250));
+    }
+  } finally { await chrome.tabs.remove(own).catch(() => undefined); }
+  return stop("no_ticket", "No Roblox page answered in the browser. Nothing was launched. Open www.roblox.com there and try again.");
 }
 /** Every value is encoded, so none can add a part of its own. */
 function address(t: Target, gameinfo: string): string {
@@ -27,7 +38,7 @@ function address(t: Target, gameinfo: string): string {
 }
 const join = (find: (p: Obj, f: Fetch) => Target | Promise<Target>) => async (p: Obj, f: Fetch) => {
   const target = await find(p, f);
-  return p.dryRun === true ? { dryRun: true, target } : { target, uri: address(target, await ticket(f)) };
+  return p.dryRun === true ? { dryRun: true, target } : { target, uri: address(target, await ticket()) };
 };
 
 export const play: Tools[string] = {
