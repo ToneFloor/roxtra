@@ -23,7 +23,7 @@ const fail = (code, error, details) => ({ ok: false, code, error, ...(details ? 
 /** Exit code -> the answer's code and what it means. 0 (OK) and 3 (WAIT) are no failures. */
 const FAILS = {
   1: ["failed", "FAIL: the job's code or test failed, or live refused. See details."], 2: ["bad_params", "BAD: live did not understand the call. Nothing ran. See details."],
-  4: ["busy", "BUSY: the owner is playing Roblox. Try again later."], 5: ["broken", "BROKEN: Roblox failed, or the place has no helper in it: put it up with action publish. See details."],
+  4: ["busy", "BUSY: the owner is playing Roblox, or another call of live is at work. See details, and try again later."], 5: ["broken", "BROKEN: Roblox failed, or the place has no helper in it: put it up with action publish. See details."],
 };
 
 /** Runs live once. @param {string} exe @param {string[]} args @param {number} ms @param {string} [input] */
