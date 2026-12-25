@@ -1,13 +1,11 @@
 // The content of the Switch Accounts window on www.roblox.com: our own page in a frame, so nothing about accounts passes through Roblox's page.
 // The worker lets it do only what the window needs. What it shows is decided in window/model.ts; here it is drawn.
-import { hides } from "../../../core";
 import { settingsReady } from "../../../core/settings/store";
 import { button, h, icon, mask, mount, real } from "../../../ui";
 import { avatar, badge, enterAll, progress, reorder, skeleton, swap } from "../../../ui/flow.shared";
 import { textField } from "../../../ui/forms.shared";
 import { iCheck, iPlus, iWarn } from "../../../ui/icons";
 import { ownPage } from "../../../ui/own-page";
-import { confirm } from "../../../ui/window.shared";
 import { maskOwnPage } from "../../look/public";
 import { ask, openAccounts } from "../link";
 import { type Action, type Row, switcher, type View } from "../window/model";
@@ -37,31 +35,11 @@ const box = root.box, wait = () => h("li", { class: "wait", "aria-hidden": "true
 box.append(h("div", { class: "v" }, h("div", { class: "scroll" }, h("ul", { "aria-label": "Saved accounts", "aria-busy": "true" }, wait(), wait(), wait())))); // until the worker answers
 
 const close = () => parent.postMessage({ rxAcct: 1, close: true }, WWW);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented) close(); }); // a question on top takes the first Escape for itself
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented) close(); });
 document.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); }, true); // the key that opened the window may still be down
 
-// The page around this frame can fade it or lay something over it, and only the browser can tell (Firefox can't: there it counts as seen).
-// A press that signs somebody in or out counts as it is only while all of the window is plainly visible. Otherwise the kit's confirm asks first.
-let clear = false;
-const look = new IntersectionObserver((all) => { clear = (all.at(-1) as { isVisible?: boolean } | undefined)?.isVisible ?? true; }, { trackVisibility: true, delay: 100 } as IntersectionObserverInit);
-look.observe(main);
-// How big the frame is drawn, only our script outside can see. It says so in every frame; "too small" or silence counts as not seen.
-let last = 0, since = Infinity, slow = 0;
-/** As in the kit's confirm: a computer that is always slow gets 0.25 s between two frames, or a yes would be asked for again and again. */
-const gap = () => slow > 8 ? 250 : 120;
-addEventListener("message", (e) => {
-  const d = e.data as { rxAcct?: unknown; token?: unknown; full?: unknown } | null;
-  if (!token || e.source !== parent || e.origin !== WWW || d?.rxAcct !== 1 || d.token !== token) return;
-  const now = performance.now();
-  if (d.full !== true) since = Infinity; else if (since === Infinity) since = now; else if (now - last > gap()) { slow++; since = now; }
-  last = now;
-});
-const steady = () => performance.now() - last < gap() && performance.now() - since > 500;
-/** Right after the press nothing is known yet, so look again a moment later. */
-const plain = async () => { if (!clear || !steady()) return false; await new Promise((r) => setTimeout(r, 150)); return clear && steady(); };
-/** The kit's confirm waits that moment by itself. A yes at the wrong size is asked again. */
-const sure: typeof confirm = async (o) => { while (await confirm(o)) if (steady()) return true; return false; };
-const pressed = async (what: string, run: () => unknown) => { if (await plain() || await sure({ title: `${what}?`, body: "ROXTRA couldn't be sure yet that this window was fully visible, so it asks once more.", confirm: what })) void run(); };
+// A press on an account switches, without a question: everything here is one of your own saved logins, and the browser can't tell a frame reliably
+// whether something lies over it (1.2.0 asked again and again on a busy computer, and nobody could switch).
 
 // ── drawing. The same kind of view is changed in place; another one slides in ──
 type Drawn = { kind: View["kind"]; el: HTMLElement; update(v: View): void; first?: HTMLElement };
@@ -69,7 +47,7 @@ let drawn: Drawn | null = null, working: (() => void) | null = null;
 const buttons = new Map<Action, ReturnType<typeof button>>(), lines = new Map<Row, HTMLElement>();
 
 function press(a: Action, more: { wide?: boolean; size?: "s"; quiet?: boolean } = {}): HTMLElement {
-  const b = button({ label: a.label, kind: a.main ? "primary" : more.quiet ? "quiet" : "normal", wide: more.wide, size: more.size, icon: a.id === "add" ? iPlus : null, onPress: () => void (a.signs ? pressed(a.label, a.run) : a.run()) });
+  const b = button({ label: a.label, kind: a.main ? "primary" : more.quiet ? "quiet" : "normal", wide: more.wide, size: more.size, icon: a.id === "add" ? iPlus : null, onPress: () => void a.run() });
   if (a.id) b.el.id = a.id;
   buttons.set(a, b);
   return b.el;
@@ -83,7 +61,7 @@ function list(): Drawn {
   function line(row: Row): Line {
     const hit = h("button", { type: "button", class: "row tint", "data-user": row.who.userId }), side = h("span"), li = h("li", null, hit, side), l: Line = { li, hit, side, row, face: "" };
     side.style.display = "contents";
-    hit.addEventListener("click", (e) => { const run = l.row.press; if (run && real(e)) void pressed(hides("ownName") ? "Switch to this account" : `Switch to @${l.row.who.name}`, run); });
+    hit.addEventListener("click", (e) => { const run = l.row.press; if (run && real(e)) void run(); });
     return l;
   }
   function fill(l: Line, row: Row, save: Action | null): void {
@@ -179,7 +157,7 @@ const ui = switcher({
       await new Promise((r) => setTimeout(r, 60 * (i + 1)));
     }
   },
-  manage() { void openAccounts(); close(); }, sure, show, busy,
+  manage() { void openAccounts(); close(); }, show, busy,
 });
 const strange = () => show({ kind: "say", bad: true, text: "Close this window and open it again from the gear menu.", actions: [] });
 const start = (t: string) => { if (token) return; token = t; void ready.then(() => ui.start(), () => show({ kind: "say", bad: true, text: "ROXTRA couldn't read its settings. Close this window and reload the page.", actions: [] })); };

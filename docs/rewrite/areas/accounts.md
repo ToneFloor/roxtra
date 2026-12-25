@@ -424,8 +424,7 @@ Changed on purpose, for the user:
 - While locked, the Accounts page shows only the passphrase. 0.8.0 still let you relabel and remove there. The worker still allows it.
 - A second window (another tab) takes over; the first one then refuses. 0.8.0 refused both.
 - The account switcher does nothing in incognito windows.
-- "Switch without saving" asks once more, through the kit's confirm (decision 45). So do Remove, Erase, Restore, Discard, Export, Import and adding by cookie. A normal switch is still one click.
-- In the window, a press that signs in or out counts as it is only while the browser says the whole window is plainly visible. Otherwise (something lies over it, or it is still sliding in: about 0.25 s after the names appear) the kit's confirm asks first. Firefox can't tell and counts it as visible.
+- One press switches or adds, without "are you sure?" (owner, 2026-12-25, decision 63). Only a current login that isn't saved is asked about: save it, or switch without saving. Remove, Erase, Restore, Discard, Export, Import and adding by cookie still go through the kit's confirm (decision 45).
 
 **Streamer mode (decision 44): done.** The Accounts page and the framed window call `maskOwnPage()`, and nothing lies on the frame. Names, handles, labels and pictures are masked; confirms, messages and tooltips say "this account" instead. No name is drawn before the settings are read. Not masked: the label field while you edit it. Checked in both browser scripts: live, from the first drawing on, and in the confirm.
 

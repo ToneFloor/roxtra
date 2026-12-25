@@ -14,7 +14,6 @@ const restore = { ok: false, code: "restore", error: "Recovery is unfinished." }
 
 /** The window now asks twice when it opens: what is stored (at once), then who is signed in. The first is answered from the reply to the
  *  second and not counted, so every list of questions below is 0.8.0's. When the first already ends it, there is no second. */
-let yes = true; // the answer to the kit's confirm
 async function open(...responses) {
   const ops = []; let view;
   const ask = async (op, input) => {
@@ -25,7 +24,7 @@ async function open(...responses) {
     if (!next?.ok) throw Object.assign(new Error(next?.error), next);
     return next;
   };
-  const ui = switcher({ ask, manage: () => ops.push("rx-acct-open"), sure: async () => { ops.push("confirm"); return yes; }, show: (v) => { view = v; }, busy() {} });
+  const ui = switcher({ ask, manage: () => ops.push("rx-acct-open"), show: (v) => { view = v; }, busy() {} });
   void ui.start(); await tick(); await tick();
   const rowText = (r) => (r.who.displayName || r.who.name) + "@" + r.who.name;
   const controls = () => [...(view.kind === "list" ? [...(view.warn ? [view.warn.again] : []), ...(view.save ? [view.save] : []), ...view.rows.map((r) => ({ label: rowText(r), run: r.press }))] : view.kind === "lock" ? [{ label: "Unlock" }] : []), ...view.actions];
@@ -210,6 +209,5 @@ test("the signed-in account isn't saved: ask first, and only the button that say
   await ui.press("Lake@lake_sample"); assert.deepEqual(ui.ops, ["state"], "asked before anything is sent"); assert.match(ui.text(), /Frank \(@frank_sample\) is not saved/);
   assert.deepEqual(ui.actions(), ["Save and switch", "Switch without saving", "Back"]);
   assert.deepEqual(ui.view.names, ["Frank (@frank_sample)", "@lake_sample"]); assert.ok(ui.view.names.every((n) => ui.text().includes(n)), "every name in the text is marked, so Streamer mode can mask it");
-  yes = false; await ui.press("Switch without saving"); yes = true; assert.deepEqual(ui.ops, ["state", "confirm"], "a no to the confirm sends nothing");
-  await ui.press("Back"); assert.equal(ui.items(), 3);
+  await ui.press("Back"); assert.equal(ui.items(), 3); assert.deepEqual(ui.ops, ["state"], "Back sends nothing");
 });
