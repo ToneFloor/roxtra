@@ -16,7 +16,7 @@ import type { Site } from "./link";
 const PANEL = `${KEYS}#shell{gap:clamp(24px,2.4vw,44px);grid-template-columns:clamp(204px,17.2vw,245px) minmax(0,1fr)}
 .rail{top:calc(var(--rx-top) + 25px);height:auto;max-height:calc(100dvh - var(--rx-top) - 38px);padding:0;background:none}
 main{width:100%;padding:0 0 64px}main>header{padding:0 0 6px}h1{padding:5px 0;font-size:20px;line-height:28px;letter-spacing:0}.staged .stage{top:calc(var(--rx-top) + 24px)}
-@container rx (max-width:900px){#shell{gap:24px;grid-template-columns:188px minmax(0,1fr)}}
+@container rx (max-width:900px){#shell{gap:24px;grid-template-columns:212px minmax(0,1fr)}}
 @container rx (max-width:740px){.rail{padding:0;margin-bottom:16px}main{padding:0 0 48px}}`;
 
 export async function mountPanel(view: HTMLElement, site: Site): Promise<App> {

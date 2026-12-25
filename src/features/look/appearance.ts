@@ -115,6 +115,14 @@ function scrollbar(get: Get): string {
 }
 
 /** Order matters: later rules win, the user's own CSS is last. */
+/** What fills the column of a page, and Roblox's own width of that column on a wide screen (2542 px, 2026-12-24). The second list fills the window: it can only get narrower. */
+const COLUMN: readonly (readonly [string, number])[] = [[".profile-platform-container,#friends-web-app,#inventory-container", 970], ["#game-detail-page,#item-details-container", 1154], ["#trades-web-app", 1200], ["#transactions-web-app", 1338]];
+const WHOLE = "#game-carousel-web-app,#catalog-react-container,#group-container";
+function pageWidth(w: number): string {
+  if (w === 100 || !(w >= 80 && w <= 140)) return "";
+  const page = (of: string, max: string) => `${B} #content:has(>:is(${of})){max-width:${max}!important}`, px = (own: number) => `${Math.round(own * w / 100)}px`;
+  return COLUMN.map(([of, own]) => page(of, px(own))).join("") + `${B} :is(#game-detail-page,#item-details-container .page-content){max-width:${px(970)}!important}${B} #item-details-container>.content{max-width:${px(1154)}!important}` + (w < 100 ? page(WHOLE, `${w}%`) : "");
+}
 export function lookCss(get: Get, onPlus = false): string {
   const css: string[] = [];
   if (get("theme.amoled")) css.push(`${B}.dark-theme{--color-surface-0:#000;--color-surface-100:#0a0a0b;--color-surface-200:#101012;--color-surface-300:#18181b;--color-common-navigation-bar:#000}
@@ -133,8 +141,8 @@ ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a}!impor
   }
   const google = googleFont(get), font = google ? `"${google}","Builder Sans",sans-serif` : FONTS[get("theme.font")];
   if (font) css.push(`${BB}{--rx-font:${font}}${BB},${BB} *:not(i):not([class*=icon]){font-family:${font}!important}`); // twice the class: your choice beats a worn pack
-  const w = get("layout.width");
-  if (w !== 100 && w >= 80 && w <= 140) css.push(`${B} .content,${B} .container-main>.content{max-width:${Math.round(10.4 * w)}px!important}`);
+  const width = pageWidth(get("layout.width"));
+  if (width) css.push(width);
   if (get("perf.reduceMotion")) css.push(CALM); else if (get("ui.smoothMotion")) css.push(SMOOTH);
   if (get("perf.lighter")) css.push(LIGHTER);
   for (const [id, rules] of RETRO) if (get(id)) css.push(rules);

@@ -22,7 +22,7 @@ a.menu-option-content{display:flex!important;align-items:center;gap:12px;min-hei
 .menu-option-content>.font-caption-header{font:inherit;color:inherit;white-space:normal;overflow-wrap:anywhere}
 .menu-option-content::before,.menu-option-content::after,.rbx-tab-subtitle:empty{display:none}
 a:focus-visible{outline:2px solid currentColor;outline-offset:-3px}}
-@container rx-settings (max-width:900px){grid-template-columns:188px minmax(0,1fr);column-gap:24px}
+@container rx-settings (max-width:900px){grid-template-columns:212px minmax(0,1fr);column-gap:24px}
 @container rx-settings (max-width:740px){grid-template-columns:minmax(0,1fr);
 &:not([data-rx-browse])>ul.menu-vertical{display:none!important}
 >ul.menu-vertical{position:static;max-height:65dvh;margin-bottom:20px!important}}}`;

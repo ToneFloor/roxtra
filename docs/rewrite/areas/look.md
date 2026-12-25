@@ -28,7 +28,7 @@ Pages: "all" = every `https://www.roblox.com/*` page (not `create.roblox.com`, n
 | `theme.accentOn`, `theme.accent` | off, `#7c5cff` | Own accent colour on buttons, links, switches | all |
 | `theme.roundness` | `default` | `sharp` 2px, `round` 18px, `square` 0 (also inputs, menus, `[class*=radius-]`) | all |
 | `theme.font` | `default` | `system`, `verdana`, `mono`; icons (`i`, `[class*=icon]`) are left alone | all |
-| `layout.width` | 100 (80 to 140, step 5) | Content max width = 1040px x value | all |
+| `layout.width` | 100 (80 to 140, step 5) | A share of each page's own column (970 to 1338px). Charts, Marketplace and communities fill the window: only narrower | those pages |
 | `ui.classicPlaceIcons` | off | Nine small pictures of our own in place of Roblox's `/GameIcon<1-11>/` placeholders | all |
 | `theme.creatorMode` | `visual` | Theme creator: `visual` or `classic` | settings |
 | `adv.customCss` | empty | User CSS, added last, never blocked | all |

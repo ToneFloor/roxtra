@@ -33,7 +33,8 @@ try {
   let p = await open("options.html"); await p.locator("#shell.ready").waitFor();
   const moved = async () => { const n = await p.evaluate(() => new Promise((done) => { let n = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) n += e.value; }).observe({ type: "layout-shift", buffered: true }); setTimeout(() => done(n), 300); })); assert.ok(n < 0.02, `the page moved: ${n}`); };
   await moved();
-  await p.locator("#nav-games").click(); const hash = await p.evaluate(() => location.hash);
+  for (const width of [1280, 1000]) { await p.setViewportSize({ width, height: 800 }); assert.deepEqual(await p.locator("#nav > .k-btn").evaluateAll((l) => l.filter((b) => b.offsetWidth && [b, ...b.children].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline")).map((b) => b.textContent)), [], `names in the left list are whole at ${width}`); }
+  await p.setViewportSize({ width: 1280, height: 720 }); await p.locator("#nav-games").click(); const hash = await p.evaluate(() => location.hash);
   await p.reload(); await p.locator("#shell.ready").waitFor(); assert.equal(await p.evaluate(() => location.hash), hash); assert.equal(await p.locator("#nav-games").getAttribute("aria-current"), "page");
   await p.locator("#nav-changed").click(); await p.goBack(); assert.equal(await p.evaluate(() => location.hash), hash);
   await p.keyboard.press("/"); await p.keyboard.type("night"); await p.waitForTimeout(400);

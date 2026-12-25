@@ -55,7 +55,7 @@ export default {
   "ui.dateFormat": { title: "Date format", short: "Choose how dates appear in ROXTRA pages such as Playtime." },
   "ui.classicPlaceIcons": { title: "Pictures for games without an icon", short: "Show one of nine small ROXTRA pictures instead of Roblox’s placeholder." },
   "theme.creatorMode": { title: "Theme creator layout", short: "Edit colors directly on a preview or use a list of fields beside it.", choices: {visual: "Visual preview", classic: "List of fields"} },
-  "layout.width": { title: "Page width outside Home", short: "Set the width of Roblox’s main content column as a percentage of its usual size." },
+  "layout.width": { title: "Page width outside Home", short: "Make profile, game, item and trade pages wider or narrower. Charts and the Marketplace already fill the window." },
   "ui.verifiedBadge": { title: "Your verified mark", short: "Show beside your name in the left menu that your account is verified." },
   // Layout
   "layout.editor": { title: "Layout shortcut in the gear menu", short: "Open an editor to move or hide sections of Roblox pages." },

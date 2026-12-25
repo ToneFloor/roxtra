@@ -4,7 +4,7 @@
 export const KEYS = "kbd{padding:2px 7px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text-strong);font:600 12px/18px var(--rx-font)}";
 export default `
 .rx{--card:16px;container:rx/inline-size;font-size:14px;line-height:20px}
-#shell{display:grid;grid-template-columns:clamp(220px,14cqw,280px) minmax(0,1fr)}
+#shell{display:grid;grid-template-columns:clamp(248px,14cqw,280px) minmax(0,1fr)}
 .rail{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;min-width:0;padding:24px 16px 12px;background:var(--rx-surface-1)}
 main{outline:none;min-width:0;width:min(100%,2100px);margin:0 auto;padding:32px 40px 72px}
 main>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;padding-bottom:20px}
