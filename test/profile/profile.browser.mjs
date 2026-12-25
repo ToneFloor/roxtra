@@ -90,16 +90,15 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   check("roles as text, never HTML, and not where Roblox says it itself", (await page.locator(".rx-crole").allTextContents()).join() === "Boss <b>x</b>,Member" && await page.locator(".rx-crole b").count() === 0);
 
   // Inventory
-  check("closed Inventory asks nothing", count("inventory") === 0 && count("may-see") === 0 && count("outfits") === 0, log);
+  check("closed Inventory asks nothing (may-see once: the card with the worth)", count("inventory") === 0 && count("may-see") <= 1 && count("outfits") === 0, log);
   await page.evaluate(() => document.querySelector("#rx-pinv .rx-pi-tg").click());
   await page.waitForTimeout(300);
   check("a script's click does not open it", await page.locator("#rx-pinv-body").count() === 0 && await stored(b, "profileInventoryOpen") !== true);
   await page.locator("#rx-pinv .rx-pi-tg").click();
   await page.locator("#rx-pinv .rx-pi-card").nth(24).waitFor();
-  check("25 items, names as text", await page.locator("#rx-pinv .rx-pi-name").first().innerText() === "Owned <b>0</b>" && await stored(b, "profileInventoryOpen") === true);
-  await page.locator('#rx-pinv [aria-label="Next page"]').click();
-  await until(page, "page 2 has 3 items", async () => await page.locator("#rx-pinv .rx-pi-card").count() === 3);
-  check("the last page has no next", await page.locator('#rx-pinv [aria-label="Next page"]').isDisabled() && await page.locator("#rx-pinv .rx-pi-pager").innerText() === "Page 2");
+  check("25 items, names as text", await page.locator("#rx-pinv .item-card-name").first().innerText() === "Owned <b>0</b>" && await stored(b, "profileInventoryOpen") === true);
+  await page.locator("#rx-pinv .rx-next").click(); await page.locator("#rx-pinv .rx-next").click();
+  await until(page, "the last 3 items come in as you go right", async () => await page.locator("#rx-pinv .rx-pi-card").count() === 28);
 
   // About
   check("About asks nothing before somebody points at it", !count("made"), log);
