@@ -3,7 +3,7 @@ import { float, hide, place, show } from "./float";
 import { around, attr, focused, h, later, uid, use } from "./index";
 
 const CSS = `
-.k-fl.k-tip{padding:6px 10px;border-radius:var(--rx-r1);background:var(--rx-text-strong);color:var(--rx-surface-0);font-size:12px;line-height:16px;box-shadow:none;max-width:260px;overflow-wrap:anywhere}
+.k-fl.k-tip{padding:6px 10px;border-radius:var(--rx-r1);background:var(--rx-text-strong);color:var(--rx-surface-0);font-size:12px;line-height:16px;box-shadow:none;max-width:260px;overflow-wrap:anywhere}.k-tip b{color:inherit}
 .k-fl.k-pp{padding:16px;min-width:200px}`;
 
 let lastHid = 0; // moving along a row of buttons: after the first, the next one comes at once

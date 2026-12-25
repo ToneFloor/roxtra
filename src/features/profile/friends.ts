@@ -31,7 +31,10 @@ export async function friends(ctx: Ctx, uid: number): Promise<void> {
 
   const row = h("div"), left = list.map((f) => ({ id: f.id, name: f.name || names?.get(f.id)?.displayName || `User ${f.id}` }));
   const more = (n: number) => {
-    const add = left.splice(0, n).map((f) => tip(h("a", { class: "rx-fr-tile", href: `https://www.roblox.com/users/${f.id}/profile` }, picture(thumb(ctx, "users/avatar-headshot", f.id)), h("span", null, f.name)), "friends", f.name));
+    const add = left.splice(0, n).map((f) => {
+      const a = h("a", { class: "rx-fr-tile", href: `https://www.roblox.com/users/${f.id}/profile` }, picture(thumb(ctx, "users/avatar-headshot", f.id)), h("span", null, f.name));
+      return ctx.get("peek.enabled") ? a : tip(a, "friends", f.name); // the player card says the name too
+    });
     row.append(...add);
     return add;
   };

@@ -12,6 +12,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)), PAGE = path.join(HERE
 export const framePlugin = { name: "editor-frame", setup(b) {
   b.onResolve({ filter: /\/net$/ }, (a) => at(a) === path.join(SRC, "core/net") ? { path: path.join(PAGE, "net.ts") } : undefined);
   b.onResolve({ filter: /\/look\/steps$/ }, (a) => a.importer === path.join(SRC, "features/avatar/api/change.ts") ? { path: path.join(PAGE, "door.ts") } : undefined);
+  // The Trades door offers the inventory window and nothing here opens it. Without this line it would be a file of the editor all the same, and pull shared code into the first screen
+  b.onResolve({ filter: /^\.\/inventory\/panel$/ }, () => ({ path: "never-here", external: true }));
   b.onLoad({ filter: /[\\/]core[\\/]netcore\.ts$/ }, (a) => ({ contents: `import { fetch } from ${JSON.stringify(path.join(PAGE, "wire.ts"))};\n${fs.readFileSync(a.path, "utf8")}`, loader: "ts" }));
 } };
 /** What the 3D engine needs beside the page's own scripts: its helper thread, and Google's mesh decoder (Apache-2.0), which loads with the first packed mesh.

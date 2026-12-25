@@ -6,10 +6,10 @@ import type { ServerStore } from "./store.shared";
 
 export const feature: Feature = { on: "servers.quick", pages: ["game"], when: { appears: `${PLAY_BOX} > button` } };
 
-// Only while the arrow stands in the box. `order`: Roblox may put a new Play behind ours. The ring lies inside, where no neighbour covers it
-const BOX = `${PLAY_BOX}:has(>#rx-quick-chev)`, LINE = "inset 1px 0 0 color-mix(in srgb,currentColor 25%,transparent)";
+// Only while the arrow stands in the box, and never beside Roblox's "Unavailable": no server lets anyone in then. `order`: Roblox may put a new Play behind ours. The ring lies inside, where no neighbour covers it
+const CLOSED = ":has(>.game-play-button-unplayable)", BOX = `${PLAY_BOX}:has(>#rx-quick-chev):not(${CLOSED})`, LINE = "inset 1px 0 0 color-mix(in srgb,currentColor 25%,transparent)";
 const shade = (part: number) => `box-shadow:${LINE},inset 0 0 0 99px color-mix(in srgb,currentColor ${part}%,transparent)`;
-const CSS = `${BOX}{display:flex;flex-flow:row nowrap;align-items:stretch;gap:0}
+const CSS = `${PLAY_BOX}${CLOSED}>.rx-qb{display:none}${BOX}{display:flex;flex-flow:row nowrap;align-items:stretch;gap:0}
 ${BOX}>button:not(.rx-qb){flex:1 1 auto;width:auto!important;min-width:0!important;margin:0!important}
 ${BOX} [data-rx-edge],${BOX}>:has([data-rx-edge]){border-top-right-radius:0!important;border-bottom-right-radius:0!important}
 ${BOX}>.rx-qb{flex:0 0 clamp(28px,14%,44px);order:1;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:auto;min-width:0;height:auto;min-height:0;margin:0;padding:0;border:0;border-radius:0;cursor:pointer;box-shadow:${LINE};transition:box-shadow var(--rx-dur-1) var(--rx-ease)}

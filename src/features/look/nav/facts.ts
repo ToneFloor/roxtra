@@ -24,7 +24,7 @@ export function voiceBan(raw: unknown, now: number): VoiceBan | null {
 }
 /** " until ...", or "" without a known end. */
 const until = (show: typeof date, ban: VoiceBan, locale?: string): string => ban.endsAt === null ? "" : ` until ${show(ban.endsAt, undefined, locale)}`;
-/** Short: it stands under your name in the menu, and is cut when it is too long. */
+/** Short: it stands under your name in the menu, on two lines when it needs them. */
 export const voiceBanText = (ban: VoiceBan, locale?: string): string => "Voice ban" + (until(date, ban, locale) || ", no end given");
 export const voiceBanTitle = (ban: VoiceBan, locale?: string): string => "Your voice chat is suspended" + (until(dateTime, ban, locale) || ". Roblox gives no end date.");
 
