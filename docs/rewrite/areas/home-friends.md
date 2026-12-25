@@ -731,6 +731,6 @@ New checks: the unticked privacy choice, "nobody's old minutes", a script's pres
 The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 Built: `home.friendsArrows` (`home/arrows.feature.ts`), `home.continueRefresh` (in `home/continue.feature.ts`: a fresh read on return, at most once a minute; no answer leaves the order as it is).
 - `home/privacybuttons.shared.ts` is the quick privacy of Home and of the top bar. A change in one shows in the other.
-- Arrows only in the one-row layout; they hide the scrollbar that `home.friendsWheel` shows.
+- The row holds whole tiles, a press is a full page (the kit's `pageRow`). Arrows only in the one-row layout; they hide the scrollbar that `home.friendsWheel` shows.
 - Test: `node test/home-friends/row-extras.browser.mjs`.
 - Only on real Roblox: if its row scrolls by itself or already has arrows, and if its recently-played list is up to date when you come back.

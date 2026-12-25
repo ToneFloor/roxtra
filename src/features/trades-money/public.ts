@@ -63,6 +63,10 @@ export const revenueView = (o: RevenueSource): HTMLElement => box("revenue", o);
 
 /** Which Plus discount to show to this viewer, or null. `looking`: see tierFor. */
 export const plusTier = async (ctx: Ctx, looking = false): Promise<Tier | null> => (await import("./page/tier")).tierFor(ctx, looking);
+/** The window with somebody's whole inventory or favorites: search, sort, categories. It opens at once and closes with `ctx`. */
+export const openInventory = async (...[ctx, o]: Parameters<typeof import("./inventory/panel")["openInventory"]>): Promise<unknown> => (await import("./inventory/panel")).openInventory(ctx, o);
+/** Somebody's Limiteds as Roblox lists them, or that they are private. Rejects when Roblox gave nothing at all. */
+export const limitedsOf = async (...a: Parameters<typeof import("./inventory/limiteds")["limiteds"]>): Promise<import("./inventory/limiteds").Limiteds> => (await import("./inventory/limiteds")).limiteds(...a);
 /** Rolimons' value and RAP of a player, or null when there is nothing to show. */
 export const rolimonsPlayer = (userId: number): Promise<RolimonsPlayer | null> => send(askPlayer, { userId }).catch(() => null);
 export { devexRate } from "./money/devex";

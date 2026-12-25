@@ -34,7 +34,15 @@ try {
     assert.ok(!pin || a.y >= pin.y + pin.height, "an arrow never lies on a pin");
     await p.hover(LIST); await shot(p, "arrows-dark");
     await next().click(); await back().waitFor(); await until(async () => await left() > 100, true, "moved");
-    for (let i = 0; i < 8 && await next().count(); i++) { await next().click().catch(() => {}); await p.waitForTimeout(500); }
+    /** Whole tiles in the row once it is still, how many are cut, and the last one's number. */
+    const tiles = () => p.$eval(LIST, async (l) => {
+      for (let same = 0, was = NaN; same < 12; await new Promise(requestAnimationFrame)) { same = l.scrollLeft === was ? same + 1 : 0; was = l.scrollLeft; }
+      const box = l.getBoundingClientRect(), all = [...l.children].map((c) => c.getBoundingClientRect()), whole = all.filter((c) => c.left >= box.left - 1 && c.right <= box.right + 1);
+      return { whole: whole.length, cut: all.filter((c) => c.right > box.left + 1 && c.left < box.right - 1).length - whole.length, last: all.indexOf(whole.at(-1)) + 1, of: all.length, free: Math.round(box.right - whole.at(-1).right) };
+    });
+    let now = await tiles(), presses = 1; const most = Math.ceil((now.of - now.whole) / now.whole);
+    for (; await next().count() && presses < 9; now = await tiles()) { assert.deepEqual([now.cut, now.free], [0, 0], "whole tiles fill the row"); await next().click(); presses++; await tiles(); await p.waitForTimeout(250); }
+    assert.deepEqual([now.cut, now.free, now.last, presses], [0, 0, now.of, most], "the last friend at the right edge, in the fewest presses");
     assert.equal(await next().count(), 0, "gone at the end"); await shot(p, "arrows-end-dark");
     await b.set({ "home.rows": "2" }); await until(() => p.locator("[data-rx-arrows]").count(), 0, "two rows have their own shape");
     await b.set({ "home.rows": "1" }); await until(() => p.locator("[data-rx-arrows]").count(), 1, "back");

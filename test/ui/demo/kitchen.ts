@@ -59,7 +59,7 @@ export function kitchen(host: HTMLElement): void {
   const sales: Sale[] = Array.from({ length: 400 }, (_, i) => ({ id: i, item: `Item ${i + 1}`, n: (i * 173) % 9000, day: `${1 + (i % 28)} Dec` }));
   const tableBox = h("div", { class: "vb", style: "padding:0" });
   tableBox.append(ui.table<Sale>({ label: "Sales", signal, scroller: tableBox, key: (s) => String(s.id), items: sales, columns: [{ label: "Item", width: "2fr", cell: (s) => s.item }, { label: "Day", cell: (s) => s.day }, { label: "Robux", num: true, sort: (a, b) => a.n - b.n, cell: (s) => s.n.toLocaleString("en") }] }).el);
-  const shelf = ui.shelf({ label: "Recently played", items: ["Tower Climb", "Night Shift", "Boat Race", "Sky Farm", "Deep Mine", "Gravity"].map((t) => { const c = ui.card({ label: t, body: [h("b", null, t), h("div", { class: "muted small" }, "Yesterday")] }); c.style.width = "150px"; return c; }) });
+  const shelf = ui.shelf({ label: "Recently played", items: ["Tower Climb", "Night Shift", "Boat Race", "Sky Farm", "Deep Mine", "Gravity"].map((t) => ui.card({ label: t, body: [h("b", null, t), h("div", { class: "muted small" }, "Yesterday")] })) });
   // lives in the page itself, like on a Roblox tile; the slot only shows it here
   const play = ui.tileButton({ icon: ui.iPlay, label: "Play", onPress() {} }).el, tile = h("div", { class: "tile" }, h("slot", { name: "tile" }));
   play.slot = "tile"; host.append(play);

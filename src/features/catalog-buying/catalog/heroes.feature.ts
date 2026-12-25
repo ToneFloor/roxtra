@@ -20,7 +20,7 @@ const CSS = `:host{display:block;padding:0 0 16px}:host([hidden]){display:none}
 .hero{box-sizing:border-box;display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;padding:16px}.back{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .words{position:relative;box-sizing:border-box;height:196px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px 16px;border-radius:var(--rx-r2);background:var(--rx-surface-1);overflow:hidden}
 .words h2,.words p,.one p{margin:0}.words h2,.words p{flex:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}.words p{-webkit-line-clamp:4}.many .words p{-webkit-line-clamp:2}
-.items{position:relative;min-width:0;align-self:center}.items article{box-sizing:border-box;width:128px;height:176px;padding:8px}.one{display:grid;gap:4px}.one p{height:20px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.items{position:relative;min-width:0;align-self:center}.items article{box-sizing:border-box;height:176px;padding:8px}.one{display:grid;gap:4px}.one p{height:20px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pic{height:108px;border-radius:var(--rx-r2);background:var(--rx-surface-2);overflow:hidden}.pic>img{display:block;width:100%;height:100%;object-fit:contain}
 .nav{position:absolute;left:24px;top:168px;display:flex;align-items:center;gap:8px}
 @media (max-width:700px){.stage{height:392px}.hero{grid-template-columns:minmax(0,1fr);grid-template-rows:168px 176px}.words{height:168px}.nav{top:140px}}`;
@@ -85,7 +85,7 @@ export const start: Start = async (ctx) => {
   function banner(u: Shown): HTMLElement {
     const el = h("section", { class: "hero" },
       h("div", { class: "words" }, h("h2", null, u.title), u.until ? badge(`Ends in ${remainingText(u.until - Date.now())}`) : null, u.text && h("p", { class: "muted" }, u.text)),
-      h("div", { class: "items" }, shelf({ label: u.title, items: u.items.map(({ ref, name, line }) => {
+      h("div", { class: "items" }, shelf({ label: u.title, width: 128, items: u.items.map(({ ref, name, line }) => {
         const pic = h("div", { class: "pic" }), said = name || "View item";
         pictureIn(pic, "", thumb(ctx, ref.type === "Bundle" ? "bundles/thumbnails" : "assets", ref.id));
         return card({ label: said, href: itemHref(ref, name), body: h("div", { class: "one" }, pic, h("p", { title: said }, said), h("p", { class: "small muted num" }, line)) });

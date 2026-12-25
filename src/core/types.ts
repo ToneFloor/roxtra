@@ -12,8 +12,8 @@ export type On = SettingId | { readonly id: SettingId; readonly not: SettingValu
 export type When = "now" | "dom" | "idle" | { readonly appears: string } | { readonly near: string } | { readonly hover: string } | { readonly message: string };
 
 export type Where = "before" | "after" | "first" | "last";
-/** Space kept free from the start for UI that arrives later. `ctx.slot` is the element to fill. */
-export type Slot = { readonly at: string; readonly where: Where; readonly height: number };
+/** Space kept free from the start for UI that arrives later. `ctx.slot` is the element to fill. `height`: px, or a CSS length. */
+export type Slot = { readonly at: string; readonly where: Where; readonly height: number | string };
 
 export type Feature = { readonly on: On | "always"; readonly pages: readonly PageName[] | "*"; readonly when: When; readonly slot?: Slot };
 export type Start = (ctx: Ctx) => void | Promise<void>;

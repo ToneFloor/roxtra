@@ -46,7 +46,7 @@ const COVERS: Record<Part, { gone?: readonly string[]; blur?: readonly string[] 
   ] },
   roxtra: { blur: [
     "#rx-spend > :not(.rx-pill)", "#rx-trades > :not(.rx-pill)", "#rx-friends > :not(.rx-pill)", // the pills open the panels
-    ".rx-stat[data-rx=friends]", ".rx-stat[data-rx=rolimons]", "#rx-about", ".rx-playtime-chip", ".rx-gx-funds",
+    ".rx-stat[data-rx=friends]", "[data-rx=rolimons]", "#rx-about", ".rx-playtime-chip", ".rx-gx-funds",
   ] },
 };
 
