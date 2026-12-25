@@ -38,7 +38,7 @@ After a manual install, reload Roxtra in `vivaldi://extensions` and reopen the p
 - `src/core/worker/updates.ts` restarts ROXTRA after a swap when nothing is going on: no open vault, no call running, no active Roblox tab.
 
 ## MCP bridge (local-only, owner-requested)
-- `scripts/mcp.mjs` with `scripts/tools/` and `scripts/oc/` is the MCP server on stdio and, with `--native <origin>`, the native messaging host `com.roxtra.roles`. 84 tools. `scripts/agent.mjs` reads a role report offline.
+- `scripts/mcp.mjs` with `scripts/tools/` and `scripts/oc/` is the MCP server on stdio and, with `--native <origin>`, the native messaging host `com.roxtra.roles`. 85 tools. `scripts/agent.mjs` reads a role report offline.
 - `scripts/install-mcp.ps1 -ExtensionId <id>` copies them and `node_modules/tweetnacl` to `%LOCALAPPDATA%\Roxtra\MCP`, writes `native-host.json` (allowed_origins = that extension ID) and registers the host for Chrome, Chromium and Vivaldi. The file names there are frozen: installed helpers and registered servers point at them.
 - The installed helper must match `scripts/`. After changes: `.\scripts\install-mcp.ps1 -ExtensionId EXTENSION_ID`, then `room-cli mcp restart roxtra`.
 - Extension side: `src/features/mcp/`. `gate.ts` is all that is always loaded; `worker/` holds the bridge, queue, login check, spending rule, log and cache; `groups/<name>/` is one tool group and loads with its first call. The worker reads the action lists in `scripts/tools/shared.mjs`, so both sides agree.

@@ -43,7 +43,7 @@ export const DEFS = [
   }), fileKind: () => "Image" },
 
   mixed(needs(live("roxtra_places", "exp.places",
-    'Place versions and contents. publish (Open Cloud key: file .rbxl/.rbxlx, versionType Saved (default, not live) or Published; the place must be in the universe), rollback (key with asset:write: versionNumber; same universe check), '
+    'Place versions and contents. publish (Open Cloud key: file .rbxl/.rbxlx, versionType Saved (default, not live) or Published; the place must be in the universe; a private test build can be played with roxtra_live), rollback (key with asset:write: versionNumber; same universe check), '
     + 'revert (cookie: versionNumber; give universeId to check the place is in it), instance_get, instance_children (instanceId, default root), instance_update (instance = engineInstance fields, updateMask; long: returns an operation), instance_operation (operationId). '
     + 'Key actions use a saved key (apiKeyId, or the first fitting key of the user or groupId). dryRun:true shows the request. Example {"action":"publish","universeId":123,"placeId":456,"file":"C:/game/main.rbxl","dryRun":true}.',
     obj({ action: action("publish", "revert", "rollback", "instance_get", "instance_children", "instance_update", "instance_operation"),

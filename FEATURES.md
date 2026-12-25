@@ -268,7 +268,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 
 ## Remote control from a chat (MCP)
 Off until you choose **Connect MCP** in the toolbar popup. It needs the [Windows helper](README.md#windows-setup-for-the-unpacked-vivaldi-extension) and works through your browser. Calls run without a question: only connect a chat you trust with your accounts.
-- ✅ 84 tools: accounts, communities and roles, raw Roblox requests, batches, Open Cloud keys, experiences and their numbers, uploads and listings, data stores, servers, bans, ads, trades, buying, payouts, friends, messages, avatar and outfits. `roxtra_help` lists them
+- ✅ 85 tools: accounts, communities and roles, raw Roblox requests, batches, Open Cloud keys, experiences and their numbers, uploads and listings, data stores, servers, bans, ads, trades, buying, payouts, friends, messages, avatar and outfits, and playing a private test build in the Roblox app (Windows, needs the separate program `live`). `roxtra_help` lists them
 - ✅ Dry run on writes that have it: shows the exact change and sends nothing. Purchases need the exact price you agreed to, and one with an unknown outcome is not repeated by itself
 - ✅ MCP activity in the popup: the last 100 calls with tool, target, result and an undo hint; Clear activity; Disconnect + revoke
 - ✅ Share with MCP on the Configure page's Roles tab: one comparison of two roles; the [offline reader](README.md#compare-roles-with-a-local-agent) works without any connection

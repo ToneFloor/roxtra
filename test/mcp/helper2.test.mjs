@@ -93,11 +93,12 @@ test("when the browser goes away in the middle of a call the chat hears that it 
   const d = body(await chat.next()); assert.equal(d.code, "aborted"); assert.match(d.error, /may still have run/); await host.next();
 });
 
-// The contract: names, texts and schemas as 0.8.0 had them. Role creation gained one optional argument (PLAN, decision 27), switching a paid private server on says that it needs the price, and a trade with a bundle that its value is not known (DECISIONS 59).
+// The contract: names, texts and schemas as 0.8.0 had them. Role creation gained one optional argument (PLAN, decision 27), switching a paid private server on says that it needs the price, and a trade with a bundle that its value is not known (DECISIONS 59). roxtra_live is new, and publish names it.
 test("tools/list is 0.8.0's, byte for byte", async () => {
   const list = async (file) => { const p = run([file]); let out = ""; p.stdout.on("data", (c) => { out += c; }); p.stdin.end('{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n'); await new Promise((r) => p.on("close", r)); return out; };
   const now = await list(join(dir, "mcp.mjs")), was = readFileSync("test/fixtures/tools-0.8.0.txt", "utf8");
-  assert.equal(now.replace(',"expectedPrice":{"type":"integer","minimum":0,"maximum":100000000}},"additionalProperties":false,"required":["groupId","name","rank"]', '},"additionalProperties":false,"required":["groupId","name","rank"]').replace("; turning a paid one on needs expectedPrice = its monthly price)", ")").replace("; totalValue null = unknown, as for any bundle)", ")"), was); assert.ok(was.length > 90_000);
+  const { DEFS: [added] } = await import("../../scripts/tools/live.mjs");
+  assert.equal(now.replace(JSON.stringify(added.tool) + ",", "").replace("; a private test build can be played with roxtra_live)", ")").replace(',"expectedPrice":{"type":"integer","minimum":0,"maximum":100000000}},"additionalProperties":false,"required":["groupId","name","rank"]', '},"additionalProperties":false,"required":["groupId","name","rank"]').replace("; turning a paid one on needs expectedPrice = its monthly price)", ")").replace("; totalValue null = unknown, as for any bundle)", ")"), was); assert.ok(was.length > 90_000);
 });
 // What the installer copies: nothing outside these folders, nothing from npm but tweetnacl.
 test("the helper imports only its own files, Node and tweetnacl", () => {

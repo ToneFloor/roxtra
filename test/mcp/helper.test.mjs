@@ -15,7 +15,7 @@ const { shareRequest } = await import("data:text/javascript;base64," + Buffer.fr
 const dir = mkdtempSync(join(tmpdir(), "rx-mcp-"));
 for (const f of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("scripts", f), join(dir, f));
 for (const d of ["tools", "oc"]) cpSync(join("scripts", d), join(dir, d), { recursive: true });
-const AREA_TOOLS = (await Promise.all(["create", "experience", "ops", "economy", "social"].map((a) => import(pathToFileURL(join("scripts", "tools", a + ".mjs")).href))))
+const AREA_TOOLS = (await Promise.all(["create", "experience", "ops", "economy", "social", "live"].map((a) => import(pathToFileURL(join("scripts", "tools", a + ".mjs")).href))))
   .flatMap((m) => m.DEFS.map((d) => d.tool.name));
 const MCP = join(dir, "mcp.mjs"), ROOT = join(dir, "roxtra-mcp");
 const reportFile = () => { const l = readdirSync(ROOT).find((n) => n.startsWith("link-")); return join(ROOT, l, "report.json"); };
