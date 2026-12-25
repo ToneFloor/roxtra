@@ -32,10 +32,12 @@ test("the start page shows settings that have a clip and a switch or a choice", 
   assert.equal(new Set(HIGHLIGHTS).size, HIGHLIGHTS.length);
   assert.deepEqual(HIGHLIGHTS.filter((id) => !clips.includes(id) || !["toggle", "select"].includes(by.get(id)?.type)), []);
 });
+/** Outside the page (a tab's icon, Windows' own notices) or nothing to see (speed). */
+const UNSEEN = ["theme.favicon", "notify.trades", "notify.messages", "perf.skipOffscreen"];
 test("every clip belongs to a setting, and every setting shows one: its own, or that of the setting it hangs on", () => {
   assert.deepEqual(clips.filter((id) => !by.has(id)), []);
   const shows = (s) => clips.includes(s.id) || (!!s.parent && shows(by.get(s.parent)));
-  assert.deepEqual(SETTINGS.filter((s) => !shows(s)).map((s) => s.id), []);
+  assert.deepEqual(SETTINGS.filter((s) => !shows(s)).map((s) => s.id).sort(), [...UNSEEN].sort());
   const { settings } = build(clips);
   assert.deepEqual(settings.filter((o) => o.clip).map((o) => o.id).sort(), [...clips].sort());
 });

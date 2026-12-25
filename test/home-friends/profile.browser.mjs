@@ -84,6 +84,13 @@ try {
     assert.deepEqual([log.includes("live status"), sentOnly(log)], [true, []], "asked again, and a new friend is not removed");
   });
 
+  await step("a label switched on later is looked up then", async () => {
+    await b.set({ "tags.star": false, "tags.staff": false }); await put(b, { "roxtra.tags.cache": {} });
+    const later = await b.page(`/users/${THEM}/profile`, profilePage(), routes), row = later.locator("#rx-tags");
+    await row.getByText("Family").waitFor(); assert.equal(await row.getByText("Video Star").count(), 0);
+    await b.set({ "tags.star": true }); await row.getByText("Video Star").waitFor({ timeout: 5000 }); await b.set({ "tags.staff": true }); await later.close();
+  });
+
   await step("your own profile has nothing to sort", async () => {
     const mine = await b.page(`/users/${ME}/profile`, profilePage(), { ...routes, [`https://users.roblox.com/v1/users/${ME}`]: { id: ME, name: "me", created: "2015-01-01T00:00:00Z", isBanned: false }, "https://groups.roblox.com/v1/users/*/groups/roles*": async () => { await new Promise((r) => setTimeout(r, 1000)); return { json: { data: [] } }; } });
     const line = mine.locator('#rx-tags'); await line.waitFor({ state: "attached" });

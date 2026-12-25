@@ -55,11 +55,12 @@ export const start: Start = async (ctx) => {
   };
   draw();
   if (me) onSaved(ctx, me, { cats(c) { cats = c; draw(); } });
-  ctx.watch(["tags.staff", "tags.star", "tags.banned", "tags.custom", "friends.categorize", "friends.titles"], draw);
-  await Promise.all([
+  const look = () => Promise.all([
     ctx.again(async () => { if ((await lookUp(ctx, [user], { groups: ctx.get("tags.staff") || ctx.get("tags.star"), account: ctx.get("tags.banned") ? "one" : null }, draw)).failed) throw new Error("no tags"); }),
     // whether you are friends decides if the title and Best friend can be set here. Roblox does not say it to visitors
     organize() ? ctx.again(() => profilePart(ctx, user, "UserProfileHeader").then((v) => { friend = parseHeaderRelation(v).friend === true; draw(); })) : null,
   ]);
+  ctx.watch(["tags.staff", "tags.star", "tags.banned", "tags.custom", "friends.categorize", "friends.titles"], () => { draw(); void look(); }); // what was off is not known yet
+  await look();
   if (!row.childElementCount) host.style.minHeight = "0"; // nothing to say and nothing to press: no empty line. A removed place would be put back
 };
