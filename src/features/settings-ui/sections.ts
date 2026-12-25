@@ -24,7 +24,7 @@ export const SECTIONS: readonly Section[] = [
     { title: "Tags beside names", hint: "Small labels that say who somebody is.", ids: "tags.profile tags.mutual tags.custom tags.verified tags.star tags.staff tags.new tags.veteran tags.banned" },
   ] },
   { key: "games", title: "Games", icon: "game", groups: [
-    { title: "Game page", hint: "More to see before you press Play.", ids: "games.overview games.liveStats games.friendsPlayed games.updatedAgo games.statTips games.trailer games.events games.topSongs games.quickOutfits" },
+    { title: "Game page", hint: "More to see before you press Play.", ids: "games.overview games.liveStats games.friendsPlayed games.updatedAgo games.statTips games.trailer games.events games.quickOutfits" },
     { title: "Playtime and spending", hint: "How long you played and what you paid.", ids: "playtime.track playtime.chip store.spent" },
     { title: "Badges and passes", hint: "Sort, filter and see what you still miss.", ids: "games.badges games.badgeQuota store.passes" },
     { title: "Charts and pictures", hint: "Find a game and start it right from its picture.", ids: "discover.quickPlay discover.tileButtons discover.likeRatio discover.chartTools discover.hide discover.playlists discover.roulette discover.simple games.paidPrice" },

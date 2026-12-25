@@ -40,13 +40,17 @@ try {
   await show(p, "catalog.quickBuy"); await fade("0.8"); await sw("catalog.quickBuy").click(); await p.waitForTimeout(400);
   assert.deepEqual(await stored(), { "peek.enabled": false }, "a faded panel changes nothing that acts on the account");
   await fade(""); await press(sw("catalog.quickBuy")); for (let i = 0; i < 50 && !("catalog.quickBuy" in await stored()); i++) await p.waitForTimeout(100);
-  assert.equal((await stored())["catalog.quickBuy"], false, "in plain sight it is a switch like any other"); await press(sw("catalog.quickBuy")); await p.waitForTimeout(400);
+  assert.equal((await stored())["catalog.quickBuy"], false, "in plain sight it is a switch like any other");
+  await press(p.locator("#nav-changed")); for (const back of [".gh .k-btn", "[data-id='catalog.quickBuy'] .k-btn"].map((x) => p.locator(".grp:has([data-id='catalog.quickBuy'])").locator(x).filter({ hasText: "Reset" }))) { await fade("0.8"); await back.click(); await p.waitForTimeout(500); }
+  assert.equal((await stored())["catalog.quickBuy"], false, "nor does a reset on a faded panel switch it on again"); await fade(""); await show(p, "catalog.quickBuy"); await press(sw("catalog.quickBuy")); await p.waitForTimeout(400);
   await show(p, "adv.customCss"); const css = row("adv.customCss").locator("textarea"); await css.click(); await fade("0.8"); await p.keyboard.type("a{}"); await p.waitForTimeout(800);
   assert.deepEqual([await css.inputValue(), "adv.customCss" in await stored()], ["", false], "nor does it take CSS"); await fade("");
 
   // one search for both
   await p.locator("#q").fill("privacy"); await p.locator("#site-results button").first().waitFor();
   assert.deepEqual(await p.locator("#site-results button").allTextContents(), ["Privacy & content restrictions"]);
+  await p.locator("#q").fill("zzzzqqq"); await p.getByText("No settings match").waitFor(); await p.waitForTimeout(500);
+  assert.equal(await p.locator("aside.stage h2, aside.stage video").count(), 0, "nothing found: no old preview beside it");
   await p.locator("#q").fill("quick buy"); await row("catalog.quickBuy").waitFor();
   await p.locator("#q").fill("time before a card opens"); await p.locator(".row.ctx[data-id='peek.enabled']").waitFor(); await p.waitForTimeout(500);
   assert.equal(await p.locator("aside.stage h2").textContent(), "Time before a card opens", "the big preview is about what was found, not about the grey row it hangs on");
@@ -67,6 +71,7 @@ try {
   // flipping the switch changes the content only
   await b.set({ "peek.enabled": true });
   const flat = await b.page("/my/account", ACCOUNT);
+  await flat.locator("#q").fill("quick buy"); await flat.locator("[data-id='catalog.quickBuy']").waitFor(); assert.equal(await flat.locator("#q").inputValue(), "quick buy", "a search typed before the panel is there opens it with the results"); await flat.locator("#q").fill("");
   await flat.locator("#roxtra").click(); await flat.locator("#root h1").waitFor();
   const looks = async (side, menu, title, content) => {
     await flat.locator(side).click(); await flat.locator(title).first().waitFor(); await flat.mouse.move(2, 700); await flat.waitForTimeout(500);

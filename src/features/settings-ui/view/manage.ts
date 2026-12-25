@@ -21,6 +21,8 @@ export type ManageEnv = {
   commit(patch: Patch, expected?: Patch): Promise<boolean>;
   offer(text: string, u: Undo): void;
   title(id: string): string;
+  /** On Roblox's page: this button takes a press in plain sight (row.ts). */
+  plain<C extends { el: HTMLElement }>(c: C): C;
 };
 const isFile = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const some = (n: number) => many(n, "setting");
@@ -117,13 +119,13 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
   }
 
   // ── reset ──
-  const reset = id("reset", button({ label: "Reset all settings", kind: "danger", onPress: async () => {
+  const reset = id("reset", e.plain(button({ label: "Reset all settings", kind: "danger", onPress: async () => {
     if (!await confirm({ signal: e.signal, title: "Reset all settings?", body: "Every setting, custom CSS included, goes back to its default. You can undo it right after.", confirm: "Reset", danger: true })) return;
     const cur = e.values(), plan = resetPlan(e.opts.map((o) => o.id), cur, e.defaults), last = cur["streamer.last"];
     try { await e.store.reset(); } catch { toast({ text: "Couldn't reset", kind: "bad" }); return; }
     const text = "All settings reset";
     if (plan) e.offer(text, last === undefined ? plan : { ...plan, undo: { ...plan.undo, "streamer.last": last } }); else toast({ text });
-  } }));
+  } })));
 
   const about = h("section", { class: "part", id: "about" }, h("h2", null, "About"), h("div", { class: "in" },
     h("p", null, h("b", null, `ROXTRA ${chrome.runtime.getManifest().version}`), " · License: GPL-3.0"),

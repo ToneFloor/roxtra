@@ -61,14 +61,14 @@ async function setup(page) {
 
 try {
   // ── off: nothing from the overview ──
-  await setSettings({ "games.overview": false, "games.liveStats": false, "games.topSongs": false, "games.updatedAgo": false, "games.statTips": false });
+  await setSettings({ "games.overview": false, "games.liveStats": false, "games.updatedAgo": false, "games.statTips": false });
   let page = await ctx.newPage(); await setup(page);
   await page.goto(GAME, { waitUntil: "domcontentloaded" }); await page.waitForTimeout(3000);
   check("off: no strip, no live stat, no games read", await page.evaluate(() => !document.getElementById("rx-ov") && !document.querySelector(".rx-live")) && gamesCalls === 0, String(gamesCalls));
   await page.close();
 
   // ── on ──
-  await setSettings({ "games.overview": true, "games.liveStats": true, "games.creatorMore": true, "games.topSongs": true, "games.badgeTab": true, "games.tabOrder": true, "servers.randomButton": true });
+  await setSettings({ "games.overview": true, "games.liveStats": true, "games.creatorMore": true, "games.badgeTab": true, "games.tabOrder": true, "servers.randomButton": true });
   page = await ctx.newPage(); await setup(page);
   await page.addInitScript(() => { try { if (!sessionStorage.getItem("rx.ov.sp.4242")) sessionStorage.setItem("rx.ov.sp.4242", JSON.stringify([[Date.now() - 120_000, 12000]])); localStorage.setItem("rx.gameTabOrder", JSON.stringify(["tab-game-instances", "tab-about"])); } catch {} });
   gamesCalls = 0;
@@ -120,16 +120,12 @@ try {
   check("sparkline: drawn from the session's samples", /^M2\.0 \d.*L38\.0/.test(spark), spark);
   await page.click("#rx-ov-more");
 
-  // creator row + songs: only once scrolled to
-  // the songs are in a shadow root: Playwright's own selectors see it, document.querySelector does not
-  const before = [await page.locator("#rx-ovm a").count(), await page.locator("#rx-songs a").count()];
-  for (const slot of ["songs", "studio"]) await page.evaluate((s) => document.querySelector(`[data-rx-slot="games/${s}"]`)?.scrollIntoView(), slot);
+  // creator row: only once scrolled to
+  const before = await page.locator("#rx-ovm a").count();
+  await page.evaluate(() => document.querySelector(`[data-rx-slot="games/studio"]`)?.scrollIntoView());
   await page.waitForSelector("#rx-ovm a", { timeout: 10000 }).catch(() => {});
-  await page.waitForSelector("#rx-songs a", { timeout: 10000 }).catch(() => {});
-  const C = { games: await page.locator("#rx-ovm .game-card-name").allTextContents(), h: await page.locator("#rx-ovm h3").textContent({ timeout: 1000 }).catch(() => ""),
-    songs: await page.locator("#rx-songs article").evaluateAll((all) => all.map((c) => c.querySelector("b").textContent + "|" + (c.querySelector("small.num")?.textContent ?? "") + "|" + c.querySelector("a").getAttribute("href"))) };
-  check("creator row: lazy, other games by visits", before[0] === 0 && C.h === "More from Mock Studio" && C.games.join() === "Sequel,Spin-off", JSON.stringify({ before, C }));
-  check("top songs: lazy, title, length, link", before[1] === 0 && C.songs[0] === "Song A|3:57|https://www.roblox.com/music/900" && C.songs.length === 2, JSON.stringify(C.songs));
+  const C = { games: await page.locator("#rx-ovm .game-card-name").allTextContents(), h: await page.locator("#rx-ovm h3").textContent({ timeout: 1000 }).catch(() => "") };
+  check("creator row: lazy, other games by visits", before === 0 && C.h === "More from Mock Studio" && C.games.join() === "Sequel,Spin-off", JSON.stringify({ before, C }));
 
   // badges tab: the About pane shows only the badge list
   await page.evaluate(() => scrollTo(0, 0));

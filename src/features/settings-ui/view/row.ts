@@ -38,8 +38,9 @@ export type Row = Pick<Control, "draw" | "calm" | "drop"> & {
 /** What an empty text box shows. These two hold many lines, the others one name or one address. */
 const HINT: Readonly<Record<string, string>> = { "adv.customCss": "/* your css */", "home.greetingMine": "One per line, e.g. {time}, {name}! Ready to play?" };
 
-/** What changes the account, and custom CSS: on Roblox's page only a press in plain sight counts, where the kit is happy with half. A page could fade this row out under a picture of its own. */
-function plain(c: Control): Control {
+/** What changes the account, custom CSS, and every reset (it can switch such a setting back on): on Roblox's page only a press in plain sight counts, where the kit is
+ *  happy with half. A page could fade this out under a picture of its own. */
+export function plain<C extends { el: HTMLElement }>(c: C): C {
   for (const type of ["click", "keydown", "beforeinput"]) c.el.addEventListener(type, (e) => { if (!real(e, 0.95)) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true });
   return c;
 }
@@ -149,7 +150,7 @@ export function makeRow(o: Opt, depth: number, options: number, env: RowEnv): Ro
     },
     folded(open) { if (fold) { fold.hidden = open === null; fold.setAttribute("aria-expanded", String(!!open)); } },
     resettable(on) {
-      if (on && !back) { back = button({ label: "Reset", kind: "quiet", size: "s", onPress: () => env.reset(o.id) }).el; back.setAttribute("aria-label", `Reset ${o.title}`); ctl.prepend(back); }
+      if (on && !back) { const b = button({ label: "Reset", kind: "quiet", size: "s", onPress: () => env.reset(o.id) }); back = (env.inRoblox ? plain(b) : b).el; back.setAttribute("aria-label", `Reset ${o.title}`); ctl.prepend(back); }
       if (back) back.hidden = !on;
     },
     focus: () => field.focus({ preventScroll: true }),

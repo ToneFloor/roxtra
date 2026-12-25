@@ -38,7 +38,7 @@ export default {
   // Friends
   "account.bulkUnblock": { title: "Unblock several people", short: "Select people to unblock together from the Privacy page.", does: "Removes blocks" },
   // Profiles
-  "profileExtras.enabled": { title: "More profile details", short: "Add what a player is worth, friendship history, private notes and creator stats to profiles." },
+  "profileExtras.enabled": { title: "More profile details", short: "Add friendship history, private notes and creator stats to profiles." },
   "profileExtras.friends": { title: "Friendship history", short: "See how long you’ve been friends and who you both know." },
   "profileExtras.notes": { title: "Private profile notes", short: "Write a note under More on a player’s profile. It stays in this browser." },
   "profileExtras.creator": { title: "Players in this creator’s games", short: "See how many people are playing this creator’s games right now under More." },

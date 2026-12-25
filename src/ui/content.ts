@@ -149,6 +149,7 @@ export const pageRow: PageRow = (row, { width, gap, arrow, end, ahead = 2, signa
     if (x + w * ahead > all) end?.();
   };
   row.addEventListener("scroll", look, { passive: true, signal });
+  for (const by of ["wheel", "pointerdown", "keydown"]) row.addEventListener(by, () => { until = 0; }, { passive: true, signal }); // moved by hand: the next press counts from there
   row.addEventListener("click", (e) => { if (e.detail > 1) e.preventDefault(); }, { capture: true, signal }); // one quick press too many, as the arrow goes: not a click on the card under it
   const size = new ResizeObserver(() => { if (row.clientWidth) row.style.setProperty("--n", String(Math.max(1, Math.round((row.clientWidth + gap) / (width + gap))))); look(); });
   size.observe(row); signal?.addEventListener("abort", () => size.disconnect());

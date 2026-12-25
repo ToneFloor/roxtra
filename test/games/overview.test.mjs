@@ -102,8 +102,3 @@ test("hiddenBadges: earned in this experience's places, not listed", () => {
   assert.deepEqual(M.hiddenBadges([null, "x", { id: "6", awarder: { id: "100" } }, { id: 7, awarder: { id: 100, type: "User" } }], [], places), [{ id: 6, name: "Badge 6", enabled: true }], "odd rows are passed over, and only a place gives badges");
 });
 
-test("songTime", () => {
-  assert.equal(M.songTime(200), "3:20");
-  assert.equal(M.songTime(60), "1:00");
-  assert.equal(M.songTime(5), "0:05");
-});

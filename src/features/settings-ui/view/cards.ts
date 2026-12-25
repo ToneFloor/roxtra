@@ -5,7 +5,7 @@ import { isChanged, order, type More, type Opt, type Values } from "../model";
 import { addressOf, SECTIONS, type Group, type Section } from "../sections";
 import { button, collapse, h } from "./kit";
 import { blocked, foundText, type Picked } from "./pick";
-import { makeRow, type Row, type RowEnv } from "./row";
+import { makeRow, plain, type Row, type RowEnv } from "./row";
 
 /** As many lines a group shows. One or two more are not worth a button. */
 const LINES = 7;
@@ -36,6 +36,7 @@ export function makeCards(all: readonly Opt[], map: ReadonlyMap<string, Opt>, en
     const more = button({ label: `${n} more`, icon: iDown, kind: "quiet", size: "s", onPress: () => { const on = !whole.delete(card); if (on) { whole.add(card); card.draw(null); rest.hidden = true; } more.el.setAttribute("aria-expanded", String(on)); more.set({ label: on ? "Show fewer" : `${n} more` }); void collapse(rest, on); } });
     more.el.classList.add("rest-b"); more.el.setAttribute("aria-expanded", "false"); more.el.hidden = !n;
     const reset = button({ label: "Reset group", kind: "quiet", size: "s", onPress: () => env.resetGroup(card) });
+    if (env.inRoblox) plain(reset);
     reset.el.setAttribute("aria-label", `Reset the ${group.title} group to its defaults`);
     items.forEach((x, i) => { const into = n && i >= LINES ? rest : first; into.append(document.createComment(x.o.id), x.box); });
     const card: Card & { draw(f: Found | null): string[] } = {

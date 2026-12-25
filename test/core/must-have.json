@@ -90,7 +90,6 @@
    "#rx-pastevents",
    "#rx-quick-chev",
    "#rx-quick-rand",
-   "#rx-songs",
    ".rx-alt-btn",
    ".rx-badge-earned",
    ".rx-badge-progress",
@@ -102,7 +101,6 @@
    "slot games/badges",
    "slot games/events",
    "slot games/overview",
-   "slot games/songs",
    "slot games/studio"
   ],
   "store": [

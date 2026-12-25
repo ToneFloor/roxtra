@@ -2,7 +2,7 @@
 // shortcut: what was played stays in memory. Fine for a few minutes of video, drop old parts if trailers get longer than that.
 import { passes } from "../../core/again";
 import { download, read, sleep, type Life } from "../../core/net";
-import { bestStream, fileOf, parts, type Trailer } from "./logic/media";
+import { bestStream, fileBody, fileOf, parts, type Trailer } from "./logic/media";
 
 const TYPE = 'video/webm; codecs="vp9,opus"';
 const AHEAD = 20; // seconds: the two repeats of a lost file wait 2 s together, so there is room for them and a slow line; and who closes early has loaded little for nothing
@@ -29,7 +29,7 @@ export async function play(life: Life, video: HTMLVideoElement, t: Trailer): Pro
 
 async function filesOf(life: Life, id: number, assetType: Trailer["type"]): Promise<string[]> {
   const text = async (url: string) => new TextDecoder().decode(await get(life, url, LIST));
-  const master = await read(life, "https://assetdelivery.roblox.com/v1/assets/batch", { body: [{ assetId: id, assetType, requestId: "0" }], retry: false, parse: fileOf });
+  const master = await read(life, "https://assetdelivery.roblox.com/v1/assets/batch", { body: fileBody(id, assetType), retry: false, parse: fileOf });
   const stream = bestStream(await text(master), master), files = stream ? parts(await text(stream), stream) : [];
   if (!files.length) throw new Error("No video in the answer");
   return files;

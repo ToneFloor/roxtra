@@ -72,7 +72,10 @@ export function normalizeGame(v: unknown, universeId: number): RestrictedGame | 
     rootPlaceId: posInt(o["rootPlaceId"]), maxPlayers: count(o["maxPlayers"]), price: count(o["price"]) || null, genre: str(o["genre_l1"]) || str(o["genre"]) || null,
   };
 }
+/** The ones whose name says nothing to a player. */
+const SAID: Readonly<Record<string, string>> = { UniverseRootPlaceIsPrivate: "Private", InsufficientPermissionFriendsOnly: "Friends only", InsufficientPermissionGroupOnly: "Community members only", GameUnapproved: "Not approved by Roblox", UnplayableOtherReason: "Can't be played" };
 export function humanizeStatus(raw: unknown): string | null {
+  if (Object.hasOwn(SAID, str(raw))) return SAID[str(raw)]!;
   const said = split(str(raw).replace(/^ContextualPlayability/, "")).toLowerCase();
   return !said || said === "playable" ? null : said[0]!.toUpperCase() + said.slice(1);
 }

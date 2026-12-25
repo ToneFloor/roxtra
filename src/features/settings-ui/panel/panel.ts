@@ -46,7 +46,6 @@ export async function mountPanel(view: HTMLElement, site: Site): Promise<App> {
       if (had) (found.find((b) => b.dataset["route"] === had) ?? { focus: site.search.focus }).focus({ preventScroll: true });
       return found.length;
     }
-    if (site.search.get()) app.search();
     view.replaceChildren(host);
     void enter(box, { from: "fade" });
     return app;

@@ -5,6 +5,7 @@ import { iHistory, iSearch } from "../../../ui/icons";
 import * as kit from "./kit";
 import { button, emptyState, enter, enterAll, failed, h, isStill, reorder, toast, undoable } from "./kit";
 import { pick } from "./pick";
+import { plain } from "./row";
 import { isChanged, type Opt, type Value, type Values } from "../model";
 import { createSaves, resetPlan, undoOf, type Patch, type Undo } from "../save";
 import { tokens } from "../search";
@@ -172,7 +173,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
   let managed: { sync(): void; about(): void } | null = null;
   const openManage = once(async () => {
     const m = await loadManage();
-    if (!signal.aborted) managed = m.mountManage(kit, { box: manage, signal, opts: all, store, friends: o.friends, values, defaults, apply, commit: saves.commit, offer: offerUndo, title: (id: string) => map.get(id)?.title ?? id, open: o.open });
+    if (!signal.aborted) managed = m.mountManage(kit, { box: manage, signal, opts: all, store, friends: o.friends, values, defaults, apply, commit: saves.commit, offer: offerUndo, title: (id: string) => map.get(id)?.title ?? id, open: o.open, plain: (c) => inRoblox ? plain(c) : c });
   });
   let opening: Promise<void> | null = null;
   const openThemes = (at: Card): Promise<void> => opening ??= (async () => {
@@ -207,9 +208,10 @@ export async function mountApp(o: AppOptions): Promise<App> {
     destroy() { openUndo?.(); },
   };
   o.box.append(shell);
+  const asked = o.search.get(); // typed before this was here, or in the address: go() empties the box
   api.go(o.start, true);
   draw();
-  if (o.search.get()) api.search();
+  if (asked) { o.search.set(asked); api.search(); }
   signal.addEventListener("abort", store.watch((v) => saves.arrived(v)), { once: true });
   signal.addEventListener("abort", () => api.destroy(), { once: true });
   shell.classList.add("ready");

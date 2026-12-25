@@ -39,6 +39,7 @@ try {
   await p.keyboard.press("/"); await p.keyboard.type("night"); await p.waitForTimeout(400);
   assert.ok(await p.locator('[data-id="theme.amoled"]').isVisible()); assert.match(await p.locator("#status").textContent(), /match/);
   await p.keyboard.press("Escape"); assert.equal(await p.locator("#q").inputValue(), "");
+  const asked = await open("options.html?q=night"); await asked.locator('[data-id="theme.amoled"]').waitFor(); assert.equal(await asked.locator("#q").inputValue(), "night", "a search in the address is there when the page opens"); await asked.close();
 
   // what is folded away is still there: every setting has its row in one of the sections
   const ids = new Set(), here = () => p.locator(".row").evaluateAll((l) => l.filter((r) => r.checkVisibility()).map((r) => r.dataset.id));

@@ -9,9 +9,10 @@ const B = BODY, BB = B + B.slice(4);
 
 const BUTTONS = ".btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.btn-growth-md";
 // Seen in Roblox's own page scripts (2026-12-22): the three containers, phoneUpsell and phone-upsell. Of the app banner only the height variable --top-app-banner-height
-// was seen, so its names are guesses, and so is premium-upsell. A wrong one hides nothing.
-const UPSELLS = "#verificationUpsell-container,#phoneVerificationUpsell-container,#contactMethodPrompt-container,#top-app-banner,.premium-upsell,[id*=phoneUpsell i],[id*=phone-upsell i],[class*=phone-upsell i]," +
-  "[class*=phoneUpsell i],[data-testid*=phone-upsell i],#desktop-app-banner,.desktop-app-banner,[id*=app-banner i],[class*=app-banner i],[data-testid*=desktop-app-banner i]";
+// was seen, so its names are guesses, and so is premium-upsell. A wrong one hides nothing. On the account settings the same containers are the dialogs behind
+// "add a phone number" and "add an email", which somebody asked for: there they stay.
+const UPSELLS = "body:not(:has(#settings-container)) :is(#verificationUpsell-container,#phoneVerificationUpsell-container,#contactMethodPrompt-container,#top-app-banner,.premium-upsell,[id*=phoneUpsell i],[id*=phone-upsell i],[class*=phone-upsell i]," +
+  "[class*=phoneUpsell i],[data-testid*=phone-upsell i]),#desktop-app-banner,.desktop-app-banner,[id*=app-banner i],[class*=app-banner i],[data-testid*=desktop-app-banner i]";
 /** The campaign picture under Gift Cards. Its link is the only one in the menu with nothing but the class "flex" (2026-12-17). */
 const PROMO = `${MENU} li>a[class=flex],${MENU} li>a>img.width-full.radius-medium`;
 /** Roblox Plus: the link at once, its row (and the gap) through the tag from nav/plus.feature.ts. */

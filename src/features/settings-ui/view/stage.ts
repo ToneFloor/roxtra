@@ -56,7 +56,7 @@ export function makeStage({ box, root, list, signal, map, row }: Env): Stage {
     active = id;
     row(id)?.classList.add("on");
     const o = map.get(id);
-    if (!o) return;
+    if (!o) { playing = ""; void swap(screen, null); void swap(text, null); return; } // nothing found, or no room: no old picture beside it
     const next = clipOf(o, map);
     if (next !== playing) {
       playing = next;

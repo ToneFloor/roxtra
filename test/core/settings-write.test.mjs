@@ -91,10 +91,22 @@ test("migration: the same result as 0.8.0 for every old state, and a second run 
     const run = async (migrate) => { fakeChrome({ local: structuredClone(start) }); await migrate(); return globalThis.chrome.storage.local.data; };
     const old = await import("../fixtures/old-0.8.0.mjs"), neu = await load("core/settings/write.ts");
     const a = await run(old.migrateSettings), b = await run(neu.migrateSettings);
+    // new in 1.2.0: the worth card stands on its own, off for who had "More profile details" off
+    a["roxtra.settingsMigrated"] = [...(a["roxtra.settingsMigrated"] === 1 ? odd.slice(0, 1) : a["roxtra.settingsMigrated"]), "profile.rolimons"];
+    if (a[KEY]?.["profileExtras.enabled"] === false) a[KEY]["profile.rolimons"] = false;
     assert.deepEqual(b, a, JSON.stringify(start));
     const once = structuredClone(b); await neu.migrateSettings();
     assert.deepEqual(globalThis.chrome.storage.local.data, once);
   }
+});
+
+test("the worth card stays off for who had the profile details off, and is theirs to switch on after", async () => {
+  const { migrateSettings } = await load("core/settings/write.ts"), local = (s) => { fakeChrome({ local: { [KEY]: s } }); return globalThis.chrome.storage.local.data; };
+  for (const [had, want] of [[{ "profileExtras.enabled": false }, false], [{ "profileExtras.enabled": false, "profile.rolimons": true }, false], [{ "profileExtras.enabled": true }, undefined], [{ "peek.delay": 500 }, undefined], [{ "profile.rolimons": false }, false]]) {
+    const d = local(had); await migrateSettings(); assert.equal(d[KEY]["profile.rolimons"], want, JSON.stringify(had));
+  }
+  const d = local({ "profileExtras.enabled": false }); await migrateSettings(); d[KEY] = { ...d[KEY], "profile.rolimons": true }; await migrateSettings();
+  assert.equal(d[KEY]["profile.rolimons"], true);
 });
 
 test("streamer mode hides the same things as 0.8.0, and in Recording every amount too", async () => {

@@ -47,6 +47,8 @@ await run("rows", { "profile.limiteds": false }, async (b, check, part) => {
       const f = await look(row); check("friends: whole tiles to the last one", fine(f) && f.of === 30 && f.first + f.whole === 30, f);
       const wear = page.locator("#rx-wear .rx-wr-row"); await wear.hover();
       for (const [by, card] of [[110, 1], [110, 2], [-200, 1]]) { await page.mouse.wheel(by, 0); const w = await look(wear); check(`the wheel by ${by} ends on a card`, fine(w) && Math.abs(w.first - card) <= 1, w); }
+      await wear.evaluate((r) => r.scrollTo({ left: 0, behavior: "instant" })); await look(wear); await page.locator("#rx-wear .rx-next").click(); await wear.hover(); await page.mouse.wheel(-4000, 0); // back by hand within the second
+      await page.waitForTimeout(250); await page.locator("#rx-wear .rx-next").click(); { const w = await look(wear); check("back by hand, then the arrow: the next page, none skipped", fine(w) && w.first === w.whole, w); }
       await page.locator("#rx-wear .rx-next").click(); await look(wear); await page.setViewportSize({ width: 800, height: 900 }); await page.waitForTimeout(400); const w = await look(wear); check("another width: still whole cards", fine(w), w);
     }
     await page.close();
