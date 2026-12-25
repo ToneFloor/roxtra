@@ -16,8 +16,9 @@ export function film(id: string, label: string, auto: boolean, press?: () => voi
   const play = () => { left = TIMES; v.currentTime = 0; void v.play().catch(() => {}); }, stop = () => { left = 0; v.pause(); last(); };
   v.addEventListener("ended", () => { if (--left > 0 && v.isConnected) void v.play().catch(() => {}); });
   v.addEventListener("loadedmetadata", () => { if (auto && !isStill()) play(); else last(); }, { once: true });
-  const ready = new Promise<void>((go) => { v.addEventListener("loadeddata", () => go(), { once: true }); v.addEventListener("error", () => go(), { once: true }); setTimeout(go, 600); });
-  return { el: h("button", { type: "button", class: "film", "aria-label": label, onclick: press ?? play }, v), play, stop, ready };
+  const el = h("button", { type: "button", class: "film", "aria-label": label, onclick: press ?? play }, v);
+  const ready = new Promise<void>((go) => { v.addEventListener("loadeddata", () => go(), { once: true }); v.addEventListener("error", () => { el.hidden = true; go(); }, { once: true }); setTimeout(go, 600); });
+  return { el, play, stop, ready };
 }
 
 /** The setting whose clip shows this one: itself, or what it hangs on. */
