@@ -69,15 +69,19 @@ try {
     await row("Your theme pack or look keeps this browser dark").waitFor();
     await b.worker.evaluate(() => chrome.storage.local.remove("roxtra.themeCss"));
   });
-  await step("the login page: a reminder above the form, which does not move when it fills", async () => {
+  await step("the login page: a reminder in the card, which stays where and as wide as Roblox has it", async () => {
     await p.close();
-    const LOGIN = barPage({ signedIn: false, content: `<div id="react-login-web-app" class="login-container"><div id="login-base" class="login-base-container" style="width:400px;margin:0 auto"><div class="section-content login-section" style="width:271px;margin:0 auto;background:#272930;padding:12px"><h1>Login to Roblox</h1><input id="login-username"></div></div></div>` });
+    // the layers of the real page (looked at signed out, 2026-12-25): a row around the card, so a note beside it pushes the card away
+    const LOGIN = barPage({ signedIn: false, content: `<div id="react-login-web-app" class="login-container"><div id="background-image" style="display:flex;justify-content:center;align-items:center;height:700px"><div class="login-content-wrapper" style="display:flex;flex-direction:column"><div id="login-base" class="login-base-container" style="display:flex;align-items:center"><div class="section-content login-section" style="max-width:400px;background:#272930;padding:15px"><h1 class="login-header" style="text-align:center">Login to Roblox</h1><div id="login-form"><input id="login-username" style="width:332px;box-sizing:border-box"></div></div></div></div></div></div>` });
     p = await b.page("/login", LOGIN, routes);
-    const note = p.locator('[data-rx-slot="accounts/notice"]'), form = p.locator(".login-section");
+    const note = p.locator('[data-rx-slot="accounts/notice"]');
     await note.getByText("Is this www.roblox.com?").waitFor();
-    const [n, f] = [await note.boundingBox(), await form.boundingBox()];
-    assert.ok(Math.abs(n.height - 96) < 1 && n.y + n.height <= f.y + 1, `the space kept free fits: ${JSON.stringify([n, f])}`);
+    const [n, card, form, row] = await Promise.all([note, p.locator(".login-section"), p.locator("#login-form"), p.locator("#background-image")].map((x) => x.boundingBox())), all = JSON.stringify([n, card, form, row]);
+    assert.ok(Math.abs(card.width - 362) < 1 && Math.abs(card.x + card.width / 2 - row.x - row.width / 2) < 1, `the card is moved or wider: ${all}`);
+    assert.ok(Math.abs(n.width - 332) < 1 && n.y > card.y && Math.abs(n.y + n.height - form.y) < 1, `the note isn't between heading and form: ${all}`); assert.ok(Math.abs(n.height - 68) < 1, `more than the space kept free: ${all}`);
     await shot(p, "login-dark");
+    await p.close(); p = await b.page("/login", LOGIN.replace('class="login-header"', 'id="login-foundation-heading"'), routes); // the other design Roblox shows
+    await p.locator('.login-section > [data-rx-slot="accounts/notice"]').getByText("Is this www.roblox.com?").waitFor();
   });
   await step("appear offline: off sends as always; asked first; then only that one address stops", async () => {
     await p.close(); p = await b.page("/charts", barPage(), routes);

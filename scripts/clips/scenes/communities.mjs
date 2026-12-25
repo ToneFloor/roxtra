@@ -191,7 +191,7 @@ export default {
   "account.trustedCreator": { page: "/my/account", answers: ACCOUNT, see: "#rx-account-info", wide: 760, settings: { "account.firstAccount": true }, play: offOn },
   "account.themeSwitcher": { page: "/my/account", answers: ACCOUNT, see: "#rx-account-info", wide: 860, settings: { "account.firstAccount": false, "account.trustedCreator": false, "account.themeSwitcher": true }, off: false, async before(s) { await signedIn(s); },
     async play(s) { await s.wait(500); await s.click(s.page.getByText("Light", { exact: true }).last(), 600); await s.wait(600); await s.click(s.page.getByRole("button", { name: "Use Light" }), 600); await s.wait(1300); } },
-  "ui.loginNotice": { page: "/home", see: "#login-base", wide: 640, async before(s) { await other(s, "https://www.roblox.com/login", (await download("https://www.roblox.com/login")).body.toString("utf8")); await s.page.locator("#login-base").waitFor({ timeout: 9000 }); await s.wait(1500); }, play: offOn },
+  "ui.loginNotice": { page: "/home", see: "#login-base h1", wide: 640, async before(s) { await other(s, "https://www.roblox.com/login", (await download("https://www.roblox.com/login")).body.toString("utf8")); await s.page.locator("#login-base").waitFor({ timeout: 9000 }); await s.wait(1500); }, play: offOn },
 
   "presence.offline": { page: "/home", see: { x: 270, y: 150, width: 900, height: 560 }, wide: 900, async before(s) { await signedIn(s); }, offPatch: { "presence.offline": false, "presence.studio": false },
     async play(s) { await s.wait(800); await s.on(); await s.wait(1200); await s.click(s.page.getByRole("button", { name: "Appear offline" }), 600); await s.wait(1900); } },
