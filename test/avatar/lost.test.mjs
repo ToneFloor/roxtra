@@ -32,7 +32,7 @@ async function outage() {
   all.down = true; await count(() => { press(); press(); press(); }); await count(goOn); await count(goOn); all.down = false; await count(goOn); await count(goOn); return steps;
 }
 test("avatar tools: in an outage only the newest press goes on asking, and the rules are asked for in one line", async () => {
-  const { makeDesk } = await load(`${AV}/tools/desk.ts`, { stub: { [`${AV}/api/avatar.shared`]: api, [`${AV}/classic/page.shared`]: touch } }), desk = makeDesk({ again }, 5, () => {});
+  const { makeDesk } = await load(`${AV}/tools/desk.ts`, { stub: { [`${AV}/api/avatar.shared`]: api, [`${AV}/classic/page.shared`]: touch } }), desk = makeDesk({ watch() {}, again }, 5, () => {});
   await desk.load(); assert.deepEqual(await outage(), [[3, 4], [1, 2], [1, 2], [1, 2], [0, 0]], "the rules are read with the avatar, and once more in a line of their own"); assert.equal(desk.look.n, all.reads);
 });
 test("staged editor: in an outage only the newest press goes on asking", async () => {
@@ -41,12 +41,12 @@ test("staged editor: in an outage only the newest press goes on asking", async (
   const { open } = await load(`${AV}/staged/editor.ts`, { stub: { [`${AV}/api/avatar.shared`]: api, [`${AV}/classic/page.shared`]: touch, "ui": `${part} mount = () => ({ box: el() });`, [`${AV}/api/items.shared`]: "export const findItems = 0;", [`${AV}/classic/advancedPanel.shared`]: `${part} reporter = () => ({ el: el(), say() {} });`,
     [`${AV}/look/recent`]: "export const tabIcon = 0;", [`${AV}/view.shared`]: `export const VIEW_CSS = "";`, [`${AV}/staged/tabicons`]: `export const TAB_CSS = "";`, [`${AV}/staged/state`]: "export const makeStage = () => ({ draft: [], watch() {}, take: (l) => { taken.push(l.n); }, dirty: () => false });",
     [`${AV}/staged/model`]: `${part} MODEL_CSS = "", makeModel = () => ({ el: el() });`, [`${AV}/staged/bar`]: `${part} makeBar = el, keys = () => {};`, ...Object.fromEntries(["adjust:makeAdjust", "recent:makeRecent", "wearing:makeWearing"].map((x) => x.split(":")).map(([f, name]) => [`${AV}/staged/${f}`, `${part} ${name} = el;`])) } });
-  assert.equal(await open({ signal: new AbortController().signal, slot, get: () => false, find: async () => line, undo() {}, style() {}, place() {}, each() {}, on() {}, after: () => () => {}, again }), true);
+  assert.equal(await open({ signal: new AbortController().signal, slot, get: () => false, find: async () => line, undo() {}, watch() {}, style() {}, place() {}, each() {}, on() {}, after: () => () => {}, again }), true);
   assert.deepEqual(await outage(), [[3, 0], [1, 0], [1, 0], [1, 0], [0, 0]]); assert.deepEqual(taken, [all.reads]);
 });
 
 test("avatar tools: what is changed while a plan or a body is saved is not sent, and stays for the next time", async () => {
-  const hat = (id) => ({ id, name: `Hat ${id}`, assetType: { id: 8, name: "Hat" } }), look = globalThis.look = { type: "R15", assets: [hat(1)], colors: null, scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 } }, press = globalThis.press = {}, life = { signal: new AbortController().signal, get: () => 20, again };
+  const hat = (id) => ({ id, name: `Hat ${id}`, assetType: { id: 8, name: "Hat" } }), look = globalThis.look = { type: "R15", assets: [hat(1)], colors: null, scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 } }, press = globalThis.press = {}, life = { signal: new AbortController().signal, get: () => 20, watch() {}, again };
   const { makeDesk, plan, body } = await load(null, { code: `export { makeDesk } from "./${AV}/tools/desk"; export { pane as plan } from "./${AV}/tools/pane-plan"; export { pane as body } from "./${AV}/tools/pane-body";`, stub: {
     [`${AV}/api/avatar.shared`]: `export * from "./${AV}/look/plan"; export const COLOR_LABEL = {}, onWorn = () => {}, getOutfit = 0, outfitPage = 0, wornNow = async () => look, getRules = async () => ({});`, [`${AV}/classic/page.shared`]: "export const onTouched = () => {}, redraw = () => {};", [`${AV}/view.shared`]: "export const failed = 0;", [`${AV}/tools/preview`]: "export const preview = () => null;",
     [`${AV}/ask.shared`]: `export const toneOf = () => "good", askAndWear = (_, o) => new Promise((ok) => { all.edit = o.edit; all.done = () => ok({ state: "done", text: "Done" }); });`, "ui/toast.shared": "export const undoable = 0;", "ui/list.shared": "export const sortable = () => {};",
@@ -58,7 +58,7 @@ test("avatar tools: what is changed while a plan or a body is saved is not sent,
 });
 
 test("owned items: what the plan leaves out is named with the reason; the way out only when there is no room", async () => {
-  const hat = (id, typeId = 8) => ({ id, name: `Hat ${id}`, typeId, typeName: "Hat" }), it = globalThis.it = { chips: {}, worn: { assets: [{ id: 1, name: "Hat 1", assetType: { id: 8, name: "Hat" } }] } }, life = { signal: new AbortController().signal, get: (k) => k === "avatar.accessoryCap" ? 2 : true, again }, said = [];
+  const hat = (id, typeId = 8) => ({ id, name: `Hat ${id}`, typeId, typeName: "Hat" }), it = globalThis.it = { chips: {}, worn: { assets: [{ id: 1, name: "Hat 1", assetType: { id: 8, name: "Hat" } }] } }, life = { signal: new AbortController().signal, get: (k) => k === "avatar.accessoryCap" ? 2 : true, watch() {}, again }, said = [];
   const { makeDesk, pane } = await load(null, { code: `export { makeDesk } from "./${AV}/tools/desk"; export { pane } from "./${AV}/tools/pane-items";`, stub: {
     [`${AV}/api/avatar.shared`]: `export * from "./${AV}/look/plan"; export const onWorn = () => {}, getOutfit = 0, outfitPage = 0, wornNow = async () => it.worn, getRules = async () => ({ wearableAssetTypes: [{ id: 8, name: "Hat", maxNumber: 3 }] });`, [`${AV}/classic/page.shared`]: "export const onTouched = () => {};", [`${AV}/view.shared`]: "export const failed = 0, picture = 0, toPrice = 0;", [`${AV}/tools/preview`]: "export const preview = () => null;", [`${AV}/tools/ownedPage`]: "export const ownedPage = 0;",
     "ui": `${EL} const button = () => ({ el: el(), set() {} });`, "ui/flow.shared": `${EL} const chip = (o) => { it.chips[o.label] = o.onPress; return { el: el() }; }, noMatch = el, skeleton = el;`, "ui/forms.shared": `${EL} const searchField = () => ({ el: el() });`, "ui/float.shared": `${EL} const select = () => ({ el: el() });`, "ui/list.shared": `${EL} const list = () => ({ el: el(), items() {}, refresh() {} });` } });
