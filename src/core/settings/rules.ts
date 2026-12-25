@@ -3,7 +3,7 @@ import { CHOICES, COLORS, RANGES, SWITCHES } from "rx:limits";
 import { VALUES } from "rx:settings";
 import { defaultOf, type Stored } from "./store";
 
-/** CSS can hide or move buttons, our own confirms too, so it only ever changes on our settings page. */
+/** CSS can hide or move buttons, so a file never sets it by itself, and on Roblox's page it takes a press in plain sight. */
 export const CSS_ID = "adv.customCss";
 /** "a:x,y b:z" to ["a.x", "a.y", "b.z"]. */
 export const switches = SWITCHES.split(" ").flatMap((g) => { const [p, names = ""] = g.split(":"); return names.split(",").map((n) => `${p}.${n}`); });

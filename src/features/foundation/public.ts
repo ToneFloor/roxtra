@@ -1,11 +1,12 @@
 // What other areas may use from foundation.
 import { message } from "../../core/messages";
 
-type OpenPage = { page: "options"; q?: string } | { page: "playtime" };
-/** Open the settings (with a search) or the playtime page, which a web page can't do itself: `send(openPage, { page: "options", q: "trade" })`. */
+export type OwnPages = "playtime" | "activity" | "accounts";
+type OpenPage = { page: "options"; q?: string } | { page: OwnPages };
+/** Open the settings (with a search) or another page of ours, which a web page can't do itself: `send(openPage, { page: "options", q: "trade" })`. */
 export const openPage = /* @__PURE__ */ message<OpenPage, void>("rx-open-page", { from: "roblox", limit: [5, 2_000], input: (v) => {
   const { page, q } = (v ?? {}) as Record<string, unknown>;
-  return page === "playtime" ? { page } : page === "options" ? { page, ...(typeof q === "string" && q ? { q: q.slice(0, 80) } : {}) } : null;
+  return page === "playtime" || page === "activity" || page === "accounts" ? { page } : page === "options" ? { page, ...(typeof q === "string" && q ? { q: q.slice(0, 80) } : {}) } : null;
 } });
 
 export type Copy = { text: string; what: "ID" | "Link" } | { universeOf: number };

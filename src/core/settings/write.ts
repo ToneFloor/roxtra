@@ -1,27 +1,16 @@
 // The one place that changes stored settings: the worker. Pages ask it (save.ts), and it checks every id and value of a page script.
-import { ACCOUNT } from "rx:limits";
-import { VALUES } from "rx:settings";
 import { locked, tell } from "../lock";
 import { readKeys } from "./keys";
-import { CSS_ID, foldMerged, isSetting, switches, validValue } from "./rules";
+import { foldMerged, isSetting, validValue } from "./rules";
 import type { Save } from "./save";
 import { KEY, readStored, type Stored, valueIn } from "./store";
 
 /** The preset the streamer shortcut goes back to. Not in the registry, stored with the settings. */
 const LAST = "streamer.last";
-/** May a script on roblox.com change it? */
-const siteId = (id: string): boolean => isSetting(id) && id !== CSS_ID && !ACCOUNT.includes(id);
-/** Everything a page script's "reset" resets. */
-export const siteIds = (): string[] => [...Object.keys(VALUES), ...switches].filter(siteId).concat(LAST);
-
-/** `site`: asked by a script on roblox.com. Throws, and nothing is saved, when one id or value is not allowed. */
-export function check({ patch, expected }: Save, site: boolean): void {
-  const may = site ? siteId : isSetting;
-  if (expected && !Object.keys(expected).every((id) => Object.hasOwn(patch, id) && may(id))) throw new Error("Not a setting");
-  for (const [id, value] of Object.entries(patch)) {
-    const as = id === LAST && (!site || patch["streamer.preset"] === "off") ? "streamer.preset" : id;
-    if (!may(as) || !validValue(as, value)) throw new Error(`Not allowed: ${id}`);
-  }
+/** Throws, and nothing is saved, when one id or value is not a setting's. */
+export function check({ patch, expected }: Save): void {
+  if (expected && !Object.keys(expected).every((id) => Object.hasOwn(patch, id) && isSetting(id))) throw new Error("Not a setting");
+  for (const [id, value] of Object.entries(patch)) if (!validValue(id === LAST ? "streamer.preset" : id, value)) throw new Error(`Not allowed: ${id}`);
 }
 
 /** With `expected`, nothing is saved when one of those no longer has that value (undo, import). */

@@ -233,7 +233,7 @@ async function start(): Promise<void> {
   await settingsReady();
   maskOwnPage();
   const { box } = root, shell = h("main", { class: "pg", "aria-busy": "true" });
-  shell.append(pageHead("Playtime", "Recorded on this device only. Nothing is uploaded.", button({ label: "All settings", href: "options.html", kind: "quiet" }).el, more.el),
+  shell.append(pageHead("Playtime", "Recorded on this device only. Nothing is uploaded.", button({ label: "Settings", href: "options.html#games/playtime-and-spending", kind: "quiet" }).el, more.el),
     who, broken, h("section", { class: "state", id: "pt-status" }, h("div", null, stateTitle, stateText), track.el),
     h("section", { class: "stats", id: "pt-stats", "aria-label": "Totals" }, stats.map((s) => s.el)),
     h("section", { class: "part", id: "pt-heat" }, h("div", { class: "head" }, h("h2", null, "Last year"), readout), mask(h("div", { class: "wrap" }, year), "roxtra"),

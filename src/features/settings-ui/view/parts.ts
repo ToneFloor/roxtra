@@ -1,8 +1,9 @@
 // The pieces both views load when they are first needed. Each is one file in f/ (build.mjs), so the full page and the panel share them.
-import type { More, Opt, Values } from "../model";
+import type { More, Opt } from "../model";
 
 /** On our own page a plain path: getURL answers with a changing address there (use_dynamic_url), which the page's own script rules refuse. */
-export const url = (file: string) => location.protocol.endsWith("extension:") ? `/${__RX_F__}/${file}` : chrome.runtime.getURL(`${__RX_F__}/${file}`);
+const at = (path: string) => location.protocol.endsWith("extension:") ? `/${path}` : chrome.runtime.getURL(path);
+export const url = (file: string) => at(`${__RX_F__}/${file}`), clip = (id: string) => at(`clips/${id}.webm`);
 async function json<T>(file: string): Promise<T> {
   const r = await fetch(url(file));
   if (!r.ok) throw new Error(`${file}: ${r.status}`);
@@ -19,13 +20,4 @@ export function once<T>(load: (again: string) => Promise<T>): () => Promise<T> {
 }
 export const loadMore = once(() => json<Record<string, More>>("settings-more.json"));
 
-export type Previews = {
-  /** Draw the example of one setting. Draws it again by itself when the account's own data arrives. */
-  draw(id: string, box: HTMLElement, cur: Values): void;
-  /** These settings changed: bring what is on screen up to date. */
-  sync(cur: Values): void;
-  /** `box` is gone or empty now. */
-  drop(box: HTMLElement): void;
-};
-export const loadPreviews = once(async (again) => (await import(url("settings-previews.js") + again)) as typeof import("../previews/index"));
 export const loadManage = once(async (again) => (await import(url("settings-manage.js") + again)) as typeof import("./manage"));

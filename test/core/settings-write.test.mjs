@@ -18,23 +18,22 @@ test("saving stores only what was chosen, and two saves at once both stay", asyn
   assert.deepEqual(data[KEY], { "games.badges": true, "theme.accent": "#112233" }, "all or nothing");
 });
 
-test("a script on roblox.com can't switch on what acts on the account, change CSS, or store junk; our own page can do the first two", async () => {
-  const { SETTINGS } = await load("core/settings/registry.ts"), acting = SETTINGS.filter((s) => s.risk === "acts-on-account").map((s) => s.id);
-  assert.ok(acting.length > 5);
-  for (const patch of [...acting.map((id) => ({ [id]: SETTINGS.find((s) => s.id === id).default })), { "adv.customCss": "" }, { "games.badges": "yes" }, { "theme.accent": "red" }, { nope: true }, { __proto__x: 1 }, { "streamer.last": "streaming" }, { "streamer.preset": "junk" }]) {
-    const r = await w.send("rx-save-settings", { patch: { "games.badges": false, ...patch } });
-    assert.equal(r.ok, false, JSON.stringify(patch));
+test("the settings page on roblox.com and our own can change every setting, and nothing that is none", async () => {
+  const { SETTINGS } = await load("core/settings/registry.ts"), acting = SETTINGS.find((s) => s.risk === "acts-on-account" && s.default === false).id;
+  for (const from of [undefined, OPTIONS_PAGE]) {
+    for (const patch of [{ [acting]: "yes" }, { "theme.accent": "red" }, { nope: true }, { __proto__x: 1 }, { "streamer.preset": "junk" }, { "streamer.last": "junk" }, { "adv.customCss": 5 }]) {
+      const r = await w.send("rx-save-settings", { patch: { "games.badges": false, ...patch } }, from);
+      assert.equal(r.ok, false, JSON.stringify(patch));
+    }
+    for (const junk of [null, 5, [], { patch: null }, { patch: [] }, { patch: {}, expected: 1 }, { patch: { "games.badges": false }, expected: { "peek.enabled": true } }]) assert.equal((await w.send("rx-save-settings", junk, from)).ok, false);
+    assert.equal(data[KEY], undefined, "nothing of a refused save is stored");
+    const patch = { [acting]: true, "adv.customCss": "a{}", "streamer.last": "recording" };
+    assert.equal((await w.send("rx-save-settings", { patch }, from)).ok, true); assert.deepEqual(data[KEY], patch);
+    assert.equal((await w.send("rx-reset-settings", { ids: ["adv.customCss"] }, from)).ok, true); assert.ok(!("adv.customCss" in data[KEY]) && data[KEY][acting]);
+    assert.equal((await w.send("rx-reset-settings", {}, from)).ok, true); assert.equal(KEY in data, false);
   }
-  assert.equal(data[KEY], undefined, "nothing of a refused save is stored");
-  for (const junk of [null, 5, [], { patch: null }, { patch: [] }, { patch: {}, expected: 1 }]) assert.equal((await w.send("rx-save-settings", junk)).ok, false);
-  assert.equal((await w.send("rx-save-settings", { patch: { "streamer.preset": "off", "streamer.last": "recording" } })).ok, true);
-  assert.equal((await w.send("rx-save-settings", { patch: { [acting[0]]: true, "adv.customCss": "a{}" } }, OPTIONS_PAGE)).ok, true);
-  await page.resetSettings();
-  assert.deepEqual(data[KEY], { [acting[0]]: true, "adv.customCss": "a{}" }, "a reset from roblox.com leaves those two kinds");
-  assert.equal((await w.send("rx-reset-settings", { ids: ["adv.customCss"] })).ok, true);
-  assert.ok("adv.customCss" in data[KEY]);
-  assert.equal((await w.send("rx-reset-settings", {}, OPTIONS_PAGE)).ok, true);
-  assert.equal(KEY in data, false);
+  const stranger = { id: "roxtra-test", url: "https://example.com/", tab: { id: 9 }, frameId: 0 };
+  assert.notEqual((await w.send("rx-save-settings", { patch: { "games.badges": false } }, stranger))?.ok, true); assert.equal(data[KEY], undefined, "another site saves nothing");
 });
 
 test("a page keeps its live copy: setting() before the read throws instead of guessing", async () => {
@@ -77,7 +76,7 @@ test("import: the same plan as 0.8.0, except that values already set are not wri
   let same = 0;
   for (let i = 0; i < 1500; i++) {
     const file = pick([null, [], "x"].concat(Array(60).fill(0))) || some(OPTIONS), full = rnd(2), stored = Object.fromEntries(Object.entries(some(OPTIONS)).filter(([id, v]) => typeof v === typeof old.DEFAULTS[id]));
-    const now = full ? { ...old.DEFAULTS, ...stored } : stored, a = old.planImport(OPTIONS, file, now, i % 2 === 1), b = planImport(file, now, i % 2 === 1);
+    const now = full ? { ...old.DEFAULTS, ...stored } : stored, { skippedActions: _, ...a } = old.planImport(OPTIONS, file, now, false), b = planImport(file, now); // its other plan was for a panel that could not change the account
     const already = Object.keys(a.apply).filter((id) => plain.has(id) && a.apply[id] === (now[id] ?? old.DEFAULTS[id]));
     for (const id of already) { delete a.apply[id]; delete a.expected[id]; same++; }
     assert.deepEqual({ ...b, blocked: [...b.blocked].sort(), kept: [...b.kept].sort() }, { ...a, blocked: a.blocked.map((x) => x.id).sort(), kept: a.kept.map((x) => x.id).sort() }, JSON.stringify({ file, stored }));

@@ -1,19 +1,17 @@
-// ROXTRA's own settings page. The address says where you are: #topic, or ?q=words. Back and Forward work.
+// ROXTRA's own settings page. The address says where you are: #people, #people/alerts, or ?q=words. Back and Forward work.
 import { ownPage } from "../../../ui/own-page";
 import { iSliders } from "../view/icons";
 import { button, failed, h, mount, searchField } from "../view/kit";
 import { themes } from "../../look/public";
 import { logo } from "../logo";
 import * as friends from "../friends";
-import { askRoblox } from "../previews/ask";
 import { settingsStore } from "../store";
 import { mountApp, type App } from "../view/app";
 import CSS, { KEYS } from "../view/app-css";
 import { loadSettings } from "../view/parts";
 
 ownPage();
-// view/app-css.ts has the sizes of Roblox's settings page, for the panel beside it. This page stands alone: the sizes and corners of docs/rewrite/DESIGN.md. The block titles stay Roblox's.
-const HEAD = `${KEYS}.rx{--card:var(--rx-r3);font-size:14px;line-height:20px}#nav :is(h2,small),.more .small{font-size:12px;line-height:16px}
+const HEAD = `${KEYS}
 .wordmark{display:flex;align-items:center;gap:10px;margin:0 8px 20px;font-size:20px;line-height:26px;font-weight:700;color:var(--rx-text-strong)}
 .find{position:relative;margin-bottom:16px}.find kbd{position:absolute;right:12px;top:9px;pointer-events:none}.find:has(input:is(:focus,:not(:placeholder-shown))) kbd{display:none}
 .skip{position:absolute;left:12px;top:-60px;z-index:9;padding:10px 14px;border-radius:var(--rx-r2);background:var(--rx-primary);color:var(--rx-on-primary)}.skip:focus{top:10px}
@@ -23,12 +21,12 @@ const host = h("div");
 document.body.append(host);
 const { box, signal } = mount(host, { css: CSS + HEAD });
 
-const words = () => new URLSearchParams(location.search).get("q") ?? "", place = () => decode(location.hash.slice(1)) || "quick";
+const words = () => new URLSearchParams(location.search).get("q") ?? "", place = () => decode(location.hash.slice(1)) || "start";
 function decode(s: string): string { try { return decodeURIComponent(s); } catch { return ""; } }
 let app: App | null = null;
 const find = searchField({ label: "Search all settings", value: words(), onSearch: () => app?.search() });
 find.input.id = "q";
-const browse = button({ label: "Categories", icon: iSliders, size: "s", onPress: () => { app?.menu(browse.el.getAttribute("aria-expanded") !== "true"); } });
+const browse = button({ label: "Sections", icon: iSliders, size: "s", onPress: () => { app?.menu(browse.el.getAttribute("aria-expanded") !== "true"); } });
 browse.el.id = "browse"; browse.el.setAttribute("aria-controls", "nav"); browse.el.setAttribute("aria-expanded", "false");
 const rail = h("div", { class: "rail-top" }, h("div", { class: "top-line" }, h("div", { class: "wordmark" }, logo(32), "ROXTRA"), browse.el), h("div", { class: "find", role: "search" }, find.el, h("kbd", { "aria-hidden": "true" }, "/")));
 
@@ -36,7 +34,7 @@ async function start(): Promise<void> {
   try {
     const all = await loadSettings();
     app = await mountApp({
-      box, signal, inRoblox: false, all, store: settingsStore(all.map((o) => o.id), () => {}), ask: askRoblox({ signal }), rail,
+      box, signal, inRoblox: false, all, store: settingsStore(all.map((o) => o.id)), rail, open: null,
       friends, themes,
       search: { get: () => find.input.value, set: (value) => find.set({ value }), focus: () => find.input.focus() },
       start: place(),

@@ -32,7 +32,7 @@ const KEYS = Object.values(K);
 let who: Omit<Awaited<ReturnType<typeof accountsWithData>>, "later"> = { ids: [], names: {}, signedIn: undefined }, viewing: number | null = null, picked = false, looked = 0, tries = 0, newest = 0;
 let data: Data | null = null, panel: Panel | null = null, turn = new AbortController();
 const bar = h("div"), state = h("p", { id: "ac-state", class: "muted" }), view = h("div");
-const main = h("main", null, pageHead("Activity", "Kept on this device only. Nothing is uploaded.", button({ label: "Notification settings", kind: "quiet", href: "options.html#g-Notifications" }).el), bar, state, view);
+const main = h("main", null, pageHead("Activity", "Kept on this device only. Nothing is uploaded.", button({ label: "Notification settings", kind: "quiet", href: "options.html#people/alerts" }).el), bar, state, view);
 
 let topKey = "";
 function top(): void {

@@ -10,7 +10,7 @@ export const reset = /* @__PURE__ */ message<{ ids?: string[] }, void>("rx-reset
   isObject(v) && (v["ids"] === undefined || (Array.isArray(v["ids"]) && v["ids"].every((x) => typeof x === "string"))) ? v : null });
 
 /** Save some settings; the pages hear of it by themselves. With `expected`, nothing is saved when one of those no longer has that value (undo,
- *  import). Rejects when nothing was saved: tell the user. On roblox.com it can't change custom CSS or what acts on the account. */
+ *  import). Rejects when nothing was saved: tell the user. */
 export const saveSettings = (patch: Patch & Stored, expected?: Stored): Promise<void> => send(save, { patch, ...(expected ? { expected } : {}) });
-/** Back to the defaults: these ids, or everything. On roblox.com the two kinds above stay. */
+/** Back to the defaults: these ids, or everything. */
 export const resetSettings = (ids?: string[]): Promise<void> => send(reset, ids ? { ids } : {});
