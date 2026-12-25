@@ -7,19 +7,20 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { callTool } from "../../scripts/oc/call.mjs";
-import { program } from "../../scripts/tools/live.mjs";
+import { liveRun, program } from "../../scripts/tools/live.mjs";
+import { runsBeside } from "../../scripts/tools/all.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "rx-live-")), log = join(dir, "calls.log"), plan = join(dir, "plan.json"), place = join(dir, "my place & co.rbxl");
 writeFileSync(place, "<roblox!");
 writeFileSync(join(dir, "fake.mjs"), `import { appendFileSync, readFileSync } from "node:fs"; import { basename } from "node:path"; import { spawn } from "node:child_process";
-const args = [basename(process.argv[1]), ...process.argv.slice(2)], { [args[0]]: p = {} } = JSON.parse(readFileSync(${JSON.stringify(plan)}, "utf8"));
+const args = [basename(process.argv[1]), ...process.argv.slice(2)], plan = JSON.parse(readFileSync(${JSON.stringify(plan)}, "utf8")), p = plan[args.slice(0, -1).join(" ")] ?? plan[args[0]] ?? {};
 appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, stdin: p.deaf ? null : readFileSync(0, "utf8") }) + "\\n");
 if (p.hang) await new Promise((r) => setTimeout(r, 20_000));
 if (p.game) spawn(process.execPath, ["-e", "setTimeout(() => {}, 8000)"], { stdio: "inherit", detached: true, env: { ...process.env, NODE_OPTIONS: "" } }).unref();
 process.stdout.write(p.raw ?? JSON.stringify({ verdict: "OK", parts: [], errors: [], warnings: [], pictures: [], ...p.say })); process.exitCode = p.exit ?? 0; process.exit();`);
 const real = { ...program }, env = { ...process.env };
 process.env.NODE_OPTIONS = `--import ${pathToFileURL(join(dir, "fake.mjs")).href}`;
-beforeEach(() => { Object.assign(program, real, { platform: "win32" }); process.env.ROXTRA_LIVE = process.execPath; rmSync(log, { force: true }); answers({}); });
+beforeEach(() => { Object.assign(program, real, { platform: "win32", first: ["--"] }); process.env.ROXTRA_LIVE = process.execPath; rmSync(log, { force: true }); answers({}); });
 after(() => { Object.assign(process.env, env); delete process.env.NODE_OPTIONS; for (let i = 0; i < 5; i++) try { rmSync(dir, { recursive: true, force: true }); break; } catch { /* still closing */ } });
 
 const answers = (o) => writeFileSync(plan, JSON.stringify(o));
@@ -83,4 +84,74 @@ test("a program that hangs, one that leaves a game holding its output, one that 
   program.callMs = 1500; answers({ wait: { hang: true } }); assert.equal((await live({ action: "wait" })).code, "timeout");
   program.callMs = 6000; answers({ do: { game: true } }); assert.equal((await live({ action: "do", placeId: 5, job: JOB })).verdict, "OK");
   answers({ do: { deaf: true, exit: 4 } }); assert.equal((await live({ action: "do", placeId: 5, job: "x".repeat(3_000_000) })).code, "busy");
+});
+
+// --- a saved tester account
+const TICKET = "SYNTHETIC-TICKET+0123456789", SAVED = [{ userId: 77, name: "Tester1" }, { userId: 88, name: "Other" }, { userId: 99, name: "Owner" }];
+/** The browser: who is signed in, and what it was asked. how.fail: an op that throws; how.wait: held before a ticket. */
+const browser = (how = {}, asked = []) => { let now = how.now === undefined ? 99 : how.now; return async (op, p) => {
+  asked.push(op === "accounts.switch" ? `to ${p.userId}` : op);
+  if (how.fail === op || how.fail === `${op} ${p.userId}`) throw Object.assign(new Error("Unlock the saved accounts first."), { code: "locked" });
+  if (op === "accounts.list") return { accounts: SAVED, current: p.check === false ? null : now && { userId: now } };
+  if (op === "accounts.switch") { now = p.userId; return {}; }
+  assert.deepEqual([op, p], ["social.play", { action: "join_game", placeId: 5 }]); await how.wait?.();
+  return { uri: `roblox-player:1+launchmode:play+gameinfo:${encodeURIComponent(how.ticket ?? `${TICKET}-${now}`)}+launchtime:1` };
+}; };
+const DO = { action: "do", placeId: 5, player: "tester1", job: JOB }, off = { "--as 77 do 5": { exit: 6, say: { verdict: "TICKET" } }, "--as 88 do 5": { exit: 6, say: { verdict: "TICKET" } } };
+beforeEach(() => { program.turn = join(dir, "turn"); });
+
+// Break: put the ticket into the arguments, leave the replaceAll out, or do not switch back.
+test("a player whose game is not on: his ticket goes in front of the job, and nowhere else; the browser is switched back", async () => {
+  answers({ ...off, "--as 77 --ticket do 5": { say: { why: `it said ${TICKET}-77` } } });
+  const asked = [], r = await liveRun(DO, { bridge: browser({}, asked) });
+  assert.deepEqual(calls(), [{ args: ["--as", "77", "do", "5", "--json"], stdin: JOB }, { args: ["--as", "77", "--ticket", "do", "5", "--json"], stdin: `${TICKET}-77\n${JOB}` }]);
+  assert.deepEqual(asked, ["accounts.list", "accounts.list", "to 77", "social.play", "to 99"]);
+  assert.equal(r.verdict, "OK"); assert.equal(r.why, "it said [ticket]"); assert.equal(r.warning, undefined); assert.doesNotMatch(JSON.stringify(r), /SYNTHETIC/); assert.equal(existsSync(program.turn), false);
+  const stays = []; await liveRun(DO, { bridge: browser({ now: 77 }, stays) }); assert.deepEqual(stays, ["accounts.list", "accounts.list", "social.play"], "already signed in: no switch");
+  for (const how of [{ now: null }, { fail: "accounts.switch 99" }]) assert.match((await liveRun(DO, { bridge: browser(how) })).warning, /still signed in/);
+});
+test("a player whose game is on needs no ticket; every other action carries the player", async () => {
+  const asked = [];
+  for (const [a, args] of [[DO, ["do", "5"]], [{ action: "wait", player: "77" }, ["wait"]], [{ action: "log", player: "Tester1" }, ["log"]], [{ action: "shot", player: "tester1" }, ["shot"]], [{ action: "stop", player: "tester1" }, ["stop"]]]) {
+    rmSync(log, { force: true }); assert.equal((await liveRun(a, { bridge: browser({}, asked) })).verdict, "OK");
+    assert.deepEqual(calls().map((c) => c.args), [["--as", "77", ...args, "--json"]]);
+  }
+  assert.ok(asked.every((op) => op === "accounts.list"));
+  rmSync(log, { force: true }); await liveRun({ action: "stop", all: true }); assert.deepEqual(calls()[0].args, ["stop", "all", "--json"]);
+});
+test("no ticket: nothing is started, and the browser goes back", async () => {
+  answers(off);
+  for (const [how, code, last] of [[{ fail: "social.play" }, "locked", "to 99"], [{ fail: "accounts.switch 77" }, "locked", "to 77"], [{ ticket: "x" }, "no_ticket", "to 99"], [{ ticket: "a b\nc-0123456789-0123" }, "no_ticket", "to 99"]]) {
+    rmSync(log, { force: true }); const asked = [], r = await liveRun(DO, { bridge: browser(how, asked) });
+    assert.equal(r.code, code); assert.equal(asked.at(-1), last); assert.equal(calls().length, 1); assert.equal(existsSync(program.turn), false);
+  }
+  rmSync(log, { force: true });
+  assert.equal((await liveRun({ ...DO, player: "nobody" }, { bridge: browser() })).code, "no_account");
+  for (const a of [{ action: "publish", file: place, placeId: 5, player: "tester1" }, { action: "stop", all: true, player: "tester1" }]) assert.equal((await liveRun(a, { bridge: browser() })).code, "bad_params");
+  assert.deepEqual(calls(), []);
+});
+// Break: call the body of ticketOf without inTurn.
+test("two players at once: each gets his own ticket, one switch after the other", async () => {
+  answers(off); const asked = [], one = browser({ wait: () => new Promise((r) => setTimeout(r, 100)) }, asked);
+  await Promise.all([liveRun(DO, { bridge: one }), liveRun({ ...DO, player: "other" }, { bridge: one })]);
+  const given = calls().filter((c) => c.args.includes("--ticket")).map((c) => [c.args[1], c.stdin.split("\n")[0]]).sort();
+  assert.deepEqual(given, [["77", `${TICKET}-77`], ["88", `${TICKET}-88`]]); assert.equal(asked.at(-1), "to 99");
+  assert.equal(runsBeside("roxtra_live", DO), true); assert.equal(runsBeside("roxtra_live", both), false); assert.equal(runsBeside("roxtra_live", { action: "publish" }), false); assert.equal(runsBeside("roxtra_play", { action: "join_game" }), false);
+});
+// Break: take out the look at `stops` behind the ticket, or the player in `next`.
+test("a stop while the ticket is on its way ends the start; another player's stop does not", async () => {
+  answers({ ...off, "--as 77 --ticket do 5": { exit: 3, say: { verdict: "WAIT" } } });
+  for (const [stop, code] of [[{ action: "stop", player: "77" }, "stopped"], [{ action: "stop", all: true }, "stopped"], [{ action: "stop", player: "other" }, undefined]]) {
+    rmSync(log, { force: true });
+    let come, begun; const gate = new Promise((r) => { come = r; }), asked = new Promise((r) => { begun = r; });
+    const game = liveRun(DO, { bridge: browser({ wait: () => { begun(); return gate; } }) }); await asked;
+    assert.equal((await liveRun(stop, { bridge: browser() })).verdict, "OK"); come();
+    const r = await game; assert.equal(r.code, code); assert.equal(calls().some((c) => c.args.includes("--ticket")), code === undefined);
+    if (!code) assert.match(r.next, /"player":"tester1"/);
+  }
+});
+test("publish_and_play for a player: what was published is said, also when the accounts are locked", async () => {
+  answers(off);
+  const r = await liveRun({ ...both, player: "tester1" }, { bridge: browser({ fail: "accounts.switch" }) });
+  assert.equal(r.code, "locked"); assert.match(r.error, /^Published, but: Unlock/); assert.equal(r.details.published.verdict, "OK");
 });

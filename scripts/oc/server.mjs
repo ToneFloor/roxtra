@@ -1,6 +1,6 @@
 // MCP over stdio: one JSON-RPC message per line. Calls that only read run side by side and answer as they finish; a call that changes
 // something waits for everything before it, and everything after it waits for it.
-import { TOOLS, isRead } from "../tools/all.mjs";
+import { TOOLS, runsBeside } from "../tools/all.mjs";
 import { callTool } from "./call.mjs";
 import { isObj } from "./state.mjs";
 
@@ -39,7 +39,7 @@ async function answer(desk, line) {
     case "tools/list": return ok({ tools: desk.tools() });
     case "tools/call": {
       if (!TOOLS.some((t) => t.name === p.name)) return refuse(m.id, -32602, "unknown tool");
-      try { return ok(await inOrder(isRead(p.name, p.arguments), () => desk.call(p.name, p.arguments))); } catch { return refuse(m.id, -32603, "internal error"); } // never leave a chat waiting
+      try { return ok(await inOrder(runsBeside(p.name, p.arguments), () => desk.call(p.name, p.arguments))); } catch { return refuse(m.id, -32603, "internal error"); } // never leave a chat waiting
     }
     default: return refuse(m.id, -32601, "method not found");
   }
