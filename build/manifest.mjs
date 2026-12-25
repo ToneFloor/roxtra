@@ -7,10 +7,9 @@ const HOSTS = ["presence", "users", "games", "thumbnails"].map((h) => `https://$
 /** A page's globs as match patterns, with and without a language in front. Slightly too wide: the script itself checks the exact path. */
 const matchPage = (globs) => ({ matches: [...new Set(globs.map((g) => g.replace(/[#*].*$/, "") + "*").flatMap((p) => [`https://www.roblox.com${p}`, `https://www.roblox.com/*${p}`]))] });
 
-export function manifest(target, { version, f, early, pages, has, shared, packs, workerParts }) {
+export function manifest(target, { version, f, early, pages, has, shared, clips, packs, workerParts }) {
   const at = (globs) => globs === "*" ? { matches: [SITE] } : matchPage(globs);
   const frames = ["options/switcher.html", "avatar/page/index.html"].filter(has); // extension pages shown inside roblox.com
-  const fonts = has("options/settings-assets/Inter.woff2") ? ["options/settings-assets/*"] : [];
   // Page scripts can only load what is listed here. With a per-session address they cannot probe for ROXTRA by its fixed id (docs/rewrite/CORE.md).
   const open = target === "chrome" ? { use_dynamic_url: true } : {}; // Firefox gives every install its own random id already
   return {
@@ -29,7 +28,7 @@ export function manifest(target, { version, f, early, pages, has, shared, packs,
     options_ui: { page: "options/options.html", open_in_tab: true },
     web_accessible_resources: [
       ...(shared.length ? [{ resources: shared, matches: [SITE, CREATE], ...open }] : []),
-      ...(frames.length || fonts.length ? [{ resources: [...frames, ...fonts], matches: [SITE], ...open }] : []),
+      ...(frames.length || clips.length ? [{ resources: [...frames, ...clips], matches: [SITE], ...open }] : []),
     ],
     content_scripts: [
       { matches: [SITE], js: ["content/core.js", `${f}/pack-all.js`], ...(has("content/theme.css") ? { css: ["content/theme.css"] } : {}), run_at: "document_start" },

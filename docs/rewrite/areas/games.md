@@ -52,7 +52,7 @@ Every feature runs on `/games/<placeId>` and its language forms (`/de/games/1`, 
 ### End of About
 
 - `games.creatorMore`, on, child of `games.overview`: up to 6 other games by the creator, by visits. Loads when scrolled to.
-- `games.topSongs`, on: up to 6 songs. Loads when scrolled to.
+- `games.topSongs` is gone since 1.2: Roblox shows "Top Songs in …" on the same tab from the same answer (seen signed in and out, 2026-12-24).
 
 ### Store tab
 
@@ -124,7 +124,6 @@ No limit below is a documented number except where it says so. All reads skip th
 - `POST develop/v1/assets/latest-versions`: a read sent as POST.
 - `develop/v1/universes/multiget/permissions?ids=`: `canManage`.
 - `POST apis/core-content/v1/universe-eligibility/batch`: a read sent as POST. **Never seen live.**
-- `apis/music-discovery/v1/experience-songs?universeId=&limit=6`: `songs[]` with `assetId`, `title`, `artist`, `duration` in seconds, `albumArtAssetId`, and a `nextPageToken` (read 2026-12-24).
 - `apis/game-passes/v1/universes/{id}/game-passes?pageSize=50&passView=Full`: without `passView=Full` there is no price, owned flag or base price.
 - `apis/developer-products/v2/universes/{id}/developerproducts?limit=400`: PascalCase fields. The id is `ProductId`, not `DeveloperProductId`.
 - `apis/developer-products/v1/developer-products/{id}/details`: one request per product, for the dates.
@@ -192,7 +191,7 @@ Test names: **gx** = `test/e2e-gameextras.mjs`, **ov** = `test/e2e-gameoverview.
 
 ### End of About
 
-- Creator row and songs load only when scrolled to, sorted by visits, this game left out. ov, u-gameoverview.
+- The creator row loads only when scrolled to, sorted by visits, this game left out. ov, u-gameoverview.
 - An empty answer removes the section. Untested.
 
 ### Store
@@ -269,7 +268,7 @@ Test names: **gx** = `test/e2e-gameextras.mjs`, **ov** = `test/e2e-gameoverview.
 - `tab.ts`: adds a ROXTRA tab beside Roblox's and lets go on click **and** on hash change.
 - `taborder.ts`, `alt.ts`, `bots.ts`, `manage.ts` (quota, server controls, all-ages): one small job each.
 - `badges.ts` (decorate, sort, paging, progress, badge tab) and `badgescan.ts` (hidden badges).
-- `rows.ts`: songs and creator row.
+- `rows.ts`: creator row.
 - `subplaces.ts`.
 - `store.ts` (panel and lists), `storeCards.ts` (matching Roblox's cards), `spent.ts` (the scan).
 - `logic/`: pure code with no page access. `stats.ts`, `ago.ts`, `badges.ts`, `places.ts`, `items.ts`, `spent.ts`, `manage.ts`.
@@ -327,7 +326,7 @@ All motion comes from `ui/motion`. No transitions are written here.
 
 ### Ids and classes kept
 
-Other areas and the old tests use these: `#rx-ov`, `#rx-ov-pt`, `#rx-gx`, `#rx-gx-friends`, `#rx-gx-subplace`, `#rx-gx-pl`, `#rx-gx-favs`, `#rx-gx-bots`, `#rx-ovm`, `#rx-songs`, `#rx-store`, `#tab-rx-store`, `#tab-rx-subplaces`, `#tab-rx-badges`, `.rx-live`, `.rx-upd`, `.rx-bq`, `.rx-srvctl`, `.rx-bsort`, `.rx-sorted-list`, `.rx-badge-earned`, `.rx-badge-unowned`, `.rx-badge-progress`.
+Other areas and the old tests use these: `#rx-ov`, `#rx-ov-pt`, `#rx-gx`, `#rx-gx-friends`, `#rx-gx-subplace`, `#rx-gx-pl`, `#rx-gx-favs`, `#rx-gx-bots`, `#rx-ovm`, `#rx-store`, `#tab-rx-store`, `#tab-rx-subplaces`, `#tab-rx-badges`, `.rx-live`, `.rx-upd`, `.rx-bq`, `.rx-srvctl`, `.rx-bsort`, `.rx-sorted-list`, `.rx-badge-earned`, `.rx-badge-unowned`, `.rx-badge-progress`.
 
 ## 6. Needs
 
@@ -438,7 +437,7 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 - Files: one small file per feature instead of the list in section 5, because core loads a file per feature. Shared parts are `*.shared.ts`.
 - Page start: about 22 KB of our own against 121 KB in 0.8.0. The target was 20 KB. The whole page starts at about 72 KB with the other areas, the limit is 91.4 KB, 0.8.0 had 182.8 KB.
 - Features at page start draw without the UI kit. So the strip's numbers change without rolling until you have pointed at the strip once, and the like bar and the line of players appear without a motion.
-- Songs and creator row: their height is reserved, but no grey cards are drawn while they load.
+- Creator row: its height is reserved, but no grey cards are drawn while it loads.
 - Tab order on the keyboard is Shift+Left and Shift+Right. Alt+Left is Back in the browser.
 - Subplaces: one menu for sort and direction, and one list that draws what is visible, instead of 12 at a time.
 - Creator Hub links: the permission is asked when Details opens, not on every visit (S11). All-ages still needs it at idle.
@@ -458,7 +457,7 @@ All settings but the Events tab and Notify me (taken out on 2026-12-22, Roblox h
 | Setting | Where it is | Files |
 |---|---|---|
 | `games.events` | Past events only: a button in the header of Roblox's Events block, or at the end of About when there is none; opens a window. A game without past events leaves no box there | `events`, `eventlist.shared`, `logic/events` |
-| `games.trailer`, `games.trailerAutoplay` | On the game picture, right corner. Player and video load on Play | `trailer`, `player`, `logic/media` |
+| `games.trailer`, `games.trailerAutoplay` | On the game picture, right corner. Player and video load on Play. Roblox gives a list of parts only when asked for `hls` (`fileBody`), and the keys for the parts stand in the address of the first list | `trailer`, `player`, `logic/media` |
 | `games.quickOutfits` | Under Play. Wearing is `offerLook` of `avatar/public` | `quickoutfits`, `outfits` |
 | `store.shopWidgets` | Chips over "Developer products" | `shopcategories`, `logic/shop` |
 | `store.offers` | On top of the Store box | `offers` |
@@ -483,7 +482,7 @@ Different from 0.8.0's version in PR #34, on purpose: a list of events that fail
 - One request changes something, off by default and after `confirm`: `launch-update` (server controls). It goes through core's `write()`, once, for the account that saw the dialog. The dialog names what Roblox names for the universe behind the address.
 - One other agent reviewed the spending total and the server controls. It found five things, all fixed: a repeated cursor counted as "whole history" (and could show R$ 0), a row without an id counted twice across pages, an unknown outcome drawn as a failure, and no warning before a second try.
 - Private parts: `friends` (the line and its list), `amounts` (the spent box).
-- Movable parts for `look`: the order of the tabs, the strip (`[data-rx-slot="games/overview"]`), the lines under the creator (`#rx-gx`), songs and creator row (`[data-rx-slot="games/songs"]`, `[data-rx-slot="games/studio"]`).
+- Movable parts for `look`: the order of the tabs, the strip (`[data-rx-slot="games/overview"]`), the lines under the creator (`#rx-gx`), creator row (`[data-rx-slot="games/studio"]`).
 - `public.ts` is what other areas import: `agoText`, `exactText`, `PLAYTIME_SPOT`.
 
 ### Checks
@@ -491,7 +490,7 @@ Different from 0.8.0's version in PR #34, on purpose: a list of events that fail
 - `node --test test/games/*.test.mjs`. Ported tests keep their assertions unchanged.
 - Browser, only on the owner's PC (all five last passed on 2026-12-21): `node build.mjs --test`, then with `RX_OUT=dist-test`: `node test/games/overview.browser.mjs`, `tabs.browser.mjs`, `badges.browser.mjs`, `store.browser.mjs`, `servers.browser.mjs`.
 - In a test, wait until a menu of the kit can be seen before pressing in it (`choose` in `page.mjs`): the kit refuses a press on something that is still fading in.
-- No check at all: bot check, free badge quota, all-ages line, songs, creator row, Playlist button, small thumbnail, hover tips. The rules behind most of them have unit tests, the page part has not.
+- No check at all: bot check, free badge quota, all-ages line, creator row, Playlist button, small thumbnail, hover tips. The rules behind most of them have unit tests, the page part has not.
 - Old scripts of this area: `e2e-gameextras`, `e2e-gameoverview-live`, `e2e-gameoverview`, `e2e-gamestore`, `e2e-gameupdated`, `e2e-play-layout` (it tests the Play code of `servers`). Run them on the test build: `RX_OUT=dist-test node test/e2e-<name>.mjs`. They touch this area too: `e2e-rovalraports`, `e2e-btrextras`.
 
 ### Old scripts, changed for the new pages (phase 3)

@@ -8,7 +8,6 @@ declare module "rx:limits" {
   export const CHOICES: Readonly<Record<string, readonly string[]>>;
   export const RANGES: Readonly<Record<string, readonly [number, number]>>;
   export const COLORS: readonly string[];
-  export const ACCOUNT: readonly string[];
   /** Every switch, packed: "peek:enabled,outfits games:badges". */
   export const SWITCHES: string;
   export const RISK: Readonly<Record<string, "acts-on-account" | "background" | "launches">>;

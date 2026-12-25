@@ -1,6 +1,6 @@
 // The rules for a file (settingsimport.test of 0.8.0) are the core's now: test/core/settings-write.test.mjs. Here: what the page does with
-// its answer. Breaks if: a refused setting or friend data that did not fit is not named, CSS from a file is applied or offered in Roblox's
-// page, a file's account action reaches a save, or a failed save is reported as done.
+// its answer. Breaks if: a refused setting or friend data that did not fit is not named, CSS from a file is applied without a press, a file
+// switches an account action on, or a failed save is reported as done.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../kit.mjs";
@@ -8,8 +8,8 @@ const { SETTINGS } = await load("core/settings/registry.ts"), { importFile } = a
 const DEFAULTS = Object.fromEntries(SETTINGS.map((o) => [o.id, o.default])), by = new Map(SETTINGS.map((o) => [o.id, o]));
 
 function page(o = {}) {
-  const saved = [], opts = o.inRoblox ? SETTINGS.filter((x) => x.risk !== "acts-on-account" && x.id !== "adv.customCss") : SETTINGS;
-  return { saved, env: { opts, inRoblox: false, values: () => ({ ...DEFAULTS, ...o.cur }), title: (id) => by.get(id).label, commit: async (patch, expected) => { saved.push({ patch, expected }); return o.ok ?? true; },
+  const saved = [];
+  return { saved, env: { opts: SETTINGS, values: () => ({ ...DEFAULTS, ...o.cur }), title: (id) => by.get(id).label, commit: async (patch, expected) => { saved.push({ patch, expected }); return o.ok ?? true; },
     friends: { merge: async () => ({ accounts: 0, left: [] }) }, ...o } };
 }
 const text = (r) => r.lines.flat().join("\n");
@@ -33,12 +33,6 @@ test("a hostile file: ordinary settings import, everything refused is named, CSS
   for (const o of SETTINGS.filter((x) => x.risk)) assert.ok(r.lines.flat().includes(o.label), o.id);
   assert.ok(r.lines.flat().includes(by.get("games.psConfirm").label), "the safety question it tried to switch off is named");
   assert.match(text(r), /1 entry was skipped/);
-});
-test("in Roblox's page: no account action in the save, no CSS to apply", async () => {
-  const { env, saved } = page({ inRoblox: true }), r = await importFile(JSON.stringify({ "trades.live": false, "catalog.quickBuy": false, "peek.enabled": false, "adv.customCss": "a{}" }), env);
-  assert.deepEqual(saved[0].patch, { "peek.enabled": false });
-  assert.equal(r.css, null);
-  assert.match(text(r), /act on your account stayed the same/);
 });
 test("a limit is saved only while it is still the limit it was compared with; a failed save says so", async () => {
   const { env, saved } = page({ ok: false }), r = await importFile(JSON.stringify({ "profile.copyOutfitCap": 500 }), env);

@@ -1,5 +1,6 @@
-// Manage settings: ROXTRA's pages, presets, backup, reset, about. One file in f/, loaded when it is opened; it draws with the page's own kit.
+// Presets & backup: ROXTRA's pages, presets, backup, reset, about. One file in f/, loaded when it is opened; it draws with the page's own kit.
 import type * as Kit from "./kit";
+import type { OwnPages } from "../../foundation/public";
 import type { FriendData } from "../friends";
 import { FRIEND_DATA_KEY, planImport } from "../../../core/settings/import";
 import { CSS_ID } from "../../../core/settings/rules";
@@ -11,24 +12,27 @@ import { resetPlan, type Patch, type Undo } from "../save";
 import type { SettingsStore } from "../store";
 
 export type ManageEnv = {
-  box: HTMLElement; signal: AbortSignal; inRoblox: boolean;
-  /** Shown here. */
+  box: HTMLElement; signal: AbortSignal;
   opts: readonly Opt[];
+  /** Open one of ROXTRA's pages in a tab. null: this is one of them, so a link does it. */
+  open: ((page: OwnPages) => void) | null;
   store: SettingsStore; friends: FriendData; defaults: Values; values(): Values;
   apply(patch: Patch, text: string): Promise<boolean>;
   commit(patch: Patch, expected?: Patch): Promise<boolean>;
   offer(text: string, u: Undo): void;
   title(id: string): string;
+  /** On Roblox's page: this button takes a press in plain sight (row.ts). */
+  plain<C extends { el: HTMLElement }>(c: C): C;
 };
 const isFile = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const some = (n: number) => many(n, "setting");
 
 /** A file merged into this browser. Split from the drawing, so a test can run it. */
-export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRoblox" | "values" | "commit" | "friends" | "title">): Promise<{ title: string; lines: (string | string[])[]; css: string | null; saved: boolean } | null> {
+export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "values" | "commit" | "friends" | "title">): Promise<{ title: string; lines: (string | string[])[]; css: string | null; saved: boolean } | null> {
   let data: unknown;
   try { data = JSON.parse(text); } catch { return null; }
   if (!isFile(data)) return null;
-  const plan = planImport(data, e.values(), e.inRoblox), here = new Set(e.opts.map((o) => o.id));
+  const plan = planImport(data, e.values()), here = new Set(e.opts.map((o) => o.id));
   const patch = Object.fromEntries(Object.entries(plan.apply).filter(([id]) => here.has(id))) as Patch;
   const saved = !Object.keys(patch).length || await e.commit(patch, plan.expected as Patch);
   const friends: (string | string[])[] = [], file = data[FRIEND_DATA_KEY];
@@ -40,11 +44,11 @@ export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRo
       if (left.length) friends.push("These did not fit and were left out:", [...left]);
     } catch { friends.push("The friend data in this file couldn't be saved."); }
   }
-  return { ...importReport(plan, saved, friends, e.title, e.inRoblox), css: e.inRoblox ? null : plan.css, saved };
+  return { ...importReport(plan, saved, friends, e.title), css: plan.css, saved };
 }
 
 export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; about(): void } {
-  const { button, collapse, confirm, disclosure, h, openDialog, real, textField, toast } = kit, { box, inRoblox } = e;
+  const { button, collapse, confirm, disclosure, h, openDialog, real, textField, toast } = kit, { box } = e;
   const block = (title: string, ...rest: Kit.Child[]) => h("section", { class: "part" }, h("h2", null, title), h("div", { class: "in" }, rest));
   const act = (label: string, text: string, ...right: Kit.Child[]) => h("div", { class: "action" }, h("div", null, h("b", null, label), h("p", { class: "muted" }, text)), right);
   const id = <T extends { el: HTMLElement }>(name: string, c: T): T => { c.el.id = name; return c; };
@@ -66,8 +70,8 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
     } };
   };
   const presets = [
-    make("recommended", "Recommended setup", inRoblox ? "Use the recommended choices for settings available here. Account actions stay unchanged." : "Turn on everyday features and turn off account actions like Copy outfit. Keep your account switcher preference."),
-    make("minimal", "Minimal", inRoblox ? "Keep outfit previews, Power Search, ad hiding and faster pages. Account actions stay unchanged." : "Keep outfit previews, Power Search, ad hiding and faster pages. Keep your account switcher preference."),
+    make("recommended", "Recommended setup", "Turn on everyday features and turn off account actions like Copy outfit. Keep your account switcher preference."),
+    make("minimal", "Minimal", "Keep outfit previews, Power Search, ad hiding and faster pages. Keep your account switcher preference."),
   ];
 
   // ── backup ──
@@ -115,25 +119,25 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
   }
 
   // ── reset ──
-  const reset = id("reset", button({ label: inRoblox ? "Reset settings" : "Reset all settings", kind: "danger", onPress: async () => {
-    if (!await confirm({ signal: e.signal, title: inRoblox ? "Reset the settings shown here?" : "Reset all settings?", body: `Every setting${inRoblox ? " shown here" : ", custom CSS included,"} goes back to its default. You can undo it right after.`, confirm: "Reset", danger: true })) return;
+  const reset = id("reset", e.plain(button({ label: "Reset all settings", kind: "danger", onPress: async () => {
+    if (!await confirm({ signal: e.signal, title: "Reset all settings?", body: "Every setting, custom CSS included, goes back to its default. You can undo it right after.", confirm: "Reset", danger: true })) return;
     const cur = e.values(), plan = resetPlan(e.opts.map((o) => o.id), cur, e.defaults), last = cur["streamer.last"];
     try { await e.store.reset(); } catch { toast({ text: "Couldn't reset", kind: "bad" }); return; }
-    const text = inRoblox ? "All settings shown here reset" : "All settings reset";
-    if (plan) e.offer(text, last === undefined || (inRoblox && plan.undo["streamer.preset"] !== "off") ? plan : { ...plan, undo: { ...plan.undo, "streamer.last": last } }); else toast({ text });
-  } }));
+    const text = "All settings reset";
+    if (plan) e.offer(text, last === undefined ? plan : { ...plan, undo: { ...plan.undo, "streamer.last": last } }); else toast({ text });
+  } })));
 
   const about = h("section", { class: "part", id: "about" }, h("h2", null, "About"), h("div", { class: "in" },
     h("p", null, h("b", null, `ROXTRA ${chrome.runtime.getManifest().version}`), " · License: GPL-3.0"),
     h("p", { class: "muted" }, "Many ideas come from RoGold, BTRoblox, RoSeal, RoValra and RoAvatar. None of their code is in ROXTRA."),
-    h("p", { class: "muted" }, "Contains three.js, Draco and TweetNaCl.js.", ...(inRoblox ? [] : [" ", h("a", { href: "/licences.txt", target: "_blank", rel: "noreferrer" }, "Their licences")])), // a web page may not open our files
+    h("p", { class: "muted" }, "Contains three.js, Draco and TweetNaCl.js.", ...(e.open ? [] : [" ", h("a", { href: "/licences.txt", target: "_blank", rel: "noreferrer" }, "Their licences")])), // a web page may not open our files
     h("p", { class: "muted" }, "Private build: not for distribution")));
-  const page = (name: string, label: string) => id(`${name}-link`, button({ label, href: `${name}.html` })).el;
+  const { open } = e, page = (name: OwnPages, label: string) => id(`${name}-link`, button({ label, ...(open ? { onPress: () => open(name) } : { href: `${name}.html` }) })).el;
   box.replaceChildren(
-    ...(inRoblox ? [] : [block("ROXTRA pages", h("div", { class: "tools" }, page("playtime", "Playtime"), page("activity", "Activity"), page("accounts", "Accounts")))]),
+    block("ROXTRA pages", h("div", { class: "tools" }, page("playtime", "Playtime"), page("activity", "Activity"), page("accounts", "Accounts"))),
     block("Presets", presets.map((p) => p.el)),
     block("Backup", h("p", { class: "muted" }, "Export your settings and saved friend pins, categories and titles. Import merges these friend details with those on this device."), h("div", { class: "tools" }, save.el, load.el, file)),
-    block("Reset", act("Restore default settings", inRoblox ? "Only the settings shown here." : "Everything on this page, custom CSS included.", reset.el)), about);
+    block("Reset", act("Restore default settings", "All settings, custom CSS included.", reset.el)), about);
   const sync = () => { if (!box.hidden) for (const p of presets) p.sync(); };
   sync();
   return { sync, about: () => about.scrollIntoView({ block: "start" }) };

@@ -1,7 +1,8 @@
 // A clean pack becomes one CSS text. Pages only ever insert that text, so nothing of this is loaded with them.
 import { checkCss, cleanImageUrl, scopePackCss } from "./css";
 import { BODY } from "../shapes";
-import { cleanColor } from "./colors";
+import { lightness } from "../../../ui/color";
+import { cleanColor, parseColor } from "./colors";
 import { wornPalette, type Fit, type Palette, type ThemePack } from "./format";
 import { STAMP, type StoredCss } from "./stored";
 import { COLOR_TOKENS, has, ICON_SLOTS, IMAGE_SLOTS } from "./tokens";
@@ -18,6 +19,8 @@ function colours(given: Palette, mode: "light" | "dark", at: string): string {
     vars.push(...t.vars.map((n) => `${n}:${v}`));
     rules.push(...(t.rules ?? []).map(([sel, css]) => `${sel.replaceAll("&", at)}{${css.replaceAll("$", v)}}`));
   }
+  // Roblox's logo is a picture: light in dark mode, dark in light mode. A bar the other way round gets the other one
+  if (pal.topBarText && lightness(parseColor(pal.topBarText)!) > 0.3 === (mode === "light")) rules.push(`${IMAGE_SLOTS["logo"]!.sel.replaceAll("&", at)}{filter:brightness(0)${mode === "light" ? " invert(1)" : ""}}`);
   if (pal.scrollbar || pal.scrollbarTrack) rules.push(`html:has(>${at}){scrollbar-color:${pal.scrollbar ?? "auto"} ${pal.scrollbarTrack ?? "transparent"}}`);
   return (vars.length ? `${at},${at} :is(.light-theme,.dark-theme){${vars.join(";")}}\n` : "") + rules.join("\n");
 }
@@ -38,7 +41,7 @@ ${BODY} :is([class*="btn-primary-"],[class*="btn-secondary-"],[class*="btn-contr
     if (!url) continue;
     const { sel, kind } = IMAGE_SLOTS[k]!, at = sel.replaceAll("&", BODY), look = `${FIT[v.fit ?? "cover"]};background-position:${v.position ?? "center"}`;
     if (kind === "banner") out.push(`${at}{content:"";display:block;height:${v.height ?? 180}px;margin:0 0 16px;border-radius:var(--rxt-radius,12px);background-image:url("${url}");${look}}`);
-    else if (kind === "replace") out.push(`${at}{background-image:url("${url}")!important;background-size:${k === "logo" ? "contain" : "auto 100%"}!important;background-position:center!important;background-repeat:no-repeat!important;-webkit-mask:none!important;mask:none!important}`);
+    else if (kind === "replace") out.push(`${at}{background-image:url("${url}")!important;background-size:${k === "logo" ? "contain" : "auto 100%"}!important;background-position:center!important;background-repeat:no-repeat!important;-webkit-mask:none!important;mask:none!important;filter:none!important}`);
     else {
       const veil = `color-mix(in srgb,var(--color-surface-0) ${Math.round((v.dim ?? 0) * 100)}%,transparent)`;
       out.push(`${at}{background-image:${v.dim ? `linear-gradient(${veil},${veil}),` : ""}url("${url}")!important;${look}${k === "pageBackground" ? ";background-attachment:fixed" : ""}}`);

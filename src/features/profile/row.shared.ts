@@ -1,7 +1,7 @@
 // Category tabs and the row that scrolls sideways: for the sections further down, which load when somebody gets there.
 import { h } from "../../core";
 import { enter, icon, mount, pageCss } from "../../ui";
-import { tabs } from "../../ui/flow.shared";
+import { paged, pageRow, tabs } from "../../ui/flow.shared";
 import { CHEVRON } from "./page.shared";
 
 /** A few new cards come in one after the other; the rest are simply there. (The kit's own enterAll sits in a 2nd file no profile needs at its start.) */
@@ -19,31 +19,22 @@ export function categories<T extends string>(label: string, names: readonly T[],
 
 const ROW = `
 .rx-wr-scroll{position:relative}
-.rx-wr-row{display:flex;gap:12px;overflow-x:auto;scroll-behavior:smooth;scrollbar-width:none}.rx-wr-row::-webkit-scrollbar{display:none}
-.rx-wr-scroll .rx-arrow{position:absolute;top:var(--rx-at,56px);z-index:5;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--rx-surface-2);color:var(--rx-text-strong);box-shadow:var(--rx-shadow-2);cursor:pointer;transition:opacity var(--rx-dur-2) var(--rx-ease),visibility var(--rx-dur-2),scale var(--rx-dur-1) var(--rx-ease)}
-.rx-wr-scroll .rx-arrow[hidden]{display:grid!important;opacity:0;visibility:hidden}.rx-wr-scroll .rx-arrow:active{scale:.94}
+.rx-wr-row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.rx-wr-row::-webkit-scrollbar{display:none}
+.rx-wr-scroll .rx-arrow{position:absolute;top:var(--rx-at,56px);z-index:5;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--rx-surface-2);color:var(--rx-text-strong);box-shadow:var(--rx-shadow-2);cursor:pointer;transition:scale var(--rx-dur-1) var(--rx-ease)}
+.rx-wr-scroll .rx-arrow[hidden]{display:none}.rx-wr-scroll .rx-arrow:active{scale:.94}
 .rx-wr-scroll .rx-arrow:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
-.rx-prev{left:-20px}.rx-prev svg{transform:scaleX(-1)}.rx-next{right:-20px}
-.rx-wr-head{display:flex;align-items:center;gap:12px;margin-bottom:12px;min-height:28px}.rx-wr-head h2{margin:0}
-@media(prefers-reduced-motion:reduce){.rx-wr-row{scroll-behavior:auto}}html[data-rx-still] .rx-wr-row{scroll-behavior:auto}`;
-/** One row that scrolls sideways, with an arrow on each side while there is more that way. `end`: runs near the right end, to add more. */
-export function sideways(row: HTMLElement, end?: () => void): { el: HTMLElement; check(): void } {
-  pageCss(ROW);
-  row.classList.add("rx-wr-row");
-  const arrow = (dir: 1 | -1) => {
-    const b = h("button", { type: "button", class: `rx-arrow ${dir < 0 ? "rx-prev" : "rx-next"}`, "aria-label": dir < 0 ? "Scroll left" : "Scroll right", hidden: true }, icon(CHEVRON));
-    b.addEventListener("click", () => row.scrollBy({ left: dir * row.clientWidth * 0.8 }));
+.rx-prev{left:max(-20px,(100% - 100vw)/2 + 8px)}.rx-prev svg{transform:scaleX(-1)}.rx-next{right:max(-20px,(100% - 100vw)/2 + 8px)}
+.rx-wr-head{display:flex;align-items:center;gap:12px;margin-bottom:12px;min-height:28px}.rx-wr-head h2{margin:0}`;
+/** One row of whole cards, about `width` px each, with an arrow on each side while there is more that way. `end`: runs `ahead` pages (2) before the right end, to add more. */
+export function sideways(row: HTMLElement, { width = 152, gap = 12, ...more }: { width?: number; gap?: number; end?(): void; ahead?: number } = {}): { el: HTMLElement; look(): void; first(): void } {
+  pageCss(ROW); pageCss(`.rx-g${gap}{gap:${gap}px}.rx-g${gap}>*{${paged(gap)}}`);
+  row.classList.add("rx-wr-row", `rx-g${gap}`);
+  const { back, next, look, first } = pageRow(row, { width, gap, ...more, arrow: (way, press) => {
+    const b = h("button", { type: "button", class: `rx-arrow ${way < 0 ? "rx-prev" : "rx-next"}`, "aria-label": way < 0 ? "Scroll left" : "Scroll right" }, icon(CHEVRON));
+    b.addEventListener("click", press);
     return b;
-  };
-  const prev = arrow(-1), next = arrow(1);
-  const check = () => {
-    const { scrollLeft: x, clientWidth: w, scrollWidth: all } = row;
-    prev.hidden = x < 1; next.hidden = x + w >= all - 1;
-    if (end && w && x + w * 2 > all) end();
-  };
-  row.addEventListener("scroll", check, { passive: true });
-  new ResizeObserver(check).observe(row);
-  return { el: h("div", { class: "rx-wr-scroll" }, prev, row, next), check };
+  } });
+  return { el: h("div", { class: "rx-wr-scroll" }, back, row, next), look, first };
 }
 
 /** A picture that fades in when it is there. */

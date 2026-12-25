@@ -1,6 +1,6 @@
 // Places of an experience, the creator's other games, tab order, songs, friends and the avatar note. Pure.
 import { byName } from "../../../core/format";
-import { clip, count, dataRows, positiveId, rec, rows, str, time } from "./read";
+import { clip, count, dataRows, positiveId, rec, str, time } from "./read";
 
 export const placeIdFromPath = (path: string): number | null => positiveId(/\/games\/(\d+)/.exec(path)?.[1]);
 
@@ -44,22 +44,6 @@ export function creatorGames(resp: unknown, exceptUniverse: number, max = 12): M
     if (r && universeId && placeId && universeId !== exceptUniverse) out.push({ universeId, placeId, name: str(r.name), visits: count(r.placeVisits) ?? 0 });
   }
   return out.sort((a, b) => b.visits - a.visits).slice(0, max);
-}
-
-export type Song = { id: number; title: string; artist: string; seconds: number; art: number | null };
-/** `music-discovery/v1/experience-songs`. The address says how many it wants; `max` only stops an answer that ignores it. */
-export function parseSongs(resp: unknown, max = 20): Song[] {
-  const known = new Set<number>();
-  return rows(resp, "songs").flatMap((raw): Song[] => {
-    const { assetId, title, artist, duration, albumArtAssetId } = rec(raw) ?? {}, id = positiveId(assetId);
-    if (id === null || known.has(id)) return [];
-    known.add(id);
-    return [{ id, title: str(title) || `Song ${id}`, artist: str(artist), seconds: count(duration) ?? 0, art: positiveId(albumArtAssetId) }];
-  }).slice(0, max);
-}
-export function songTime(sec: number): string {
-  const all = Math.trunc(sec), rest = all % 60;
-  return `${(all - rest) / 60}:${rest < 10 ? "0" : ""}${rest}`;
 }
 
 export function readOrder(saved: unknown): string[] {

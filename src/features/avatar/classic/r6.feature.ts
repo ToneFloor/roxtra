@@ -1,5 +1,5 @@
 // Your click on Roblox's R6 switch also answers its "are you sure". It changes the avatar without a second question, so it is off by default,
-// and any doubt leaves Roblox's dialog open. Only tried on a stand-in page.
+// and any doubt leaves Roblox's dialog open.
 import type { Feature, Start } from "../../../core";
 import { real } from "../../../ui";
 
@@ -14,7 +14,7 @@ const MORE = "input,select,textarea,a,area,iframe,frame,object,embed,[contentedi
 
 export function isR6Question(d: Element): boolean {
   const text = d.textContent ?? "", buttons = d.querySelectorAll("button,[role=button]").length;
-  return /\bR6\b/.test(text) && !/robux|R\$/i.test(text) && buttons >= 2 && buttons <= 3 && d.querySelectorAll(MAIN).length === 1 && !d.querySelector(MORE);
+  return /R6\b/.test(text) /* the title stands right before it: "WarningR6 characters have ..." */ && !/robux|R\$/i.test(text) && buttons >= 2 && buttons <= 3 && d.querySelectorAll(MAIN).length === 1 && !d.querySelector(MORE);
 }
 /** Also a dialog of another kind counts, when it can be seen. */
 const alone = (d: Element) => [...document.querySelectorAll(`${DIALOG},[role=dialog],[role=alertdialog],dialog[open]`)].every((x) => d.contains(x) || (!x.matches(DIALOG) && !x.checkVisibility()));

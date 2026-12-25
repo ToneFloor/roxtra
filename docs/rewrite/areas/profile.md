@@ -23,22 +23,22 @@ Pages: P = `/users/N/profile`, F = Friends pages, H = Home, A = `/my/account#!/p
 
 | # | Feature | Setting | Default | Page |
 |---|---|---|---|---|
-| 1 | Compact Currently Wearing: category tabs, one scrolling row, arrows | `profile.wearing` | on | P |
+| 1 | Compact Currently Wearing: category tabs, one scrolling row of whole cards, arrows (a press is a full page) | `profile.wearing` | on | P |
 | 2 | Price or Limited ribbon under each worn item | `profile.prices` (child of 1) | on | P |
 | 3 | Total cost of the look | `outfits.cost` (child of 2) | on | P |
 | 4 | Section order (Wearing, Friends, Communities, Favorites, rest, Inventory last) and Communities arrow centred on the pictures | none: active when 1 or 5 is on | on | P |
 | 5 | Friends row where Roblox shows none, up to 100 friends | `profile.friendsRow` | on | P |
-| 6 | Inventory section: 7 categories, 25 per page, remembers open or closed | `profile.inventory` | on | P |
+| 6 | Inventory section: 7 categories in the same row and cards as 1, 25 more as you go right, "See all" opens the window, remembers open or closed | `profile.inventory` | on | P |
 | 7 | Outfits tab in Inventory, and links `#rx-outfits` / `#rx-outfit-<id>` | `profile.inventory` | on | P |
 | 8 | "Friends for 1y 1m" pill, exact date on hover | `profileExtras.friends` | on | P |
 | 9 | Mutual friends in About (40 faces, then "and N more") | `profileExtras.friends` | on | P |
-| 10 | Rolimon's value and RAP line under the counts, links to the graph. Only while the Limiteds section is off or has nothing to show | `profile.rolimons` | on | P |
+| 10 | What the player is worth: a card beside the name (under it when there is no room), links to Rolimons. Value and RAP; RAP alone when Rolimons doesn't know them; "Private"; no answer, no card | `profile.rolimons` | on | P |
 | 11 | About: joined (only if Roblox omits it), last online, verified age band, most played together | `profileExtras.extras` | on | P |
 | 12 | About: creator stats (playing, visits, experiences, owned communities) | `profileExtras.creator` | on | P |
 | 13 | About: private note per player | `profileExtras.notes` | on | P |
 | 14 | Social links under the bio | `profile.socialLinks` | on | P |
 | 15 | "Follows you" after the @username | `profile.followsYou` | on | P |
-| 17 | Their role under each community tile | `profile.communityRoles` | on | P |
+| 17 | Their role under each community tile | `profile.communityRoles` | gone since 1.2 | Roblox writes the role itself (2026-12-24) |
 | 18 | Copy outfit panel: every item, owned or not, price, Plus estimate, resale price, balance after | `profile.copyOutfit` | on | P |
 | 19 | Wear what I own, optional Save as new outfit | `profile.copyOutfit` | on | P |
 | 20 | Buy missing, one at a time; second confirm above the cap or 30 items | `profile.copyOutfitCap` | 1000 (100-50000) | P |
@@ -122,8 +122,8 @@ Test names: `pr` = e2e-profile, `px` = e2e-profileextras, `co` = e2e-copyoutfit,
 - Arrows only when there is more that way, centred on the pictures. `pr`
 - Friends row: never two lists, hides if Roblox's comes late, no request when Roblox has one, none for zero friends. `pr`
 - React may drop our section: put it back. Header `px`; wearing and friends row untested.
-- Inventory asks nothing while closed; a 429 is not "private"; private still allows Outfits; tab change goes to page 1. `pr`
-- A failed page keeps a message. Untested.
+- Inventory asks nothing while closed; a 429 is not "private"; private still allows Outfits; tab change goes to the first item. `pr`
+- A failed page keeps the items before it and says so at the end of the row; "Try again" goes on there. `rows`
 - Outfit link is read before Roblox rewrites the hash. `e2e-outfits.mjs:161` (avatar's test, live page)
 
 **Header and About**
@@ -531,7 +531,7 @@ The code was written new in December 2026, from descriptions only: `../CLEANROOM
 | Setting | Where | Files |
 |---|---|---|
 | `profile.avatar3d`, `profile.avatarDownload`, `profile.passes`, `profile.hiddenGames` | "Explore", one pill with a menu beside the friend counts. One of the four on: the pill is that one | `explore/` |
-| `profile.links` (PR #37) | the same menu, under a line: Rolimons, Inventory page, Favorites page, Copy ID. With it on, the pill is always "Explore" | `explore/links.ts` |
+| `profile.links` (PR #37) | the same menu: Inventory and Favorites with the windows, then under a line Rolimons and Copy ID. With it on, the pill is always "Explore" | `explore/links.ts` |
 | `profile.sendTrade` | the pill "Trade", a link | `trade.feature.ts` |
 | `profile.status`, `profile.statusEdit` | a bubble right under the bio | `status/`, `statusText.ts` |
 | `profile.statusHome` | a line in the hover card (home-friends' `peek/card.ts`); a bubble of its own only while `peek.enabled` is off | `status/statusHome.feature.ts` |
@@ -545,7 +545,7 @@ The code was written new in December 2026, from descriptions only: `../CLEANROOM
 **Shared places.** Pills beside the friend counts: `headerPill(ctx, el, order)` in `public.ts`; 1 friends since, 2 Trade, 3 Send Robux (trades-money), 4 Explore, whoever loads first. Under the bio: status, then social links. Inventory title row: trades-money's `titleButton`. Friend cards: home-friends' `putLast`, after the user's own categories.
 
 **Different from the reference, on purpose**
-- Quick links: PR #37 had four more buttons under the header. Here they are in Explore. "Rolimons" is left out while the `profile.rolimons` line, a link to the same page, is there. Copy ID is the right-click menu's own copy. "Inventory page" is Roblox's page, not our section at the end of the profile. They are menu entries, so a middle click does not open a new tab.
+- Quick links: PR #37 had four more buttons under the header. Here they are in Explore. Copy ID is the right-click menu's own copy. "Inventory" and "Favorites" open trades-money's inventory window (`openInventory`), also while `inventory.panel` is off; its links open in a new tab, the profile stays. The window starts at accessories: most players have no Limiteds.
 - Status: only the first `s:` line changes, in its place, byte for byte. The reference moved it to the end, cut spaces and removed every line that starts with `s:`. The text is read from the signed-in account's own address, shown whole, and read again after the yes; a change in between stops the write.
 - Status: no question to the text filter of game updates. It sent the whole About text to an address made for something else. Roblox filters the text itself; the bubble shows what Roblox kept.
 - Hidden experiences: when Roblox did not send all public ones, ROXTRA says it can't compare. The reference then called public ones hidden.
@@ -557,4 +557,4 @@ The code was written new in December 2026, from descriptions only: `../CLEANROOM
 
 **Only real Roblox can tell:** the class of the header avatar (the outline), whether a Communities row holds all tiles at once (the grid shows those that are there), the two age check items, the answers of `can-trade-with`, `places/inventory` and `game-passes`, whether Roblox lets you buy a pass from its page, and the limit and filter answers of the About text.
 
-**Tests:** `node --test test/profile/{status,badges,plus}.test.mjs`; in a browser `test/profile/{plus,own,badges}.browser.mjs`, with the neighbours at their defaults (`SHOTS=folder` takes pictures).
+**Tests:** `node --test test/profile/{status,badges,plus}.test.mjs`; in a browser `test/profile/{plus,own,badges,rows,worth}.browser.mjs`, with the neighbours at their defaults (`SHOTS=folder` takes pictures).

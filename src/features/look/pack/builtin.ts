@@ -7,7 +7,7 @@ const BELL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path 
 export type BuiltinPack = { id: string; blurb: string; pack: Record<string, unknown> };
 
 export const BUILTIN_PACKS: readonly BuiltinPack[] = [
-  { id: "classic-2012", blurb: "Gray page, white boxes, square corners, Verdana and a dark top bar. Pairs with Layout > Retro options.", pack: {
+  { id: "classic-2012", blurb: "Gray page, white boxes, square corners, Verdana and a dark top bar. Goes well with Old Roblox, further down.", pack: {
     roxtraTheme: 1, name: "Classic 2012", author: "ROXTRA", version: "1.0", mode: "light",
     description: "The boxy, bordered Roblox of the early 2010s.",
     colors: { background: "#ececec", surface: "#ffffff", surfaceRaised: "#ffffff", surfaceInset: "#e1e1e1", text: "#333333", textStrong: "#191919", textMuted: "#575757",

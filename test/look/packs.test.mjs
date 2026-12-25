@@ -23,6 +23,15 @@ test("text on the accent always reaches 4.5:1, whatever the pack says", () => {
   assert.deepEqual([...T.compilePack(both).matchAll(/--rx-accent-on:([^;}]+)/g)].map((m) => m[1]), ["#000000", "#f7f7f8"], "light and dark each on their own; Roblox's near-white is fine on black");
 });
 
+test("a dark bar in a light theme gets Roblox's light logo, and the other way round; a logo of the pack stays as it is", () => {
+  // Breaks if: logo, bell and gear are dark on a dark bar, as in Classic 2012 up to 1.1.0
+  const of = (mode, topBarText, images = {}) => T.compilePack(clean({ mode, colors: { topBarText }, images })), light = "{filter:brightness(0) invert(1)}", dark = "{filter:brightness(0)}";
+  assert.ok(of("light", "#ffffff").includes(light)); assert.ok(of("dark", "#202227").includes(dark));
+  for (const css of [of("light", "#202227"), of("dark", "#f7f7f8")]) assert.ok(!css.includes("filter:"), "Roblox's own is right");
+  assert.match(of("light", "#ffffff", { logo: { url: "https://tr.rbxcdn.com/a/b/Png" } }), /url\("https:[^}]+filter:none!important}/);
+  assert.match(of("dark", "#fff"), /:not\([^{]*\.input-addon-btn\)\{color:#fff!important\}/, "the bell and the gear count as text of the bar, the magnifier in its box does not");
+});
+
 test("fonts: names with \"url\" in them are fine, code is not", () => {
   // Breaks if: "Curlz MT" is refused again
   assert.equal(clean({ fonts: { body: "\"Curlz MT\", fantasy" } }).fonts.body, "\"Curlz MT\", fantasy");
@@ -70,7 +79,7 @@ test("an update turns the pack into CSS again, once", async () => {
   let wrote = 0; c.storage.onChanged.addListener(() => wrote++);
   await renew(); assert.equal(wrote, 0, "only once");
   assert.equal(T.isCurrent("/* ROXTRA theme pack: a (2) */".replace("(2)", "2")), false);
-  assert.ok(!T.isCurrent(T.compilePack(clean({ name: "x (2) */" })).replace(/ \(5\) \*\/\n/, " */\n")), "a name can't pretend");
+  assert.ok(!T.isCurrent(T.compilePack(clean({ name: "x (2) */" })).replace(/ \(\d+\) \*\/\n/, " */\n")), "a name can't pretend");
 });
 
 test("a theme is only changed on top of the one the user saw", async () => {

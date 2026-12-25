@@ -1,11 +1,10 @@
-// The settings page inside Roblox's own, loaded when it is opened or searched. Without account actions and custom CSS: those are only on
-// ROXTRA's own page, and the worker refuses them from here as well.
+// The settings page inside Roblox's own, loaded when it is opened or searched. It has every setting; view/row.ts asks for a press in plain sight
+// where one changes the account.
 import { send } from "../../../core/messages";
 import { openPage } from "../../foundation/public";
 import { themes } from "../../look/public";
 import { matches, norm, ROBLOX_WORDS, tokens } from "../search";
 import * as friends from "../friends";
-import { askRoblox } from "../previews/ask";
 import { settingsStore } from "../store";
 import { mountApp, type App } from "../view/app";
 import CSS, { KEYS } from "../view/app-css";
@@ -14,10 +13,10 @@ import { loadSettings } from "../view/parts";
 import type { Site } from "./link";
 
 // Beside Roblox's side of the switch: the columns, title and menu rows of account-css.ts, so only the content changes.
-const PANEL = `${KEYS}#shell{gap:clamp(28px,4vw,60px);grid-template-columns:clamp(204px,17.2vw,245px) minmax(0,1fr)}
-.rail{top:calc(var(--rx-top) + 25px);height:auto;max-height:calc(100dvh - var(--rx-top) - 38px);padding:0;background:none;box-shadow:none}
-main{width:100%;padding:0 0 64px}main>header{padding:0 0 6px}h1{padding:5px 0;font-size:20px;line-height:28px;letter-spacing:0}.example-dock{top:calc(var(--rx-top) + 32px)!important}#nav-manage-settings{margin-top:18px}#nav .k-btn{min-height:44px}
-@container rx (max-width:900px){#shell{gap:24px;grid-template-columns:188px minmax(0,1fr)}}
+const PANEL = `${KEYS}#shell{gap:clamp(24px,2.4vw,44px);grid-template-columns:clamp(204px,17.2vw,245px) minmax(0,1fr)}
+.rail{top:calc(var(--rx-top) + 25px);height:auto;max-height:calc(100dvh - var(--rx-top) - 38px);padding:0;background:none}
+main{width:100%;padding:0 0 64px}main>header{padding:0 0 6px}h1{padding:5px 0;font-size:20px;line-height:28px;letter-spacing:0}.staged .stage{top:calc(var(--rx-top) + 24px)}
+@container rx (max-width:900px){#shell{gap:24px;grid-template-columns:212px minmax(0,1fr)}}
 @container rx (max-width:740px){.rail{padding:0;margin-bottom:16px}main{padding:0 0 48px}}`;
 
 export async function mountPanel(view: HTMLElement, site: Site): Promise<App> {
@@ -25,8 +24,9 @@ export async function mountPanel(view: HTMLElement, site: Site): Promise<App> {
   try {
     const all = await loadSettings();
     const app = await mountApp({
-      box, signal, inRoblox: true, all, friends, themes, ask: askRoblox({ signal }), search: site.search, start: "quick",
-      store: settingsStore(all.map((o) => o.id), (q) => { void send(openPage, { page: "options", ...(q ? { q } : {}) }).catch(() => toast({ text: "Couldn't open the settings page. Use the ROXTRA icon in your browser's toolbar.", kind: "bad" })); }),
+      box, signal, inRoblox: true, all, friends, themes, search: site.search, start: "start",
+      store: settingsStore(all.map((o) => o.id)),
+      open: (page) => { void send(openPage, { page }).catch(() => toast({ text: "Couldn't open that page. Try again in a moment.", kind: "bad" })); },
       went: () => site.chosen(),
       menu: (open) => site.topics(open),
       others: (q, ours) => results(q, ours),
@@ -46,7 +46,6 @@ export async function mountPanel(view: HTMLElement, site: Site): Promise<App> {
       if (had) (found.find((b) => b.dataset["route"] === had) ?? { focus: site.search.focus }).focus({ preventScroll: true });
       return found.length;
     }
-    if (site.search.get()) app.search();
     view.replaceChildren(host);
     void enter(box, { from: "fade" });
     return app;

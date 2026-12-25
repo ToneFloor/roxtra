@@ -9,7 +9,6 @@
   {"id":"item.attributes","default":true,"type":"toggle","group":"Items"},
   {"id":"catalog.heroUnits","default":false,"type":"toggle","group":"Items","needs":"login"},
   {"id":"item.placeVersions","default":true,"type":"toggle","group":"Items","parent":"item.versions","needs":"login"},
-  {"id":"item.animPreview","default":true,"type":"toggle","group":"Items"},
   {"id":"item.offSalePage","default":true,"type":"toggle","group":"Items"},
   {"id":"item.storeFavorite","default":false,"type":"toggle","group":"Items","risk":"acts-on-account","needs":"login"},
   {"id":"plus.psTooltip","default":true,"type":"toggle","group":"Roblox Plus","needs":"login"},

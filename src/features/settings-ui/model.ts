@@ -1,4 +1,4 @@
-// What the settings page knows about settings: topics, order, nesting, what is active. Pure: no page, no chrome.
+// What the settings page knows about settings: nesting, what is active, what is changed. Pure: no page, no chrome. Where each one stands: sections.ts.
 import { many, robux } from "../../core/format";
 import type { SettingDef } from "../../core/settings/types";
 
@@ -9,54 +9,11 @@ export type Opt = Pick<SettingDef, "id" | "group" | "type" | "default" | "choice
   readonly title: string;
   readonly short: string;
   readonly does?: string;
+  /** It has a clip of its own: clips/<id>.webm. */
+  readonly clip?: true;
 };
 /** What a row needs only after "Details" or a search (f/settings-more.json). */
 export type More = { readonly more: string; /** Every word the search looks at, each once. */ readonly words: string };
-
-export type TopicIcon = "avatar" | "games" | "people" | "items" | "look" | "privacy" | "tools";
-/** The first group gives the topic its address (#g-Avatar), and other pages link there: keep the order. */
-export const TOPICS: readonly { title: string; hint: string; icon: TopicIcon; groups: readonly string[] }[] = [
-  { title: "Avatar & outfits", hint: "Previews and the 3D editor", icon: "avatar", groups: ["Avatar"] },
-  { title: "Games & servers", hint: "Joining, badges and playtime", icon: "games", groups: ["Games"] },
-  { title: "Friends & communities", hint: "Profiles and notifications", icon: "people", groups: ["Friends", "Groups", "Profiles", "Notifications"] },
-  { title: "Items & trading", hint: "Prices, trades and spending", icon: "items", groups: ["Items", "Trading", "Spending", "Roblox Plus"] },
-  { title: "Home & appearance", hint: "Layout, themes and ads", icon: "look", groups: ["Home", "Appearance", "Layout", "Cleanup"] },
-  { title: "Accounts & privacy", hint: "Switching and streamer mode", icon: "privacy", groups: ["Accounts", "Privacy"] },
-  { title: "Search & tools", hint: "Power Search and speed", icon: "tools", groups: ["Search", "Performance", "Advanced"] },
-];
-export const QUICK: readonly string[] = ["peek.enabled", "servers.enabled", "search.enabled", "theme.amoled", "item.insights", "trades.insights"];
-
-/** A group's name on the page. The registry keeps the old one: addresses and stored places use it. */
-export const groupName = (g: string): string => g === "Groups" ? "Communities" : g;
-/** Two groups are too long for one tab. */
-const SPLIT: Readonly<Record<string, readonly string[]>> = {
-  Avatar: ["Profiles & previews", "Avatar editor", "Outfit tools"],
-  Games: ["Joining", "Public servers", "Private servers", "Details & playtime", "Badges", "Discover", "Store"],
-};
-export function tabOf({ group, id }: { group: string; id: string }): string {
-  if (group === "Avatar") {
-    if (/^(peek|profile|outfits|banned)\./.test(id)) return "Profiles & previews";
-    return /^aved\.|^avatar\.(wrap|gridMulti|advanced|aved|ugcTester)$/.test(id) ? "Avatar editor" : "Outfit tools";
-  }
-  if (group === "Games") {
-    if (/^servers\.(quick|joinMode|randomButton)$/.test(id)) return "Joining";
-    if (/^servers\.(ps|private)|^games\.psConfirm$/.test(id)) return "Private servers";
-    if (id.startsWith("servers.")) return "Public servers";
-    if (id.startsWith("discover.")) return "Discover";
-    if (id.startsWith("store.")) return "Store";
-    return /badge/i.test(id) ? "Badges" : "Details & playtime";
-  }
-  return groupName(group);
-}
-export type Tab = { readonly key: string; readonly name: string; readonly topic: number };
-/** Every tab that has a setting here, in order. */
-export function tabsOf(opts: readonly { group: string; id: string }[]): Tab[] {
-  const here = new Set(opts.map(tabOf));
-  return TOPICS.flatMap(({ groups }, topic) => groups.flatMap((g) => (SPLIT[g] ?? [groupName(g)]).map((name, i) => ({ key: `g-${g.replaceAll(" ", "-")}${i ? `-${i}` : ""}`, name, topic })))).filter((t) => here.has(t.name));
-}
-
-/** Not offered inside Roblox's own page, and refused by the worker from there: what acts on the account, and custom CSS. */
-export const fullPageOnly = (o: { id: string; risk?: string }): boolean => o.id === "adv.customCss" || o.risk === "acts-on-account";
 
 /** Children right under their parent, with how deep they sit. */
 export function order<T extends { id: string; parent?: string }>(opts: readonly T[]): { opt: T; depth: number }[] {

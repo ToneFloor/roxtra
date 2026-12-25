@@ -56,10 +56,10 @@ async function main(): Promise<void> {
     draws.push(() => t.set({ checked: setting(id as SettingId) === true }));
     here.append(row(title, null, t.el));
   }
-  if (!mine.length) here.append(emptyState(tab?.url?.startsWith("https://www.roblox.com/") ? { title: "No page features here", text: "All settings has the rest." } : { title: "No Roblox page open", text: "Open one to see its features here." }));
+  if (!mine.length) here.append(emptyState(tab?.url?.startsWith("https://www.roblox.com/") ? { title: "No page features here", text: "Settings has the rest." } : { title: "No Roblox page open", text: "Open one to see its features here." }));
   watchSettings(() => { for (const draw of draws) draw(); });
 
-  const all = button({ label: "All settings", kind: "primary", onPress: () => { void chrome.runtime.openOptionsPage(); close(); } });
+  const all = button({ label: "Settings", kind: "primary", onPress: () => { void chrome.runtime.openOptionsPage(); close(); } });
   all.el.id = "all";
   const more = mcpSupported() ? disclosure({ label: "Remote control (MCP)", body: remote }).el : null;
   box.append(h("header", null, logo(24), "ROXTRA"), row("Streamer mode", "Hides your balance, names and chat", streamer.el),
@@ -67,5 +67,5 @@ async function main(): Promise<void> {
     h("h2", { id: "here-h" }, "On this page"), here, error, ...(more ? [h("div", { id: "more" }, more)] : []), h("footer", null, all.el, reload.el));
 }
 main().catch(() => {
-  box.append(emptyState({ title: "Couldn't load the popup", text: "The settings page may still open.", action: button({ label: "All settings", kind: "primary", onPress: () => void chrome.runtime.openOptionsPage() }).el }));
+  box.append(emptyState({ title: "Couldn't load the popup", text: "The settings page may still open.", action: button({ label: "Settings", kind: "primary", onPress: () => void chrome.runtime.openOptionsPage() }).el }));
 });

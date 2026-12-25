@@ -41,7 +41,7 @@ export async function settingsTables() {
       export const VALUES = /* @__PURE__ */ Object.fromEntries(Object.entries(${JSON.stringify(byArea(SETTINGS.filter((s) => typeof s.default !== "boolean")))}).flatMap(([a, o]) => Object.entries(o).map(([b, v]) => [a + "." + b, v])));`,
     "rx:limits": {
       CHOICES: pick((s) => s.choices, (s) => s.choices.map((c) => c.value)), RANGES: pick((s) => s.type === "range", (s) => [s.min, s.max]),
-      COLORS: SETTINGS.filter((s) => s.type === "color").map((s) => s.id), ACCOUNT: SETTINGS.filter((s) => s.risk === "acts-on-account").map((s) => s.id),
+      COLORS: SETTINGS.filter((s) => s.type === "color").map((s) => s.id),
       RISK: pick((s) => s.risk, (s) => s.risk), SAFETY: pick((s) => s.safety, (s) => s.safety),
       SWITCHES: packIds(SETTINGS.filter((s) => typeof s.default === "boolean").map((s) => s.id)),
     },
@@ -82,7 +82,7 @@ export async function scan(settings, pages) {
     if (f.on !== "always") checkOn(f, f.on);
     const w = f.when, key = typeof w === "object" && w ? Object.keys(w)[0] : null;
     if (!(["now", "dom", "idle"].includes(w) || (["appears", "near", "hover", "message"].includes(key) && typeof w[key] === "string"))) bad(f, "unknown when");
-    if (f.slot && !(typeof f.slot.at === "string" && ["before", "after", "first", "last"].includes(f.slot.where) && f.slot.height > 0)) bad(f, "slot needs at, where and height");
+    if (f.slot && !(typeof f.slot.at === "string" && ["before", "after", "first", "last"].includes(f.slot.where) && (f.slot.height > 0 || typeof f.slot.height === "string"))) bad(f, "slot needs at, where and height");
   }
   const early = await metas(".early.ts", "early");
   for (const e of early) {

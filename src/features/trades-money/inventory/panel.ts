@@ -25,12 +25,12 @@ import { marks, picture, VALUES_CSS, valuesView, worth } from "./valuesView";
 
 const PAGES = 20; // 2,000 items: more than most people own of one category, and still quick to sort
 const KEEP = 60_000; // how old a page may be: long enough for closing and opening again
-const WIDE = 160, GAP = 16; // four cards side by side in the window, one on a phone
+const WIDE = 160, GAP = 16; // six cards side by side in the window, one on a phone
 const tall = (c: Category): number => (c.id ? 254 : 324); // Limiteds have a longer first line, and the marks
 const BEST = 12, FEW = 6; // up to six Limiteds are one row of the grid: the best ones would only stand there twice
 
 const CSS = `${VALUES_CSS}
-.inv{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.inv.page{padding-top:12px}
+.inv{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.inv.page{padding-top:12px}.inv:not(.page){min-height:min(70vh,760px);align-content:start}
 .bar{display:flex;flex-wrap:wrap;gap:8px 12px}.bar>:last-child{flex:1 1 200px}
 .ticks{display:flex;flex-wrap:wrap;gap:0 24px}.says{min-height:16px}.foot{display:flex;flex-wrap:wrap;gap:8px}.head>.k-btn{margin-top:12px}.few .best{display:none}
 .at:focus{outline:none}.wait{overflow:hidden}.wait>.k-sk{grid-template-columns:repeat(auto-fill,minmax(${WIDE}px,1fr));gap:${GAP}px}
@@ -76,10 +76,10 @@ function outcome(o: Outcome<unknown>, name: string): string | null {
   return `${{ account: "Another account is logged in now.", unchecked: "Couldn't check who is logged in.", rate: "Roblox is limiting requests, try again later.", challenge: "Roblox wants a security check first.", answer: "Roblox refused this.", cancelled: "Stopped." }[o.why]} Nothing changed.`;
 }
 
-/** Opens at once and loads by itself. `inline`: below Roblox's title, in place of its list. */
-export function openInventory(ctx: Ctx, { uid, mode, title }: { uid: number; mode: Mode; title: string }, inline = false): Pick<Dialog, "close" | "closed"> {
+/** Opens at once and loads by itself. `first`: the category to begin with. `inline`: below Roblox's title, in place of its list. */
+export function openInventory(ctx: Ctx, { uid, mode, title, first }: { uid: number; mode: Mode; title: string; first?: number }, inline = false): Pick<Dialog, "close" | "closed"> {
   const inv = mode === "inventory", canHide = inv && ctx.get("inventory.archive"), withValues = inv && ctx.get("inventory.values"), mine = viewer() === uid;
-  const stop = new AbortController(), life: Life = { signal: stop.signal }, cats = new Map(categoriesFor(mode).map((c) => [String(c.id), c])), home = cats.get(String(DEFAULT_CATEGORY[mode]))!, usual: SortKey = inv ? "newest" : "api", size = inline ? "s" : "m";
+  const stop = new AbortController(), life: Life = { signal: stop.signal }, cats = new Map(categoriesFor(mode).map((c) => [String(c.id), c])), home = cats.get(String(DEFAULT_CATEGORY[mode]))!, begin = cats.get(String(first)) ?? home, usual: SortKey = inv ? "newest" : "api", size = inline ? "s" : "m";
   let sort: SortKey = usual, words = "";
   const ticked = { limitedOnly: false, showArchived: false };
   let hidden: ReadonlySet<number> = new Set<number>(), unread = false, closedInv = false, news = "", me: number | null = null, removing: number | null = null, over = false;
@@ -90,15 +90,15 @@ export function openInventory(ctx: Ctx, { uid, mode, title }: { uid: number; mod
   // ── what stands there ──
   const sorts = (c: Category): Choice<SortKey>[] => [...(inv ? [] : [{ value: "api" as const, label: "Roblox's order" }]), { value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }, { value: "name", label: "Name: A to Z" },
     { value: "priceAsc", label: "Price: low to high" }, { value: "priceDesc", label: "Price: high to low" }, ...(c.id ? [] : [{ value: "rapDesc" as const, label: "Highest RAP" }]), ...(c.id || !withValues ? [] : [{ value: "valueDesc" as const, label: "Highest value" }])];
-  const category = select({ label: "Category", size, value: String(home.id), onChange: (v) => { news = ""; pick(cats.get(v)!); },
+  const category = select({ label: "Category", size, value: String(begin.id), onChange: (v) => { news = ""; pick(cats.get(v)!); },
     choices: [...cats].map(([value, { label, group }]) => (group === label ? { value, label } : { value, label, hint: group })) });
-  const order = select<SortKey>({ label: "Sort", size, value: sort, choices: sorts(home), onChange: (v) => { news = ""; sort = v; if (inv && serverOrder(v) !== l.order) start(l.cat); else draw(); } });
+  const order = select<SortKey>({ label: "Sort", size, value: sort, choices: sorts(begin), onChange: (v) => { news = ""; sort = v; if (inv && serverOrder(v) !== l.order) start(l.cat); else draw(); } });
   const search = searchField({ label: "Search", size, placeholder: "Search name, creator, ID or serial", onSearch: (v) => { words = v.trim(); draw(); } });
   const tick = (label: string, what: keyof typeof ticked) => checkbox({ label, onChange: (on) => { ticked[what] = on; draw(); } });
   const onlyLimiteds = tick("Limiteds only", "limitedOnly"), alsoHidden = tick("Show hidden items", "showArchived");
   const clear = () => { words = ""; search.set({ value: "" }); ticked.limitedOnly = ticked.showArchived = false; for (const box of [onlyLimiteds, alsoHidden]) box.set({ checked: false }); draw(); search.input.focus(); };
 
-  const view = withValues ? valuesView(life, { best: BEST, mine, usd: String(ctx.get("limiteds.usd")) }) : null, raps = h("p", { class: "num" }), sums = h("div", null, view ? view.el : mine ? mask(raps, "robux") : raps);
+  const view = withValues ? valuesView(life, { best: BEST, mine, usd: String(ctx.get("limiteds.usd")), blank: !inline }) : null, raps = h("p", { class: "num" }), sums = h("div", null, view ? view.el : mine ? mask(raps, "robux") : raps);
   const countAll = button({ label: "Count all", size: "s", onPress: () => count(l) }), head = h("div", { class: "head", hidden: true }, sums, countAll.el);
   const says = h("p", { class: "says small muted", role: "status" }), at = h("div", { class: "at", tabindex: "-1" });
   const more = button({ label: "Load more", size, onPress: () => load(l) }), retry = button({ label: "Try prices again", size, onPress: () => pricesAgain(l) }), unhide = button({ label: "Unhide all", size, onPress: () => unhideAll() });
@@ -351,14 +351,14 @@ export function openInventory(ctx: Ctx, { uid, mode, title }: { uid: number; mod
     const away = ctx.place(host, { at: () => { const t = document.querySelector("#content h1"); return row ? t?.parentElement ?? null : t; }, where: "after" });
     out = () => { css(""); void away(); };
   } else {
-    const d = openDialog({ title, body: el, size: "l", css: CSS, signal: ctx.signal, onClose: end });
+    const d = openDialog({ title, body: el, size: "xl", css: CSS, signal: ctx.signal, onClose: end });
     scroller = d.body; close = () => d.close();
   }
   const ready = Promise.all([canHide && readHidden(), inv && canView(life, uid).then((v) => {
     if (v !== false) return;
     closedInv = true; category.set({ value: String(home.id), choices: [{ value: String(home.id), label: home.label }], disabled: true });
   })]);
-  start(home);
+  start(begin);
   if (canHide && !over) deaf = watchKeys([ARCHIVE], async () => { await readHidden(); draw(); }); // hidden or had back in another tab
   /** The buttons for removing come once Roblox names the list's own user. */
   const known = async (): Promise<void> => {

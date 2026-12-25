@@ -99,7 +99,7 @@ export type OpenMenu = (anchor: HTMLElement, o: { label: string; items: readonly
 export type OpenPopover = (anchor: HTMLElement, o: { label: string; body: Child; side?: Side; /** Closes it. */ signal?: AbortSignal }) => Floating;
 /** `text`: "" shows nothing; an element is drawn as it is. `card`: a panel with controls in it, beside the anchor. It opens on hover and on keyboard focus. */
 export type Tooltip = (anchor: HTMLElement, text: string | (() => string | HTMLElement), o?: { card?: string }) => void;
-export interface DialogOptions { title: string; body: Child; /** Right side, main one last. */ actions?: readonly HTMLElement[]; size?: "s" | "m" | "l"; /** "top": near the top, without a title bar (the title is read out). "side": a panel on the right that leaves the page usable. */ at?: "middle" | "top" | "side"; /** Grow out of this card and go back into it. */ from?: Element; closed?: boolean; css?: string; /** Closes it: the feature stopped, or what it is about went away. */ signal?: AbortSignal; onClose?(): void }
+export interface DialogOptions { title: string; body: Child; /** Right side, main one last. */ actions?: readonly HTMLElement[]; /** "xl": for a grid of many cards. */ size?: "s" | "m" | "l" | "xl"; /** "top": near the top, without a title bar (the title is read out). "side": a panel on the right that leaves the page usable. */ at?: "middle" | "top" | "side"; /** Grow out of this card and go back into it. */ from?: Element; closed?: boolean; css?: string; /** Closes it: the feature stopped, or what it is about went away. */ signal?: AbortSignal; onClose?(): void }
 export interface Dialog extends Floating { readonly root: UiRoot; readonly body: HTMLElement }
 export type OpenDialog = (o: DialogOptions) => Dialog;
 /** In the browser's top layer, with its own colours and font: no theme or page style gets in. Focus starts on Cancel.
@@ -127,8 +127,12 @@ export type List = <T>(o: ListOptions<T>) => { readonly el: HTMLElement; items(n
 export interface Column<T> { label: string; width?: string; num?: boolean; sort?(a: T, b: T): number; cell(item: T): Child }
 /** Sticky header, visible rows only, sorted rows glide to their place. */
 export type Table = <T>(o: { label: string; columns: readonly Column<T>[]; items: readonly T[]; key(item: T): string; rowHeight?: number; scroller?: HTMLElement; signal: AbortSignal }) => { readonly el: HTMLElement; items(next: readonly T[]): void };
-/** One row of cards that scrolls sideways, with arrows that know when there is no more. */
-export type Shelf = (o: { label: string; items: readonly HTMLElement[]; gap?: number }) => HTMLElement;
+/** Turns `row` into pages of whole cards: as many as fit, about `width` px each, that fill it exactly. One press is one page, quick presses add up, and an arrow is there only while
+ *  there is more on its side. The caller's CSS makes it a scrolling flex row with that `gap`, and gives its cards `paged(gap)`. `arrow` builds a button, -1 for the left one. `end` runs when less than `ahead` pages (2) are left, this one included.
+ *  Call `look` when cards came or went, `first` to go back to the start at once. */
+export type PageRow = (row: HTMLElement, o: { width: number; gap: number; arrow(way: 1 | -1, press: () => void): HTMLElement; end?(): void; ahead?: number; signal?: AbortSignal }) => { back: HTMLElement; next: HTMLElement; look(): void; first(): void };
+/** One row of cards that scrolls sideways, with arrows that know when there is no more. `width`: about how wide a card is (152); they fill the row exactly. */
+export type Shelf = (o: { label: string; items: readonly HTMLElement[]; gap?: number; width?: number }) => HTMLElement;
 /** Our own pages and frames have no Roblox theme: follow the computer, or what the frame was told, with the user's accent and "less motion". Returns a way to change it. */
 export type OwnPage = (mode?: "dark" | "light") => (mode?: "dark" | "light") => void;
 export interface DisclosureOptions { label: string; body: Child | (() => Child); open?: boolean; onToggle?(open: boolean): void }

@@ -137,21 +137,21 @@ try {
   await setSettings({ "profile.friendsRow": true }); fixtureOpts.friends = true; fr.n = 12;
 
   // Inventory
-  const asked = () => inv.filter((u) => /\/can-view-inventory$/.test(u)).length, quiet = () => inv.length === asked() && asked() <= 1;
+  const asked = () => inv.filter((u) => /\/can-view-inventory$/.test(u)).length, quiet = () => inv.every((u) => /can-view-inventory$|\/collectibles\?/.test(u)) && asked() <= 1;
   await part("Inventory opens and pages", async () => {
   await open();
   await page.waitForTimeout(600);
-  check("Inventory starts collapsed and requests no list (only, once, whether it may be seen: the Rolimons line asks)", quiet() && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
+  check("Inventory starts collapsed and requests no list (only, once, whether it may be seen, and their Limiteds: the card with the worth asks)", quiet() && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
   await page.click("#rx-pinv h2"); await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 10000 });
-  check("a click on the header opens it: 25 cards, page 1", await page.$eval("#rx-pinv", (e) => e.querySelectorAll(".rx-pi-card").length === 25 && e.querySelector(".rx-pi-pager").textContent === "Page 1"));
+  check("a click on the header opens it: 25 cards", await page.locator("#rx-pinv .rx-pi-card").count() === 25);
   check("Limiteds, Rolimons and the Inventory share one can-view question", asked() === 1, JSON.stringify(inv));
   await page.waitForTimeout(400); await page.locator("#rx-pinv").screenshot({ path: path.join(OUT, "profile-inventory.png") });
-  await page.locator("#rx-pinv .rx-pi-foot button", { hasText: "Next" }).click();
-  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager")?.textContent === "Page 2" && document.querySelectorAll("#rx-pinv .rx-pi-card").length === 3, null, { timeout: 10000 });
+  for (let i = 0; i < 2; i++) await page.locator("#rx-pinv .rx-next").click();
+  await page.waitForFunction(() => document.querySelectorAll("#rx-pinv .rx-pi-card").length === 28, null, { timeout: 10000 });
   await page.locator("#rx-pinv .rx-cats button", { hasText: "Gear" }).click();
-  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager")?.textContent === "Page 1", null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelectorAll("#rx-pinv .rx-pi-card").length < 28 && document.querySelector("#rx-pinv .rx-wr-row")?.scrollLeft === 0, null, { timeout: 10000 });
   await page.locator("#rx-pinv .rx-cats [role=tab][aria-selected=true]", { hasText: /^Gear$/ }).waitFor({ timeout: 10000 });
-  check("paging works and a category switch goes back to page 1", true);
+  check("more items come in as you go right and a category switch goes back to the first", true);
   });
   await part("Inventory after a 429", async () => {
   // a rate-limited "can I view this" check must not read as "private"
@@ -160,7 +160,7 @@ try {
   });
   await part("private Inventory", async () => {
   canView = () => [{ canView: false }]; await open("#rx-pinv"); await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => /private/.test(document.querySelector("#rx-pinv .rx-pi-grid")?.textContent ?? ""), null, { timeout: 10000 });
+  await page.waitForFunction(() => /private/.test(document.querySelector("#rx-pinv .rx-pi-list")?.textContent ?? ""), null, { timeout: 10000 });
   await press(page.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" })); // the inventory is still fading in: a press on something half there does not count
   check("private inventory: the Outfits tab still works", !!(await page.waitForSelector("#rx-pinv button.tile[data-id]", { timeout: 10000 }).catch(() => null)));
   });

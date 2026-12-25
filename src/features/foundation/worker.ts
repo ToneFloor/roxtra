@@ -1,9 +1,8 @@
 // Foundation's part of the worker: settings saved from roblox.com, "open a ROXTRA page", and the right-click copy menu.
 import { answer, toPage, type WorkerModule } from "../../core/worker";
 import { linkTarget } from "../../core/links";
-import { mayAsk } from "../../core/messages";
 import { reset, save } from "../../core/settings/save";
-import { check, migrateSettings, resetSettings, saveSettings, siteIds } from "../../core/settings/write";
+import { check, migrateSettings, resetSettings, saveSettings } from "../../core/settings/write";
 import { copy, openPage } from "./public";
 
 const SITE = "https://www.roblox.com/", GAMES = [`${SITE}games/*`, `${SITE}*/games/*`];
@@ -14,13 +13,10 @@ const options = (path: string) => chrome.tabs.create({ url: chrome.runtime.getUR
 
 export const worker: WorkerModule = {
   on: [
-    answer(save, (o, sender) => { check(o, mayAsk("roblox", sender)); return saveSettings(o.patch, o.expected); }),
-    answer(reset, ({ ids }, sender) => {
-      const site = mayAsk("roblox", sender) ? siteIds() : null;
-      return resetSettings(site ? ids?.filter((id) => site.includes(id)) ?? site : ids);
-    }),
+    answer(save, (o) => { check(o); return saveSettings(o.patch, o.expected); }),
+    answer(reset, ({ ids }) => resetSettings(ids)),
     answer(openPage, async (o) => {
-      if (o.page === "playtime") await options("playtime.html");
+      if (o.page !== "options") await options(`${o.page}.html`);
       else if (o.q) await options("options.html?q=" + encodeURIComponent(o.q));
       else await chrome.runtime.openOptionsPage();
     }),

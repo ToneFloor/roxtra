@@ -19,7 +19,7 @@ await checks(b, {
     assert.equal(await p.locator('[data-rx-slot="games/overview"]').evaluate((e) => e.offsetHeight), 32, "and no room for them");
     assert.equal(numbers.sent.length, 1, "one read for the line, the live stats and Updated");
     await p.locator("#rx-ov-more").hover(); await p.locator("#rx-ov-more").click();
-    await until(() => p.locator("#rx-ov dl").innerText(), /Created\s+\w+day, .*Since .*\s\+34 players\s+Place ID\s+500\s+Universe ID\s+7/s, "Details");
+    await until(() => p.locator("#rx-ov dl").innerText(), /Created\s+\w+ \d+, \d{4}, .*Since .*\s\+34 players\s+Place ID\s+500\s+Universe ID\s+7/s, "Details");
     assert.match(await p.locator("#rx-ov dl path").getAttribute("d"), /^M2\.0 14\.0L38\.0 2\.0$/, "the players' line");
     assert.equal(await p.getByRole("link", { name: "Creator Hub" }).count(), 0, "not a manager");
     await p.locator("#rx-ov-more").click(); await until(() => p.locator("#rx-ov dl").isVisible().then(String), "false", "closed again");

@@ -106,7 +106,7 @@ try {
     row === "Roblox,Roblox,Roblox,friends,explore" && await stats.count() === 1 && await stats.evaluate(e =>
       e.textContent === "Friends for 1y 1m" && /^Friends since .*\d{4}/.test(e.title)), row);
   // the communities are asked for once at the start, for the roles under the community tiles (profile/ask.feature.ts); About uses that answer later
-  check("no About requests before opening", !state.userDetails && !calls.userGames && calls.groups === 1 && !batches.length, JSON.stringify({ ...state, ...calls, batches }));
+  check("no About requests before opening (one look at the player: the tags under the name)", state.userDetails <= 1 && !calls.userGames && calls.groups === 1 && !batches.length, JSON.stringify({ ...state, ...calls, batches }));
 
   });
   let ok = await part("the About dialog", async () => {
@@ -186,36 +186,34 @@ try {
     await part(who, async () => {
     authed = id; const before = calls.insights;
     await load(); const links = await menu();
-    check(`${who}: Explore stands once, with the quick links alone`, links === "Rolimons,Inventory page,Favorites page,Copy ID" && await explore.count() === 1, links);
+    check(`${who}: Explore stands once, with the quick links alone`, links === "Inventory,Favorites,Rolimons,Copy ID" && await explore.count() === 1, links);
     await about(); await slot("creator"); await slot("joined");
     check(`${who}: Joined and creator stats in About, no insights call`, await stats.count() === 0 &&
       !(await visible("note")) && !(await visible("mutual")) && !(await visible("online")) && calls.insights === before);
     });
   }
 
-  // The Limiteds section says the same and more, so the line stands only without it (the other side: test/trades-money/profile-end.browser.mjs).
-  // 5b. The graph stays below the stats, including a disabled native Friends link.
+  // 5b. The card with what the player is worth stands in the name's column (its looks and its other states: test/profile/worth.browser.mjs), also with a disabled native Friends link.
   authed = fixtureOpts.me = 10;
   insightsResp.userInsights[0].profileInsights[1].friendshipAgeInsight.friendsSinceDateTime.seconds = Math.floor(now / 1000);
   await setSettings({ "profile.rolimons": true, "profile.limiteds": false, "profileExtras.extras": false, "profile.wearing": false, "profile.inventory": false, "tags.profile": false });
   const go = (id) => page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded" });
-  const graph = page.locator(".user-profile-header > .flex-nowrap + a.rx-stat[data-rx=rolimons]");
+  const graph = page.locator(".user-profile-header-info a[data-rx=rolimons]");
   const duration = page.locator(".user-profile-header .flex-nowrap > .rx-stat[data-rx=friends]");
-  await part("Rolimons line and a disabled Friends link", async () => {
+  await part("Rolimons card and a disabled Friends link", async () => {
   await go(42);
   await page.locator(".user-profile-header a.radius-circle").first().evaluate(a => a.setAttribute("aria-disabled", "true"));
   await graph.waitFor(); await duration.waitFor();
   await page.waitForFunction(() => document.querySelector(".rx-stat[data-rx=friends]")?.getAnimations({ subtree: true }).length === 0); // it fades in
   const friend = await duration.evaluate((e) => ({ text: e.textContent, opacity: getComputedStyle(e).opacity, off: e.parentElement.firstElementChild.getAttribute("aria-disabled") }));
   check("disabled native Friends stays disabled without dimming the duration", friend.text === "New friend today" && friend.opacity === "1" && friend.off === "true", JSON.stringify(friend));
-  check("graph between stats and bio has both figures", await graph.evaluate(a =>
-    a.textContent === "Rolimons value R$ 1,356,466,797 · RAP R$ 432,413,636" && a.href === "https://www.rolimons.com/player/42" &&
-    a.nextElementSibling.matches("p") && /graph/.test(a.title) && !a.classList.contains("radius-circle")));
-  await page.locator(".rx-stat").evaluateAll(es => es.forEach(e => e.remove()));
+  check("the card has both figures", await graph.evaluate(a =>
+    a.textContent === "R$ 1,356,466,797Rolimons value · RAP R$ 432,413,636" && a.href === "https://www.rolimons.com/player/42"));
+  await page.locator(".rx-stat,[data-rx-slot='profile/rolimons']").evaluateAll(es => es.forEach(e => e.remove()));
   await graph.waitFor(); await duration.waitFor(); await explore.waitFor();
-  check("redraw restores both elements and Explore once", await stats.count() === 2 && await explore.count() === 1);
+  check("redraw restores both elements and Explore once", await stats.count() === 1 && await graph.count() === 1 && await explore.count() === 1);
   const redrawn = await menu();
-  check("Explore still works after a redraw, without a second way to Rolimons", redrawn === "Inventory page,Favorites page,Copy ID", redrawn);
+  check("Explore still works after a redraw", redrawn === "Inventory,Favorites,Rolimons,Copy ID", redrawn);
   check("one request for the profile view", rol.calls.length === 1 && rol.calls[0] === "/players/v1/playerinfo/42", rol.calls.join());
   await page.locator(".user-profile-header").screenshot({ path: path.join(OUT, "profile-rolimons.png") });
   });
@@ -226,19 +224,19 @@ try {
   });
   await part("Rolimons: private", async () => {
   rol.mode = "private"; await go(43); await page.waitForTimeout(1200);
-  check("private inventory hides the graph", rol.calls.length === 2 && await stats.count() === 0, rol.calls.join());
+  check("a private inventory says no amount", rol.calls.length === 2 && !/R\$ [1-9]/.test(await page.locator("[data-rx=rolimons]").textContent()), rol.calls.join());
   });
   await part("Rolimons: no answer", async () => {
-  rol.mode = "fail"; await go(44); await page.waitForTimeout(1200);
-  check("Rolimons fails without breaking the page", rol.calls.length === 3 && await stats.count() === 0 && errs.length === 0, rol.calls.join());
+  rol.mode = "fail"; await go(44); for (let i = 0; i < 50 && rol.calls.length < 3; i++) await page.waitForTimeout(200); await page.waitForTimeout(500);
+  check("Rolimons fails without breaking the page", rol.calls.length === 3 && errs.length === 0, rol.calls.join());
   });
   await part("Rolimons: RAP alone", async () => {
   rol.mode = "rap"; await go(46); await graph.waitFor();
-  check("RAP alone is never called value", await graph.textContent() === "Rolimons RAP R$ 432,413,636", await graph.textContent());
+  check("RAP alone is never called value", await graph.textContent() === "R$ 432,413,636RAP, no Rolimons value", await graph.textContent());
   });
   await part("Rolimons off", async () => {
   await setSettings({ "profile.rolimons": false }); rol.mode = "ok"; const r0 = rol.calls.length; await go(45); await page.waitForTimeout(1200);
-  check("setting off: no graph, no request", rol.calls.length === r0 && await stats.count() === 0);
+  check("setting off: no graph, no request", rol.calls.length === r0 && await graph.count() === 0);
   });
   await setSettings({ "profile.rolimons": false, "profile.limiteds": true, "profileExtras.extras": true, "profileExtras.friends": true, "profile.wearing": true, "profile.inventory": true, "tags.profile": true });
 

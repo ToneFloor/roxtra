@@ -1,5 +1,5 @@
 // ROXTRA's own pages: node build.mjs --test && RX_OUT=dist-test node test/settings-ui/pages.browser.mjs
-// Breaks if: the settings page jumps while it fills, a reload loses the tab, Back does not go back, a file can switch on something risky or
+// Breaks if: a setting can't be reached, the settings page jumps while it fills, a reload loses the section, Back does not go back, a clip does not play, a file can switch on something risky or
 // apply its CSS, reset can't be undone, the activity page loses a change, shows another account's or says a name in streamer mode, the popup saves nothing,
 // or a page does not load Roblox's font, or tells its server the extension's id.
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openBrowser } from "../browser.mjs";
-import { load } from "../kit.mjs";
+import { go, SECTIONS, SETTINGS, still } from "./page.mjs";
 
 const b = await openBrowser(), base = await b.worker.evaluate(() => chrome.runtime.getURL("options/"));
 // a new install opens the settings in a tab of its own, over ours: a covered tab draws no frames
@@ -30,32 +30,35 @@ async function open(page) {
 }
 try {
   // ── settings ──
-  let p = await open("options.html"); await p.locator("#shell.all").waitFor();
-  assert.equal(await p.locator(".row").count(), (await load("core/settings/registry.ts")).SETTINGS.length, "every setting is there");
+  let p = await open("options.html"); await p.locator("#shell.ready").waitFor();
   const moved = async () => { const n = await p.evaluate(() => new Promise((done) => { let n = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) n += e.value; }).observe({ type: "layout-shift", buffered: true }); setTimeout(() => done(n), 300); })); assert.ok(n < 0.02, `the page moved: ${n}`); };
   await moved();
-  await p.locator("#nav-g-Games").click(); const hash = await p.evaluate(() => location.hash);
-  await p.reload(); await p.locator("#shell.ready").waitFor(); assert.equal(await p.evaluate(() => location.hash), hash); assert.equal(await p.locator("#nav-g-Games").getAttribute("aria-current"), "page");
+  for (const width of [1280, 1000]) { await p.setViewportSize({ width, height: 800 }); assert.deepEqual(await p.locator("#nav > .k-btn").evaluateAll((l) => l.filter((b) => b.offsetWidth && [b, ...b.children].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline")).map((b) => b.textContent)), [], `names in the left list are whole at ${width}`); }
+  await p.setViewportSize({ width: 1280, height: 720 }); await p.locator("#nav-games").click(); const hash = await p.evaluate(() => location.hash);
+  await p.reload(); await p.locator("#shell.ready").waitFor(); assert.equal(await p.evaluate(() => location.hash), hash); assert.equal(await p.locator("#nav-games").getAttribute("aria-current"), "page");
   await p.locator("#nav-changed").click(); await p.goBack(); assert.equal(await p.evaluate(() => location.hash), hash);
   await p.keyboard.press("/"); await p.keyboard.type("night"); await p.waitForTimeout(400);
   assert.ok(await p.locator('[data-id="theme.amoled"]').isVisible()); assert.match(await p.locator("#status").textContent(), /match/);
   await p.keyboard.press("Escape"); assert.equal(await p.locator("#q").inputValue(), "");
+  const asked = await open("options.html?q=night"); await asked.locator('[data-id="theme.amoled"]').waitFor(); assert.equal(await asked.locator("#q").inputValue(), "night", "a search in the address is there when the page opens"); await asked.close();
 
-  // the parts that load on their own: the examples and the theme packs, in place without moving the rows
-  await p.locator("#nav-g-Home").click(); await p.locator("#tabs button", { hasText: "Appearance" }).click();
-  await p.locator(".example-dock").getByText("Black background").waitFor({ timeout: 5000 });
-  assert.ok(await p.locator(".example-dock img").first().evaluate((i) => i.decode().then(() => i.naturalWidth)) > 0, "the sample picture is there");
-  // every example draws from what it is given: its file is a bundle of its own, whose copy of the settings is never read
-  const ids = (await load("features/settings-ui/previews/ids.ts")).PREVIEWS, all = (await load("core/settings/registry.ts")).SETTINGS.map(({ id, type, default: d, parent, requires }) => ({ id, type, default: d, parent, requires, title: id }));
-  assert.deepEqual(await p.evaluate(async ([ids, all, F]) => {
-    const values = Object.fromEntries(all.map((o) => [o.id, o.type === "toggle" ? true : o.default])), art = (await import(`/${F}/settings-previews.js`)).previews({ map: new Map(all.map((o) => [o.id, o])), signal: new AbortController().signal, values: () => values, ask: null });
-    return ids.flatMap((id) => { const box = document.createElement("div"); try { art.draw(id, box, values); return box.children.length > 2 ? [] : [`${id}: empty`]; } catch (e) { return [`${id}: ${e.message}`]; } });
-  }, [ids, all, `f${JSON.parse(fs.readFileSync("package.json", "utf8")).version}`]), [], "every example draws");
-  await p.locator("#rx-themepacks").getByText("Midnight Red").waitFor({ timeout: 5000 });
+  // what is folded away is still there: every setting has its row in one of the sections
+  const ids = new Set(), here = () => p.locator(".row").evaluateAll((l) => l.filter((r) => r.checkVisibility()).map((r) => r.dataset.id));
+  for (const { key } of SECTIONS) {
+    await go(p, key);
+    for (const closed of [".rest-b", ".fold"]) for (let l; await (l = p.locator(`${closed}[aria-expanded=false]`).filter({ visible: true }).first()).count();) { await l.click(); await still(p); }
+    for (const id of await here()) ids.add(id);
+  }
+  assert.deepEqual(SETTINGS.map((x) => x.id).filter((id) => !ids.has(id)), [], "every setting can be reached");
+
+  // the parts that load on their own: the clips and the theme packs, in place without moving the rows
+  await p.locator("#nav-profiles").click(); await p.locator('.row[data-id="peek.enabled"]').hover();
+  assert.ok(await p.locator(".stage video").evaluate((v) => new Promise((done) => { const t = setInterval(() => { if (v.currentTime > 0.2) { clearInterval(t); done(v.videoWidth); } }, 50); setTimeout(() => done(0), 8000); })) > 600, "the clip beside the list plays");
+  await p.locator("#nav-look").click(); await p.locator("#rx-themepacks").getByText("Midnight Red").waitFor({ timeout: 5000 });
   await moved();
 
   // a hostile file
-  await p.locator("#nav-manage-settings").click(); await p.locator("#import").waitFor();
+  await p.locator("#nav-manage").click(); await p.locator("#import").waitFor();
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rx-import-")); const evil = path.join(tmp, "s.json");
   fs.writeFileSync(evil, JSON.stringify({ "trades.live": true, "games.psConfirm": false, "peek.delay": 700, "adv.customCss": "body{display:none}" }));
   await p.locator("#file").setInputFiles(evil); // by path: a file put in by script is refused, as it should be

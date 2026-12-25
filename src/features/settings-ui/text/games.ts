@@ -34,7 +34,6 @@ export default {
   "games.overview": { title: "Details below the title", short: "Exact dates, IDs to copy and your playtime, in one line under the game’s name." },
   "games.liveStats": { title: "Live player counts and stats", short: "Update player, favorite and visit counts each minute without reloading." },
   "games.creatorMore": { title: "More from this creator", short: "List the creator’s other popular games at the bottom of About." },
-  "games.topSongs": { title: "Top songs", short: "Link to tracks listed by Roblox at the bottom of About." },
   "games.allAges": { title: "All-ages review status", short: "Show when Roblox is reviewing a game you manage for all-ages eligibility." },
   "games.smallThumb": { title: "Smaller game picture", short: "Shrink the main image or video to give game details more room." },
   "games.tabOrder": { title: "Reorder game tabs", short: "Drag About, Store, Servers and other tabs into your preferred order on this device." },

@@ -32,6 +32,8 @@ for (let i = 0; i < 4096; i++) { const c = "#" + i.toString(16).padStart(3, "0")
 assert.equal(css({ "theme.accentOn": true, "theme.accent": "red}body{display:none" }), "");
 assert.equal(css({ "theme.font": "x}*{display:none", "theme.roundness": "9px}*{}" }), "");
 assert.equal(css({ "layout.width": 1e9 }), "");
+// a share of each page's own width; a page that fills the window is never made narrower by "wider"
+assert.match(css({ "layout.width": 140 }), /#game-detail-page.*max-width:1616px/); assert.ok(!css({ "layout.width": 140 }).includes("#catalog-react-container")); assert.match(css({ "layout.width": 80 }), /#catalog-react-container[^}]*max-width:80%/);
 // Reduce wins over smooth; the user's own CSS is a sheet of its own (sheet.test.mjs)
 assert.ok(!css({ "perf.reduceMotion": true, "ui.smoothMotion": true }).includes("rx-m-fade"));
 assert.equal(css({ "adv.customCss": "a{color:red}" }), "");

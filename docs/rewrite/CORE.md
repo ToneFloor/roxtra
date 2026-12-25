@@ -71,7 +71,7 @@ Pick the latest one that works. Only the first four count against the page budge
 - `{ message: name }` the worker sent this message. Answer it with `ctx.receive`.
 
 ### `slot`: no layout shift
-`slot: { at: "#game-details", where: "after", height: 48 }` puts an empty 48 px box there **before** your code loads. Fill `ctx.slot`. Nothing in it when `start` ends: the box goes away. Use it whenever your UI pushes Roblox's content.
+`slot: { at: "#game-details", where: "after", height: 48 }` puts an empty 48 px box (`height`: px, or a CSS length such as `clamp(...)`) there **before** your code loads. Fill `ctx.slot`. Nothing in it when `start` ends: the box goes away. Use it whenever your UI pushes Roblox's content.
 
 ## `ctx`
 | | |

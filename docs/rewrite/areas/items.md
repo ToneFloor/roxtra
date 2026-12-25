@@ -405,7 +405,8 @@ Seen in a real Chromium with a stand-in Roblox only: the four browser checks bel
 
 ### From PR #34: create.roblox.com (`create/`)
 
-- `item.animPreview` (`anim.feature.ts`), `item.offSalePage` (`offSale.feature.ts`), `item.placeVersions` (`versions.feature.ts`), `item.storeFavorite` (`favorite.feature.ts` + `worker.ts`).
+- `item.animPreview` is gone since 1.2: Roblox plays Animated Images itself (seen 2026-12-24).
+- `item.offSalePage` (`offSale.feature.ts`), `item.placeVersions` (`versions.feature.ts`), `item.storeFavorite` (`favorite.feature.ts` + `worker.ts`).
 - `theme.feature.ts`: that site marks dark mode on `<html>`; the kit reads it from `<body>`.
 - One row for Download (`files/createStore.feature.ts`) and Favourite, and Download sits inside the off-sale card. Either one alone keeps its own place.
 - The favourite is sent by the worker: catalog.roblox.com gives create.roblox.com no token. The message carries the account that saw the question.

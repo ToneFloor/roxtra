@@ -15,8 +15,6 @@ assert.equal(hp.homeWidth(""), null);
 assert.equal(hp.homeWidth("wide"), "1600px");
 assert.equal(hp.homeWidth("fill"), "none");
 assert.equal(hp.homeWidth("1;color:red"), null, "only the listed values reach the CSS");
-assert.equal(hp.wheelIsVertical(0, 10), true);
-assert.equal(hp.wheelIsVertical(10, 2), false);
 
 assert.equal(b.universeFromHref("https://www.roblox.com/games/1/x?placeId=1&universeId=42&position=3"), 42);
 assert.equal(b.universeFromHref("/games/1/x"), null);

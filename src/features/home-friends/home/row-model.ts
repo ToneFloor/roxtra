@@ -55,7 +55,5 @@ export function friendRank(order: unknown, kind: Kind | undefined): number {
   return before < 0 ? kinds.length + 1 : before + 1;
 }
 
-/** Fingers on a touchpad never move quite straight, so a slanted turn stays with the row. */
-export const wheelIsVertical = (dx: number, dy: number): boolean => Math.abs(dy) > Math.abs(dx) * 1.5;
 /** Goes into the page's CSS, so only these three words give anything. */
 export const homeWidth = (v: unknown): string | null => v === "wide" ? "1600px" : v === "wider" ? "1920px" : v === "fill" ? "none" : null;

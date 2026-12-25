@@ -20,8 +20,8 @@ try {
   const manifest = JSON.parse(fs.readFileSync(path.join(path.resolve(process.env.RX_OUT ?? "dist-test", "chrome"), "manifest.json"), "utf8"));
   check("manifest: cookies permission + www.roblox.com host", manifest.permissions.includes("cookies") && manifest.host_permissions.includes("https://www.roblox.com/*"));
   // Fails if switcher.html is offered to more sites, or another page (like the full Accounts page) becomes frameable.
-  const war = manifest.web_accessible_resources.filter((w) => w.resources.some((x) => /\*|html/.test(x)));
-  check("manifest: only switcher.html and the avatar editor can be framed, on www.roblox.com only", war.every((w) => w.matches.join() === "https://www.roblox.com/*") && war.flatMap((w) => w.resources).sort().join() === "avatar/page/index.html,options/switcher.html", JSON.stringify(war));
+  const war = manifest.web_accessible_resources.filter((w) => w.resources.some((x) => /\*|html|^clips/.test(x)));
+  check("manifest: a page gets only switcher.html, the avatar editor and the settings clips, on www.roblox.com only", war.every((w) => w.matches.join() === "https://www.roblox.com/*") && war.flatMap((w) => w.resources).filter((x) => !/^clips\/[\w.-]+\.web[mp]$/.test(x)).sort().join() === "avatar/page/index.html,options/switcher.html", JSON.stringify(war));
 
   // ── the Accounts page ──
   await b.signIn("alice");

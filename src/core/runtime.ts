@@ -91,7 +91,7 @@ export function createRuntime(host: Host) {
       if (ms) { r.lost++; void wait(ms).then(go); } else back(go);
     };
     if (slot) {
-      const box = h("div", { "data-rx-slot": name, style: { minHeight: slot.height + "px" } });
+      const box = h("div", { "data-rx-slot": name, style: { minHeight: +slot.height ? slot.height + "px" : slot.height as string } });
       r.slot = { box, out: place(box, slot) };
     }
     let started: Promise<boolean> | null = null, hit: Element | null = null;

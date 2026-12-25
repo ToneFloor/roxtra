@@ -28,7 +28,7 @@ Pages: "all" = every `https://www.roblox.com/*` page (not `create.roblox.com`, n
 | `theme.accentOn`, `theme.accent` | off, `#7c5cff` | Own accent colour on buttons, links, switches | all |
 | `theme.roundness` | `default` | `sharp` 2px, `round` 18px, `square` 0 (also inputs, menus, `[class*=radius-]`) | all |
 | `theme.font` | `default` | `system`, `verdana`, `mono`; icons (`i`, `[class*=icon]`) are left alone | all |
-| `layout.width` | 100 (80 to 140, step 5) | Content max width = 1040px x value | all |
+| `layout.width` | 100 (80 to 140, step 5) | A share of each page's own column (970 to 1338px). Charts, Marketplace and communities fill the window: only narrower | those pages |
 | `ui.classicPlaceIcons` | off | Nine small pictures of our own in place of Roblox's `/GameIcon<1-11>/` placeholders | all |
 | `theme.creatorMode` | `visual` | Theme creator: `visual` or `classic` | settings |
 | `adv.customCss` | empty | User CSS, added last, never blocked | all |
@@ -237,6 +237,7 @@ Sizes set `--rxt-radius --rx-radius --radius-medium --radius-large`, `--radius-s
 | Order: settings CSS, then pack, then the user's own CSS. AMOLED still wins | `appearance.browser`, `sheet.test`. In 0.8.0 the pack came after the user's CSS and won when both were equally specific |
 | A pack changed in another tab while a preview is open: not overwritten, user told | **untested by my scripts** |
 | Creator: light and dark edited apart, undo, clamp, keep alpha, two clicks to discard, no colour lost | `unit/themecreator`, `e2e-themecreator` |
+| Bar icons, magnifier and Roblox's logo fit the bar, also when a light theme has a dark bar | `packs.test` |
 | Built-in packs have no warnings and are not blue or purple | `unit/themepack` |
 | Docs and schema name every token | `unit/themepack` |
 | Reduce animations beats Smoother animations, as does the system setting | `e2e-motion`, `e2e-lookextras` |
@@ -558,7 +559,6 @@ Checks that differ, apart from selectors and waits:
 | `dock` | New: with everything open, the chat bar can be clicked | It was only implied by the script going on |
 | `layout`, `homelayout` | Rows move with Space and the arrows, or by dragging the grip. Focus stays on the grip | The up and down buttons are gone |
 | `bars` | "No `:has()`" reads every style element of ours, not five | Stricter |
-| `bars` | A real mouse wheel, and the page has to scroll | A made-up wheel event proves less |
 | `bars` | "After a reload" is now "on the next page" | F5 asks for new answers on purpose |
 | `bars` | "Edit in Studio" may be a button: it is pressed, and the address it opens is checked | The kit's button takes no `roblox-studio:` links |
 | `streamer` | New: one element per part with the kit's own mark. Digits are gone (`opacity(0)`), names are blurred | New marker. The old class names are still checked |
@@ -578,7 +578,6 @@ Checks that differ, apart from selectors and waits:
 | `streamer` | "No observer, timer or request" also reads `f/look-toggle.js` | The switching moved there from the shortcut's file |
 | `themepacks` | The example pack may have no note at all; removed parts are read in the note fold | Notes are folded |
 | `dock` | The streamer pill is shown with only "servers" hidden | Streaming and Recording mask the chat, and a masked chat takes no clicks on purpose, as in 0.8.0 |
-| `bars` | The mock's wheel handler is not passive, and the wheel is turned once the row's own scroll style is there | With only passive handlers the browser scrolls the page first and then picks the target: the box below the row. A handler that turns the wheel sideways can't be passive |
 
 **Start bytes.** Every page pays for `look/page` and `look/hotkey`. So `look/worn` (watching the mode class, renewing an old pack) loads only when a pack is worn, and `look/toggle` with the first Alt+Shift+S. The first switch of the mode stays in `look/page`: before the first paint nothing may wait for another file.
 
@@ -617,7 +616,6 @@ Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` =
 | Theme pack: logo, page background, font, scrollbar colours | Your own choice wins; take it away and the pack's is back. Only one is ever drawn. "Match the theme" keeps the pack's scrollbar colours: they are the theme |
 | `perf.lighter` | No blur on the background picture while it is on |
 | `theme.roundness` | It also rounds the boxes of the 2016 page, which itself uses the weakest rules of all |
-| `home.friendsWheel` | Its row moves by its scrollbar only, so "Hidden" leaves that one |
 | `theme.amoled` | It paints the page boxes black; a background picture makes them see-through again. The colour behind the picture stays AMOLED's |
 | `retro.header`, `retro.flat`, `retro.compact` | `retro.page2016` only does page and boxes; no rule is shared |
 | `bar.hidePlus` | It alone hides the link in the sidebar. `hide.plusAds` only does adverts on pages |

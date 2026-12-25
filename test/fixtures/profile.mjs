@@ -11,7 +11,7 @@ const friends = `<div class="react-friends-carousel-container" style="margin-bot
 // `me`: the signed-in viewer. Roblox writes it into every page, and that is where ROXTRA looks first. Unset or 0: no such tag.
 export const fixtureOpts = { friends: true, me: 0 }; // false: Roblox shows no Friends section on this profile (seen live 2026-12-16)
 const profileHtml = () => `<!doctype html><title>profile</title>${fixtureOpts.me ? `<meta name="user-data" data-userid="${fixtureOpts.me}" data-name="viewer" data-displayname="viewer">` : ""}<style>.radius-circle{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:99px;background:#e3e5e8;color:#202227;font:600 14px sans-serif;text-decoration:none}</style><body class="rbx-body light-theme" style="font:16px sans-serif;margin:0"><div class="profile-platform-container" style="width:970px;margin:auto">
-<div class="profile-header-overlay"><div class="user-profile-header"><h1>Target</h1>
+<div class="profile-header-overlay"><div class="user-profile-header"><div class="user-profile-header-info"><div><div><h1>Target</h1><div><span class="stylistic-alts-username">@target</span></div></div></div></div>
 <div class="flex flex-nowrap" style="display:flex;gap:8px">${["28 Friends", "0 Followers", "0 Following"].map((t) => `<a class="radius-circle" href="#">${t}</a>`).join("")}</div>
 <p>No bio yet</p><button class="more-btn" type="button">more</button></div></div>
 <div class="profile-content">${section("profile-currently-wearing", "Currently Wearing")}${section("profile-favorite-experiences", "Favorites")}${section("profile-carousel", "Badges")}${communities}${fixtureOpts.friends ? friends : ""}</div></div>

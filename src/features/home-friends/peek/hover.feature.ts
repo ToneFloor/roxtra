@@ -33,7 +33,7 @@ export const start: Start = (ctx) => {
     void load().catch(() => {}); // while the pointer rests
     later(ms, () => void load().then((c) => { if (now === turn && a.isConnected) c.open(a, who); }, () => {}));
   };
-  const leave = () => { if (link) if (card?.isOpen()) later(220, close); else close(); };
+  const leave = () => { if (link) if (card?.isOpen()) later(350, close); else close(); }; // the way to the card can lead over the status dot or a gap
 
   const moved = (e: PointerEvent) => {
     if (e.pointerType === "touch") return;

@@ -1,7 +1,7 @@
 // The right side: your things, the Marketplace and your favorites. A press puts something on; nothing is sent until Save.
 import { h, type Ctx } from "../../../../core";
 import { button } from "../../../../ui";
-import { chip, emptyState, noMatch, segments, skeleton, swap } from "../../../../ui/flow.shared";
+import { chip, emptyState, noMatch, segments, skeleton, swap, tabs } from "../../../../ui/flow.shared";
 import { openPopover, select } from "../../../../ui/float.shared";
 import { checkbox, searchField, textField } from "../../../../ui/forms.shared";
 import { iFilter } from "../../../../ui/icons";
@@ -10,7 +10,7 @@ import { failed } from "../../view.shared";
 import type { Editor, Screen } from "./app";
 import type { Move } from "./engine";
 import { cardEl, cardPicture, mark, priceLine, worn } from "./cards";
-import { baseFilter, FAVORITES, filtersOn, idle, INVENTORY, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
+import { baseFilter, FAVORITES, filtersOn, idle, INVENTORY, listOf, nextFilled, pictureOf, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
 import { part } from "./life";
 import { catalogLink, openTab } from "./worn";
 
@@ -25,6 +25,24 @@ export function firstSpot(others = false): Spot {
   return { src: "Inventory", cat, sub: others ? at(INVENTORY[cat]!) : 0, filter: baseFilter("Inventory") };
 }
 
+/** The categories as tabs. Where they don't fit on one line the pictures go, and then the row scrolls sideways. null: not known yet. The same list again changes nothing, so a pressed tab keeps the focus. */
+function strip(ctx: Ctx, box: HTMLElement, pick: (i: number) => void): (list: readonly Category[] | null, now?: number) => void {
+  let of: readonly Category[] | null | undefined;
+  const fit = () => {
+    const bar = box.querySelector("[role=tablist]"); if (!bar) return;
+    box.classList.remove("bare"); box.classList.toggle("bare", bar.scrollWidth > bar.clientWidth);
+    bar.scrollLeft += Math.max(0, bar.querySelector("[aria-selected=true]")!.getBoundingClientRect().right - bar.getBoundingClientRect().right);
+  };
+  const size = new ResizeObserver(fit); size.observe(box); ctx.undo(() => size.disconnect()); ctx.on(document.fonts, "loadingdone", fit);
+  return (list, now = 0) => {
+    if (list === of) return;
+    of = list;
+    if (!list?.length) return void box.replaceChildren(...(list ? [] : [skeleton("box", { width: 280, height: 32 })]));
+    const el = tabs({ label: "Categories", value: `${now}`, tabs: list.map((c, i) => ({ value: `${i}`, label: c.name, icon: pictureOf(c.name) })), panel: (v) => { if (Number(v) !== now) pick(now = Number(v)); return null; } }).el;
+    for (const t of el.querySelectorAll("[role=tab]")) t.removeAttribute("aria-controls"); // the kit's panel stays empty: the list below is ours
+    box.replaceChildren(el); fit();
+  };
+}
 /** A row of chips. null: not known yet. The same list again only moves the mark, so a pressed chip keeps the focus. */
 function row(box: HTMLElement, pick: (i: number) => void): (list: readonly { name: string }[] | null, now?: number) => void {
   let of: readonly { name: string }[] | null | undefined, chips: ReturnType<typeof chip>[] = [];
@@ -35,11 +53,11 @@ function row(box: HTMLElement, pick: (i: number) => void): (list: readonly { nam
 }
 
 export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
-  const cats = h("div", { class: "cats", role: "toolbar", "aria-label": "Categories" }), subs = h("div", { class: "cats", role: "toolbar", "aria-label": "Kinds" }), scroll = h("div", { class: "scroll" }), box = h("div");
+  const cats = h("div", { class: "tabs" }), subs = h("div", { class: "cats", role: "toolbar", "aria-label": "Kinds" }), scroll = h("div", { class: "scroll" }), box = h("div");
   scroll.append(box);
   let shop: readonly Category[] | null = null, shown = part(ctx), wait = () => {};
   const loaded = new Promise<void>((go) => { if (e.store.ready) go(); else e.store.on(() => go(), ctx.signal); });
-  const drawCats = row(cats, (i) => { at.cat = i; at.sub = 0; draw(); }), drawSubs = row(subs, (i) => { at.sub = i; draw(); });
+  const drawCats = strip(ctx, cats, (i) => { at.cat = i; at.sub = 0; draw(); }), drawSubs = row(subs, (i) => { at.sub = i; draw(); });
   const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
   const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; /* past the looks, which cost a request each */ at.cat = v === "Marketplace" ? 1 : 0; at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
   const find = searchField({ label: "Search", placeholder: "Search", value: at.filter.q, onSearch: (q) => { if (q === at.filter.q) return; at.filter = { ...at.filter, q }; show(); } });

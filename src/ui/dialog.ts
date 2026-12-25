@@ -17,7 +17,7 @@ dialog.k-md::backdrop{background:none}
 dialog.k-md.k-top{align-items:start;padding-top:min(12vh,120px)}.k-md.k-top .k-wn{max-height:min(70vh,100%)}
 .k-md.k-side{inset:0 auto 0 0;width:min(400px,100%);padding:12px}.k-md.k-side[popover]{place-items:stretch}
 .k-wn:focus-visible{outline:none}
-.k-wn.k-s{width:min(400px,100%)}.k-wn.k-l{width:min(760px,100%)}
+.k-wn.k-s{width:min(400px,100%)}.k-wn.k-l{width:min(760px,100%)}.k-wn.k-xl{width:min(1120px,100%)}
 .k-wn>.k-sheet{position:absolute;inset:0;border-radius:inherit;background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);transform-origin:0 0}
 .k-wn>:not(.k-sheet,.k-fl){position:relative}
 .k-wn>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 12px 8px 24px;min-height:56px}

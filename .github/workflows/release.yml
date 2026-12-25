@@ -60,13 +60,13 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: The updater takes this release # it refuses one whose manifest names a missing file, on every computer that updates by itself
-        run: python3 -B -c "import sys, pathlib; sys.path.insert(0, 'scripts'); import update; d = pathlib.Path('dist/chrome'); update.check_files(d, update.manifest(d))"
-
       - name: Package Chrome (zip)
         run: |
           mkdir -p out
           (cd dist/chrome && zip -qr "../../out/roxtra-chrome-${{ steps.v.outputs.version }}.zip" .)
+
+      - name: The updater takes this release # it refuses one that is too big or whose manifest names a missing file, on every computer that updates by itself
+        run: python3 -B -c "import sys, pathlib; sys.path.insert(0, 'scripts'); import update; z = pathlib.Path('out/roxtra-chrome-${{ steps.v.outputs.version }}.zip').read_bytes(); assert len(z) <= 32 * 1024**2, 'over 32 MB'; d = pathlib.Path('out/tried'); update.unpack(z, d); update.check_files(d, update.manifest(d))" && rm -r out/tried
 
       - name: Package Chrome (crx, signed)
         env:

@@ -36,7 +36,7 @@ const TIP = 11, WING = 7;
 type P2 = [number, number];
 type Built = { part: PartInfo; was: Refine };
 export type Tool = { mode: Mode; snap: boolean };
-export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
+export function makeModel(ctx: Ctx, s: Stage, tool: Tool) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), note = h("p", { class: "note", role: "status" }), el = h("div", { class: "stage", "data-rx": "aved-stage" }, svg, note);
   svg.setAttribute("aria-hidden", "true");
   let v: ViewerHandle | null = null, box: HTMLElement | null = null, key = "", want = "", timer: (() => void) | null = null, flat: HTMLElement | null = null, chosen = false /* the flat one, by the user */, framed = false, lost = 0;
@@ -140,7 +140,7 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
   /** The chosen accessory's middle on the screen, and how far a stud goes there in any direction. null: no handles. */
   function grip() {
     const a = s.draft.find((x) => x.id === s.sel), p = own.get(s.sel)?.part;
-    if (!gizmo || !v || flat || !a || !p || !canRefine(s.rules, a.assetType.id)) return null;
+    if (!ctx.get("aved.gizmo") || !v || flat || !a || !p || !canRefine(s.rules, a.assetType.id)) return null;
     const view = v, c = apply(shift(a.id) ?? IDENT, p.center), o = view.project(...c);
     if (!o) return null;
     /** Measured on a tenth: a whole stud can already be behind a near camera. */
@@ -198,7 +198,7 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
   const drop = (e: PointerEvent) => { if (drag?.pointer === e.pointerId) { drag = null; s.end(); } };
   ctx.on(window, "pointerup", drop); ctx.on(window, "pointercancel", drop);
 
-  s.watch(draw);
+  s.watch(draw); ctx.watch(["aved.gizmo"], draw);
   return {
     el, handles, flatten, isFlat: () => !!flat, isFramed: () => framed,
     /** Roblox has a new picture of the avatar. */

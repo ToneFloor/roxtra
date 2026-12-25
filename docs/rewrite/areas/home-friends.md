@@ -44,9 +44,9 @@ Pages: H = `/home`, F = `/users/friends`, O = `/users/<id>/friends`, P = `/users
 | `home.greetingMine` | `""` | H | Your own messages |
 | `home.friendsOrder` | `""` | H | Friends by status, four orders; empty = Roblox's order |
 | `home.pinnedRow` | off | H | Pinned friends in their own row above (child of pins) |
-| `home.friendsWheel` | off | H | The wheel over the friends row scrolls the page |
+| `home.friendsWheel` | gone since 1.2 | | Roblox no longer turns the wheel sideways on this row (2026-12-24) |
 | `home.hideTitle` | off | H | Hides the Home heading |
-| `home.width` | `""` | H | `wide` 1600 px, `wider` 1920 px, `fill` |
+| `home.width` | `""` | H | `wide` 1600 px, `wider` 1920 px, `fill` = no limit. Roblox's own Home stops at 2400 px since December 2026 |
 
 ### Friends (10)
 
@@ -198,7 +198,6 @@ Proof is the check name in the old script, shortened. "Unit" is `test/unit/<name
 | Order survives a redraw of the row | e2e-bars "survives Roblox redrawing the row" |
 | Pinned friends leave the row below; no doubled element ids | e2e-bars "pinned friends in their own row above" |
 | The pin in that row unpins in the same store | e2e-bars "the star in the pinned row unpins" |
-| Sideways wheel still works; the vertical one goes to the page | e2e-bars "wheel over friends"; unit bars |
 | 300 tiles and 150 friends stay under 100 ms per pass | e2e-bars "stay responsive" |
 | All off: nothing of ours left | e2e-bars "all off" |
 
@@ -349,7 +348,7 @@ Main-thread time was not measured: that needs a browser on the owner's PC.
 | `home/row.ts` | Friends row is near the screen and one of its switches is on | 9 KB | `home.ts` (tiles), part of `shared/home.ts` |
 | `home/continue.ts` | Continue is near the screen | 4 KB | `home.ts` (Continue) |
 | `home/develop.ts` | The card is opened (its closed head is drawn by `early.ts`) | 2 KB | `homePlus.ts` (card) |
-| `home/arrange.ts` | Friends order, pinned row or wheel is on | 3 KB | `homePlus.ts` (friends row) |
+| `home/arrange.ts` | Friends order or pinned row is on | 3 KB | `homePlus.ts` (friends row) |
 | `home/counts.ts` | A game row is near the screen | 1.5 KB | `btrHome.ts` |
 | `home/playtime.ts` | This account has playtime data | 1.5 KB | `home.ts` (strip) |
 | `home/privacy.ts` | `home.privacy` is on | 3 KB | `home.ts` (privacy) |
@@ -629,7 +628,7 @@ Old scripts: mine are done, see section 9. Partly mine: `e2e-homelayout`, `e2e-m
 
 | Old | New |
 | --- | --- |
-| `rx-rows-2`, `rx-rows-wrap`, `rx-fo*`, `rx-home-tile`, `rx-fwheel` | CSS on Roblox's own row, `data-rx-tile` |
+| `rx-rows-2`, `rx-rows-wrap`, `rx-fo*`, `rx-home-tile` | CSS on Roblox's own row, `data-rx-tile` |
 | `#rx-pinrow`, `#rx-dev` | same ids, content in a shadow root |
 | `.rx-fc-hide` | `li[data-rx-out]` |
 | `.rx-fc-f`, `.rx-fc-n` | the Filter menu of `#rx-fc-bar` |
@@ -731,6 +730,6 @@ New checks: the unticked privacy choice, "nobody's old minutes", a script's pres
 The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 Built: `home.friendsArrows` (`home/arrows.feature.ts`), `home.continueRefresh` (in `home/continue.feature.ts`: a fresh read on return, at most once a minute; no answer leaves the order as it is).
 - `home/privacybuttons.shared.ts` is the quick privacy of Home and of the top bar. A change in one shows in the other.
-- Arrows only in the one-row layout; they hide the scrollbar that `home.friendsWheel` shows.
+- The row holds whole tiles, a press is a full page (the kit's `pageRow`). Arrows only in the one-row layout. Roblox draws one friend per 110 px of its row and never the others (2026-12-24), so `sections.feature.ts` gives it a very wide row, cut off by the page, whenever you want more than that: other rows, arrows, an order of your own, pins.
 - Test: `node test/home-friends/row-extras.browser.mjs`.
 - Only on real Roblox: if its row scrolls by itself or already has arrows, and if its recently-played list is up to date when you come back.

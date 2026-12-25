@@ -13,7 +13,7 @@ const CSS = `
 #rx-pinv .rx-pi-tg{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:none;color:var(--rx-text-strong);cursor:pointer;transition:background-color var(--rx-dur-1) var(--rx-ease)}
 #rx-pinv .rx-sec-head:hover .rx-pi-tg{background:var(--rx-hover)}#rx-pinv .rx-pi-tg:focus-visible{outline:2px solid var(--rx-focus)}
 #rx-pinv .rx-pi-tg svg{rotate:90deg;transition:rotate var(--rx-dur-2) var(--rx-ease)}#rx-pinv.rx-min .rx-pi-tg svg{rotate:0deg}
-#rx-pinv-body{min-height:420px;margin-top:4px}#rx-pinv-body[hidden]{display:none!important}`;
+#rx-pinv-body{min-height:290px;margin-top:10px}#rx-pinv-body[hidden]{display:none!important}`;
 
 export const start: Start = async (ctx) => {
   const link = outfitIn(location.hash), uid = ctx.page.id;
@@ -22,8 +22,8 @@ export const start: Start = async (ctx) => {
   if (!host || !uid) return;
   pageCss(CSS);
   const chevron = h("button", { type: "button", class: "rx-pi-tg", "aria-controls": "rx-pinv-body", "aria-label": "Show inventory" }, icon(CHEVRON, 20));
-  const head = h("div", { class: "rx-sec-head" }, h("h2", { class: HEADING }, "Inventory"), chevron);
-  const body = h("div", { id: "rx-pinv-body" }), all = h("div", { id: "rx-pinv", class: "section" }, head);
+  const head = h("div", { class: "rx-sec-head" }, h("h2", { class: HEADING }, "Inventory"), chevron), more = h("div");
+  const body = h("div", { id: "rx-pinv-body" }), all = h("div", { id: "rx-pinv", class: "section" }, h("div", { style: { display: "flex" } }, head, more));
   let open = !!link || stored[KEY] === true;
   const mark = () => { all.classList.toggle("rx-min", !open); chevron.setAttribute("aria-expanded", String(open)); };
   mark();
@@ -37,5 +37,6 @@ export const start: Start = async (ctx) => {
   });
   ctx.undo(() => { box.link = null; });
   ctx.place(all, { at: CONTENT, where: "last" });
+  ctx.near(more, () => void import("./seeAll").then((m) => m.seeAll(ctx, uid, more), () => {}));
   if (link) all.scrollIntoView({ block: "start" }); // so that its content loads, which then keeps it here
 };

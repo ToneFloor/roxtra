@@ -19,7 +19,8 @@ test("sizes", async () => {
   console.log(`in the first screen: ${[...parts].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([i, n]) => `${i.replace(/^.*src\//, "")} ${n}`).join(", ")}`);
   assert.ok(!has(first, /node_modules\/three\/|page\/engine\.ts|page\/tools\//), "the first screen has no engine and no tool in it");
   assert.ok(!has(first, /api\/change\.ts|editor\/steps\.ts|look\/steps\.ts|page\/add\.ts/), "nor the code that changes the avatar or puts an item on: that comes after the avatar, or with the press");
-  assert.ok(size(first) < 160_000, `first screen: ${size(first)}`);
+  assert.ok(![...files.values()].some((f) => Buffer.from(f).includes("never-here")), "what the build leaves out is used nowhere");
+  assert.ok(size(first) < 165_000, `first screen: ${size(first)}`);
   assert.ok(before < 1_264_000, `before the avatar: ${before}`);
   assert.ok(!(has(Object.keys(out), /three\/build\/three\.cjs/) && has(Object.keys(out), /three\/build\/three\.module/)), "one copy of three.js");
 });

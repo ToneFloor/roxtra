@@ -1,11 +1,10 @@
 // What is behind Details: exact dates, how the players changed while you are here, ids to copy, Creator Hub for managers.
 import { h, type Ctx, type Feature, type Start } from "../../core";
-import { clock, many } from "../../core/format";
+import { clock, dateTime, many } from "../../core/format";
 import { button, mount } from "../../ui";
 import { collapse } from "../../ui/flow.shared";
 import { copy } from "../../ui/toast.shared";
 import { feedsOf, gameOf, managed, MINUTE, type Game } from "./game.shared";
-import { exactText } from "./logic/ago";
 import { creatorHub } from "./logic/manage";
 import { sessionDelta, sparkPath } from "./logic/stats";
 import { sessions } from "./strip.shared";
@@ -31,7 +30,7 @@ function more(ctx: Ctx, game: Game): HTMLElement {
   mount(host, { signal: ctx.signal, css: CSS }).box.append(list, acts);
   const draw = () => {
     const g = numbers.value?.stats, series = sessions.get(game.universeId) ?? [], change = sessionDelta(series);
-    list.replaceChildren(...fact("Created", g?.created ? exactText(g.created) : "Unknown"), ...fact("Updated", g?.updated ? exactText(g.updated) : "Unknown"),
+    list.replaceChildren(...fact("Created", g?.created ? dateTime(g.created) : "Unknown"), ...fact("Updated", g?.updated ? dateTime(g.updated) : "Unknown"),
       ...change === null ? [] : fact(`Since ${clock(series[0]![0])}`, `${change > 0 ? "+" : change < 0 ? "-" : ""}${many(Math.abs(change), "player")}`, spark(sparkPath(series, 40, 16))),
       ...fact("Place ID", String(game.placeId)), ...fact("Universe ID", String(game.universeId)));
   };

@@ -180,5 +180,9 @@ try {
   await four.waitForSelector("#rx-quick-chev"); await four.waitForTimeout(300);
   await four.click("#rbx-play"); await four.waitForTimeout(500);
   check("a Buy button stays Roblox's", launched.length === 0, launched.map(target));
+  await four.close();
+  const five = await b.page(`/games/${PLACE}/Tower`, gamePage({ play: '<button type="button" disabled class="game-play-button-unplayable">Unavailable</button><span>This experience is currently not available</span>' }), r.routes);
+  await five.waitForSelector("#rx-quick-chev", { state: "attached" });
+  check("a closed game has no dice and no arrow", !await five.locator("#rx-quick-rand").isVisible() && !await five.locator("#rx-quick-chev").isVisible());
   check("no other request of ours, no page errors", !ours(b).length && !b.errors.filter((e) => !foreign(e)).length, { leaks: ours(b), errors: b.errors });
 } finally { await b.close(); end(); }

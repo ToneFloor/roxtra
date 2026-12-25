@@ -339,7 +339,7 @@ function draw(): void {
   if (name !== "wait") next.querySelector<HTMLElement>(".gate input")?.focus({ preventScroll: true });
 }
 
-box.append(h("div", { class: "page" }, pageHead("Accounts", "Your own Roblox accounts, saved on this device only.", button({ label: "All settings", kind: "quiet", href: "options.html#g-Accounts" }).el),
+box.append(h("div", { class: "page" }, pageHead("Accounts", "Your own Roblox accounts, saved on this device only.", button({ label: "Settings", kind: "quiet", href: "options.html#privacy" }).el),
   alert, view, h("p", { class: "muted small", id: "ax-safety", role: "note" }, "A saved login works like a password. Anyone who can use this browser while your accounts are unlocked can use them. Only save accounts that are yours, and never share an export.")));
 alert.hidden = true;
 draw();

@@ -96,12 +96,12 @@ export function openRequests(ctx: Ctx, me: number): Panel {
     const more = iconButton({ icon: iMore, label: "Organize", size: "s", onPress: () => import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false })) });
     const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), more.el);
     const draw = (r: FriendRequest) => {
-      const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags, on.custom]);
+      const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags, on.custom, on.mutual]);
       if (now === sig) return;
       sig = now; more.el.hidden = !on.custom; link.textContent = name = r.displayName || r.name || `User ${r.id}`;
       // a long name gives way, never the date
-      under.replaceChildren(h("span", null, r.name && `@${r.name}`), h("span", null, `${r.name && " · "}${r.mutual.length ? `${r.mutual.length} mutual · ` : ""}${requestSentText(r.sentAt, Date.now()) || "Date unknown"}`));
-      tip(under, "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n"));
+      under.replaceChildren(h("span", null, r.name && `@${r.name}`), h("span", null, `${r.name && " · "}${on.mutual && r.mutual.length ? `${r.mutual.length} mutual · ` : ""}${requestSentText(r.sentAt, Date.now()) || "Date unknown"}`));
+      tip(under, "friends", [r.sentAt ? dateTime(r.sentAt) : "", on.mutual ? r.mutual.join(", ") : ""].filter(Boolean).join("\n"));
       marks.replaceChildren(...tags.map((t) => { const b = badge(t.label, t.kind === "banned" ? { tone: "bad" } : { color: t.color }); if (t.kind === "custom") return mask(tip(b, "friends", t.tooltip), "friends"); b.title = t.tooltip; return b; }));
     };
     paint.set(el, draw); draw(first); seen.set(first.id, el); void lookSeen();

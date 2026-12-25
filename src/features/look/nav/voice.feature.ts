@@ -8,7 +8,7 @@ import { voiceBan, voiceBanText, voiceBanTitle } from "./facts";
 
 export const feature: Feature = { on: "bar.voiceBan", pages: "*", when: "idle" };
 
-const CSS = ".rx-vb{display:block;margin-top:2px;font:600 12px/1.3 var(--rx-font);color:var(--rx-warn);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}";
+const CSS = ".rx-vb{display:block;margin-top:2px;font:600 12px/1.3 var(--rx-font);color:var(--rx-warn)}";
 export const start: Start = async (ctx) => {
   if (!await whoIs(ctx)) return;
   const ban = await fact(ctx, "https://voice.roblox.com/v1/settings", (raw) => voiceBan(raw, Date.now())); // no answer: say nothing

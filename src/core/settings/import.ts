@@ -9,8 +9,6 @@ export const FRIEND_DATA_KEY = "roxtra.friendData"; // a section of the file, no
 export type ImportPlan = {
   /** Save these with saveSettings(apply, expected). */
   readonly apply: Stored; readonly expected: Stored;
-  /** Left alone because the settings panel on roblox.com can't change what acts on the account. */
-  readonly skippedActions: boolean;
   /** Settings with a risk the file wanted on. */
   readonly blocked: readonly string[];
   /** Safety settings the file wanted weaker. */
@@ -20,17 +18,16 @@ export type ImportPlan = {
   /** Accepted values, including those already set. `ignored`: unknown ids and wrong values. */
   readonly imported: number; readonly ignored: number;
 };
-/** `current`: what is stored. `embedded`: the panel on roblox.com. */
-export function planImport(file: unknown, current: Stored, embedded = false): ImportPlan {
+/** `current`: what is stored. */
+export function planImport(file: unknown, current: Stored): ImportPlan {
   const data = file && typeof file === "object" && !Array.isArray(file) ? file as Stored : {}, folded = foldMerged(data);
   const apply: Stored = {}, expected: Stored = {}, blocked: string[] = [], kept: string[] = [];
-  let css: string | null = null, imported = 0, known = 0, skippedActions = false;
+  let css: string | null = null, imported = 0, known = 0;
   for (const id of [...Object.keys(VALUES), ...switches]) {
     const v = Object.hasOwn(folded, id) ? folded[id] : undefined, start = defaultOf(id), now = current[id] ?? start, risk = RISK[id], safety = SAFETY[id];
     if (!validValue(id, v)) continue;
     known++;
-    if (embedded && risk === "acts-on-account") skippedActions = true;
-    else if (id === CSS_ID) { if (typeof v === "string" && v.trim() && v !== now) css = v; }
+    if (id === CSS_ID) { if (typeof v === "string" && v.trim() && v !== now) css = v; }
     else if (safety) {
       if (safety === "keep-on" ? v !== true : !(typeof v === "number" && typeof now === "number" && v <= now)) { if (v !== now) kept.push(id); continue; }
       imported++;
@@ -47,5 +44,5 @@ export function planImport(file: unknown, current: Stored, embedded = false): Im
     } else { imported++; if (v !== now) apply[id] = v; } // storing what is set already would freeze today's default for this user
   }
   const all = Object.keys(data).filter((k) => k !== FRIEND_DATA_KEY).length;
-  return { apply, expected, skippedActions, blocked, kept, css, imported, ignored: Math.max(0, all - known) };
+  return { apply, expected, blocked, kept, css, imported, ignored: Math.max(0, all - known) };
 }

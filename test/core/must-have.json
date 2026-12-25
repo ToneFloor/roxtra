@@ -90,7 +90,6 @@
    "#rx-pastevents",
    "#rx-quick-chev",
    "#rx-quick-rand",
-   "#rx-songs",
    ".rx-alt-btn",
    ".rx-badge-earned",
    ".rx-badge-progress",
@@ -102,7 +101,6 @@
    "slot games/badges",
    "slot games/events",
    "slot games/overview",
-   "slot games/songs",
    "slot games/studio"
   ],
   "store": [
@@ -215,7 +213,8 @@
    ".rx-pi-tg",
    ".rx-sec-head",
    ".rx-social",
-   ".rx-stat"
+   ".rx-stat",
+   "slot profile/rolimons"
   ]
  },
  "profile": {
@@ -224,10 +223,8 @@
    "#rx-ptabs",
    "#rx-tags",
    "#rx-wear",
-   ".rx-arrow",
    ".rx-bubble",
    ".rx-cats",
-   ".rx-crole",
    ".rx-follows",
    ".rx-pi-tg",
    ".rx-sec-head",
@@ -238,18 +235,18 @@
    ".rx-wr-head",
    ".rx-wr-limited",
    ".rx-wr-row",
-   ".rx-wr-scroll"
+   ".rx-wr-scroll",
+   "slot profile/rolimons"
   ],
   "about": [
    "#rx-about",
+   "#rx-peek",
    "#rx-pinv",
    "#rx-ptabs",
    "#rx-tags",
    "#rx-wear",
-   ".rx-arrow",
    ".rx-bubble",
    ".rx-cats",
-   ".rx-crole",
    ".rx-face",
    ".rx-follows",
    ".rx-list",
@@ -263,7 +260,8 @@
    ".rx-wr-head",
    ".rx-wr-limited",
    ".rx-wr-row",
-   ".rx-wr-scroll"
+   ".rx-wr-scroll",
+   "slot profile/rolimons"
   ]
  },
  "trades": {

@@ -12,7 +12,7 @@ m.PARTS = m0.PARTS.map((id) => ({ id }));
 // Independent table (not derived from PARTS): one marker selector per part that MUST appear when the part is on.
 const MARK = {
   robux: "#navigation-robux-container", ownName: "#navigation-account-switcher-container", friends: ".friends-carousel-tile",
-  chat: "#chat-container", groups: ".profile-header-details-community-name", amounts: "#transactions-web-app table",
+  chat: "#chat-container > *", groups: ".profile-header-details-community-name", amounts: "#transactions-web-app table",
   trades: ".trade-list-detail-offer", servers: ".server-id-text", personal: "#account-field-phone", roxtra: "#rx-spend > :not(.rx-pill)",
 };
 const ids = Object.keys(MARK);

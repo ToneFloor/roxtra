@@ -53,7 +53,9 @@ Our own since December 2026 (`engine/`, 36 files, about 2,900 lines). three.js d
 - **Head shapes** (`mold.ts`): a head that can move wears the shape of a classic one, 30 of them. The face is laid on the front of the classic head, whose own surface is the rest. The table in that file was measured on heads Roblox built (the 3D models it hands out for such an avatar): where the face's edge lies, the neck, hats and glasses, each for heads with more than 50 face bones and for older ones. The face bones go so that every point ends where it does on the head as it was, on the new shape. On newer heads the light is that of the mood worn, because Roblox made them from smiling faces.
 - **Saved avatars** keep the byte form 0.8.0 wrote (`pack.ts`), so old saves still open.
 - **Assets:** 12 of Roblox's own files, unchanged (`../public/avatar/assets/rbxasset`). Google's Draco decoder is a file of its own.
-- **Tests:** `test/avatar-editor/engine.test.mjs` (files, body, save form), `editor.browser.mjs`, `size.test.mjs`.
+- **Tests:** `test/avatar-editor/engine.test.mjs` (files, body, save form), `editor.browser.mjs`, `turn.browser.mjs` (drags with a real mouse, read from the pictures), `size.test.mjs`.
+- **Turn and camera** (`view.ts`): a left drag, one finger or the left and right arrow keys turn the figure (`spin`); a right drag takes the camera round it; Shift, Ctrl or the middle button slide the camera. The figure faces -z.
+  `spin` is only on the root of the figure in the view. Whatever counts from its front has to take it out: `eye()` (looking at the camera) and `framed()` (the box for the profile picture's camera). While a picture is posed the figure faces ahead, and its turn comes back after.
 - **Known limits:** two of 24 test bodies stand 4 to 5% too near in Roblox's own picture camera; fire is a little wide; smoke, sparkles, trails and beams were only tried on made-up items.
 
 ## What writes, for a review
@@ -104,7 +106,7 @@ Different from 0.8.0:
 
 - `node --test test/avatar-editor/*.test.mjs`: Save, taking turns (`lock`), what the review found (`review`, `review-tools`), the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
   `size.test.mjs` bundles only this page and prints what the first screen is made of.
-- After `node build.mjs --test`, with `RX_OUT=dist-test`: `node test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`.
+- After `node build.mjs --test`, with `RX_OUT=dist-test`: `node test/avatar-editor/editor.browser.mjs`, `turn.browser.mjs`, `lost3d.browser.mjs` and `gate.browser.mjs`.
 - `test/unit/avapp*` and `test/unit/gpose*`, named in the task, do not exist. `test/e2e-accadjust.mjs` is covered by the two browser scripts.
 
 ## Not known yet

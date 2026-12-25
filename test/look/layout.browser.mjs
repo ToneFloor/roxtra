@@ -28,15 +28,16 @@ await checks(() => b.close(), {
   },
   async "the editor: hide, move by keyboard, add a link, undo, reset"() {
     await store(b, { "roxtra.layout": layout() });
-    const p = await b.page("/x", sitePage()); await open(p); const e = editor(p);
-    await e.getByRole("switch", { name: "Show Friends" }).click(); await until(() => seen(p), (s) => !s.includes("Friends"), "hidden at once"); await until(async () => (await saved()).sidebar.hidden, ["/users/friends"], "saved");
+    const p = await b.page("/x", sitePage()); await p.locator("nav>ul a[href*='/friends']").first().evaluate((a) => a.insertAdjacentHTML("beforeend", "<span><div><span>3</span></div></span>")); await open(p); const e = editor(p);
+    await e.getByRole("switch", { name: "Show Friends", exact: true }).click(); // not "Friends3": the count is no part of the name
+    await until(() => seen(p), (s) => !s.includes("Friends"), "hidden at once"); await until(async () => (await saved()).sidebar.hidden, ["/users/friends"], "saved");
     await e.getByRole("button", { name: "Move Trade" }).focus(); await p.keyboard.press("Space"); for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowUp"); await p.keyboard.press("Space");
     await until(async () => { const o = (await saved()).sidebar.order; return o.indexOf("/trades") < o.indexOf("/my/avatar"); }, true, "moved"); assert.ok((await saved()).sidebar.hidden.includes("/users/friends"), "still hidden");
     await e.getByRole("button", { name: "Add your own link" }).click(); await settled(e.getByLabel("Link name")); await e.getByLabel("Link name").fill("Bad"); await e.getByLabel("Link address").fill("javascript:alert(1)"); await e.getByRole("button", { name: "Add link", exact: true }).click();
     await e.getByRole("alert").waitFor(); assert.equal((await saved()).sidebar.links.length, 0);
     await e.getByLabel("Link name").fill("Groups"); await e.getByLabel("Link address").fill("/groups"); await e.getByRole("button", { name: "Add link", exact: true }).click(); await until(() => seen(p), /Groups/, "link in the menu");
     await e.getByRole("button", { name: "Reset sidebar" }).click(); const ask = p.getByRole("alertdialog"); await ask.getByText(/The link you added goes too/).waitFor(); assert.match(await seen(p), /Groups/, "nothing is reset before the answer");
-    await ask.getByRole("button", { name: "Reset", exact: true }).click(); await until(() => seen(p), "me,Home,Friends,Avatar,Trade,Plus", "Roblox's own order");
+    await ask.getByRole("button", { name: "Reset", exact: true }).click(); await until(() => seen(p), "me,Home,Friends3,Avatar,Trade,Plus", "Roblox's own order");
     await p.getByRole("button", { name: "Undo" }).last().click(); await until(() => seen(p), /Groups/, "undone"); await p.close();
   },
   async "an own link stands like Roblox's rows, with an icon, also in the small menu"() {

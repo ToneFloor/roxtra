@@ -21,7 +21,7 @@ export type SettingDef = {
   readonly parentValue?: string | readonly string[];
   /** A second switch this one needs, outside its parent chain. */
   readonly requires?: string;
-  /** Presets and imports never turn these on; a page script's message can never change an "acts-on-account" one. */
+  /** Presets and imports never turn these on. An "acts-on-account" one takes a press in plain sight (settings-ui/view/row.ts), and what it offers asks again before it does something. */
   readonly risk?: "acts-on-account" | "background" | "launches";
   /** An import can never weaken these: "keep-on" stays on, "keep-low" is never raised. */
   readonly safety?: "keep-on" | "keep-low";

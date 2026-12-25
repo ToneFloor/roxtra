@@ -14,6 +14,10 @@ test("streams and their files", () => {
   const master = `#EXTM3U\r\n#EXT-X-DEFINE:NAME="RBX-BASE-URI",VALUE="https://c1.rbxcdn.com/v"\n#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=9999,BANDWIDTH=10\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900\n{$RBX-BASE-URI}/high.m3u8\n`;
   assert.equal(m.bestStream(master, "https://c0.rbxcdn.com/m/master.m3u8"), "https://c1.rbxcdn.com/v/high.m3u8");
   assert.equal(m.bestStream("#EXTM3U\n", "https://c0.rbxcdn.com/m"), null);
+  // as of 2026-12-24 the address of the first list has the keys for all others
+  const keyed = `#EXTM3U\n#EXT-X-DEFINE:QUERYPARAM="Policy"\n#EXT-X-DEFINE:QUERYPARAM="Key-Pair-Id"\n#EXT-X-STREAM-INF:BANDWIDTH=10\n720/list.m3u8?Policy={$Policy}&Key-Pair-Id={$Key-Pair-Id}\n`;
+  assert.equal(m.bestStream(keyed, "https://c0.rbxcdn.com/m/master.m3u8?Policy=a~b%2F_&Key-Pair-Id=K1"), "https://c0.rbxcdn.com/m/720/list.m3u8?Policy=a~b%2F_&Key-Pair-Id=K1");
+  assert.deepEqual(JSON.parse(atob(m.fileBody(7, "Video")[0].contentRepresentationPriorityList)), [{ format: "hls", majorVersion: "1", fidelity: "main" }]);
   assert.deepEqual(m.parts(`#EXTM3U\n#EXT-X-MAP:URI="init.webm"\n#EXTINF:1,\ns0.webm\n#EXT-X-ENDLIST\n`, "https://c1.rbxcdn.com/v/high.m3u8"), ["https://c1.rbxcdn.com/v/init.webm", "https://c1.rbxcdn.com/v/s0.webm"]);
 });
 test("the guess about AI pictures", () => {

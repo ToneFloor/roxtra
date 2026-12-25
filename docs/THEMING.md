@@ -116,6 +116,7 @@ specific Roblox parts listed. Defaults are Roblox's current look, measured on th
 | `iconColor` | Colour of one-colour (mono) icons you replace with icon slots. | `(text colour)` / `(text colour)` |
 
 Tip: `background` is the page, `surface` the boxes on it. Make them a little different (3% to 8% lightness) so panels stand out.
+Roblox's own logo turns light or dark by itself, so it fits `topBarText`.
 
 ## Sizes and fonts at a glance
 

@@ -25,7 +25,7 @@ section{border:1px solid #ccc;border-radius:8px;margin:8px 0;padding:8px}h4{marg
 <div id="left-navigation-container"><ul class="left-col-list"><li><a id="side-profile" href="https://www.roblox.com/users/123/profile"><img src="${avatar}" width="24"> SecretDisplayName</a></li>
   <li><a id="ctl-trade" class="ctl" href="/trades">Trade (control)</a></li></ul></div>
 <section><h4>friends</h4><div class="friends-carousel-tile" id="friend1"><img src="${avatar}" width="48"> BestFriend42</div></section>
-<section><h4>chat</h4><div id="chat-container">hey whats your address</div></section>
+<section><h4>chat</h4><div id="chat-container"><div id="chat-text">hey whats your address</div></div></section>
 <section><h4>groups</h4><span class="profile-header-details-community-name" id="grp">My Secret Clan</span></section>
 <section><h4>amounts</h4><div id="transactions-web-app"><table id="tx-table"><tr><td>Sold item</td><td>+1,234 R$</td></tr></table></div></section>
 <section><h4>trades</h4><div class="trade-row" id="trow">Trade with BestFriend42</div><div class="trade-list-detail-offer" id="toffer">Dominus Empyreus <span class="robux-line">R$ 5,000</span></div>
@@ -50,7 +50,7 @@ const URLM = "https://www.roblox.com/streamer-mock";
 await ctx.route(URLM, (r) => r.fulfill({ status: 200, contentType: "text/html", body: HTML }));
 
 // per-part probes: [part, element id, how it is hidden]
-const PROBE = { robux: ["nav-robux-amount", "hide"], ownName: ["side-profile", "blur"], friends: ["friend1", "blur"], chat: ["chat-container", "blur"],
+const PROBE = { robux: ["nav-robux-amount", "hide"], ownName: ["side-profile", "blur"], friends: ["friend1", "blur"], chat: ["chat-text", "blur"],
   groups: ["grp", "blur"], amounts: ["tx-table", "blur"], trades: ["trow", "blur"], servers: ["sid", "blur"], personal: ["phone", "hide"],
   roxtra: ["spend-panel", "blur"] };
 const EXTRA = [["ownName", "navigation-account-switcher-container", "blur"], ["robux", "navigation-robux-container", "hide"], ["trades", "toffer", "blur"], ["servers", "psl", "blur"],

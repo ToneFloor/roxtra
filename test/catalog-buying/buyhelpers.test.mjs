@@ -151,7 +151,7 @@ test("0.8.0's checks", () => {
   assert.equal(m.normalizeGame({ data: [] }, 1), null); assert.equal(m.normalizeGame(null, 1), null);
   assert.equal(m.normalizeGame({ data: [{ ...gl.data[0], price: 250 }] }, 1).price, 250);
   assert.equal(m.humanizeStatus("ContextualPlayabilityUnrated"), "Unrated");
-  assert.equal(m.humanizeStatus("UnderReview"), "Under review");
+  assert.equal(m.humanizeStatus("UnderReview"), "Under review"); assert.equal(m.humanizeStatus("UniverseRootPlaceIsPrivate"), "Private"); assert.equal(m.humanizeStatus("constructor"), "Constructor");
   assert.equal(m.humanizeStatus("Playable"), null); assert.equal(m.humanizeStatus(null), null);
   assert.deepEqual(m.playabilityOf([{ universeId: 1, playabilityStatus: "ContextualPlayabilityUnrated", unplayableDisplayText: null }], 1), { status: "Unrated", text: null });
   assert.deepEqual(m.playabilityOf([{ universeId: 9, playabilityStatus: "UnderReview" }], 1), { status: null, text: null });

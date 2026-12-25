@@ -8,7 +8,15 @@ export async function until(get, right = Boolean, ms = 5000) {
   const end = Date.now() + ms;
   for (;;) { const v = await get(); if (right(v) || Date.now() > end) return v; await sleep(25); }
 }
-export const { SETTINGS } = await load("core/settings/registry.ts");
+export const { SETTINGS } = await load("core/settings/registry.ts"), { SECTIONS, HIGHLIGHTS, addressOf } = await load("features/settings-ui/sections.ts");
+const byId = new Map(SETTINGS.map((s) => [s.id, s]));
+/** Where a setting stands: its section, its group's address, and the setting it is folded under (itself, when it is none of the options). */
+export function placeOf(id) {
+  let top = byId.get(id);
+  while (top?.parent) top = byId.get(top.parent);
+  for (const s of SECTIONS) for (const g of s.groups) if (g.ids.split(" ").includes(top?.id)) return { section: s.key, group: addressOf(s, g), top: top.id };
+  throw new Error(`${id} stands nowhere`);
+}
 
 const line = (x) => String(x).replace(/\s+/g, " ").trim().slice(0, 700);
 /**
@@ -45,14 +53,21 @@ export async function still(p) {
   const moving = () => p.evaluate(() => {
     const roots = (r) => [r, ...[...r.querySelectorAll("*")].flatMap((e) => e.shadowRoot ? roots(e.shadowRoot) : [])];
     const all = roots(document);
-    if (all.some((r) => r.querySelector(".themes[aria-busy]:not([hidden])"))) return 1; // the rows stay out of sight until the theme packs are there
+    if (all.some((r) => r.querySelector(".packs[aria-busy]"))) return 1; // the rows below move down when the theme packs are there
     return all.flatMap((r) => r.getAnimations()).filter((a) => a.playState === "running" && Number(a.effect?.getComputedTiming().endTime) < 3000).length;
   });
   await sleep(50); // a part that loads first starts to move a moment later
   for (let quiet = 0, end = Date.now() + 4000; quiet < 2 && Date.now() < end; await sleep(40)) quiet = await moving() ? 0 : quiet + 1;
 }
-/** Open a topic, and wait until it is all there. */
-export async function go(p, to) { await p.click(to); await still(p); }
+/** Open a section ("games"), or "start", "changed", "manage", and wait until it is all there. */
+export async function go(p, to) { await p.click(`#nav-${to}`); await still(p); }
+/** Go to where a setting stands, and unfold what hides it there. */
+export async function show(p, id) {
+  const { section, group, top } = placeOf(id);
+  await go(p, section);
+  if (!await row(p, top).isVisible()) { await p.locator(`.grp[data-group="${group}"] .rest-b`).click(); await still(p); }
+  if (!await row(p, id).isVisible()) { await row(p, top, " .fold").click(); await still(p); }
+}
 /** Choose a file like a person does. The page believes only the browser's own change event. */
 export async function putFile(p, file) {
   await p.locator("#file").waitFor({ state: "attached" });
@@ -72,7 +87,6 @@ export const sw = (p, id) => row(p, id, " [role=switch]");
 export const isOn = async (p, id) => await sw(p, id).getAttribute("aria-checked") === "true";
 export const slider = (p, id) => row(p, id, " input[type=range]");
 export const picker = (p, id) => row(p, id, " [aria-haspopup=listbox]");
-export async function tab(p, name) { await p.locator("#tabs").getByRole("button", { name, exact: true }).click(); await still(p); }
 /** Inside the page's own roots `document.activeElement` is only the host. */
 export const focused = (l) => l.evaluate((el) => el.getRootNode().activeElement === el);
 export const shownRows = (p) => p.locator(".row").evaluateAll((list) => list.filter((r) => r.checkVisibility()).length);

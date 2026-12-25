@@ -1,34 +1,35 @@
-// One setting: its words, its badges and its control.
-import { iDown, iUp, iWarn } from "../../../ui/icons";
-import { badge, button, collapse, colorField, enter, exit, h, select, slider, textField, toggle } from "./kit";
+// One setting on one line: its name, how many options it has, and its control. What it does stands on the stage beside the list (stage.ts).
+import { iDown, iInfo, iUp } from "../../../ui/icons";
+import { button, collapse, colorField, enter, exit, h, iconButton, real, select, slider, textField, toggle } from "./kit";
+import { many } from "../../../core/format";
 import { rangeText, type Opt, type Value } from "../model";
 import { highlightRanges } from "../search";
-import { foundText } from "./pick";
 
 export type RowEnv = {
   /** Save it. false: it was not saved. */
   set(id: string, v: Value): Promise<boolean>;
-  /** The long text under "Details". */
-  details(id: string): Promise<string>;
   /** Go to another setting and point at it. */
   jump(id: string): void;
   /** An edit is over: the row may leave "Your changes" now. */
   done(id: string): void;
   reset(id: string): void;
-  /** Panel in Roblox's page. */
+  /** Open or close the options under it. */
+  fold(id: string): void;
+  /** Its words and its clip, right under the row: for a window without room for the stage. */
+  about(id: string, box: HTMLElement): void;
+  /** On a page that is not ours. */
   inRoblox: boolean;
-  /** Shown under the row on narrow screens. */
-  preview: ((id: string, box: HTMLElement) => void) | null;
 };
-type Control = { el: HTMLElement; draw(v: Value): void; able(on: boolean): void; /** Nothing here waits to be saved. */ calm(): boolean; /** Forget what was typed. */ drop(): void };
+export type Control = { el: HTMLElement; draw(v: Value): void; able(on: boolean): void; /** Nothing here waits to be saved. */ calm(): boolean; /** Forget what was typed. */ drop(): void };
 export type Row = Pick<Control, "draw" | "calm" | "drop"> & {
   readonly o: Opt;
   readonly el: HTMLElement;
-  /** Why it can't be used now, or null. */
-  block(why: { text: string; to: string | null } | null): void;
-  /** Highlight a search, "" for none. */
-  find(q: string, more: string): void;
-  words(short: readonly (Node | string)[] | null): void;
+  /** It can't be used now. With words: why, and where to go. */
+  block(off: boolean, why?: { text: string; to: string } | null): void;
+  /** Found by a search: the words to mark, and the line under the name that says why. "" for none. */
+  find(q: string, line?: string): void;
+  /** Its options are shown (true), can be shown (false), or it has none here (null). */
+  folded(open: boolean | null): void;
   /** "Your changes" offers a reset per row. */
   resettable(on: boolean): void;
   focus(): void;
@@ -37,7 +38,14 @@ export type Row = Pick<Control, "draw" | "calm" | "drop"> & {
 /** What an empty text box shows. These two hold many lines, the others one name or one address. */
 const HINT: Readonly<Record<string, string>> = { "adv.customCss": "/* your css */", "home.greetingMine": "One per line, e.g. {time}, {name}! Ready to play?" };
 
-function control(o: Opt, env: RowEnv): Control {
+/** What changes the account, custom CSS, and every reset (it can switch such a setting back on): on Roblox's page only a press in plain sight counts, where the kit is
+ *  happy with half. A page could fade this out under a picture of its own. */
+export function plain<C extends { el: HTMLElement }>(c: C): C {
+  for (const type of ["click", "keydown", "beforeinput"]) c.el.addEventListener(type, (e) => { if (!real(e, 0.95)) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true });
+  return c;
+}
+export const control = (o: Opt, env: Pick<RowEnv, "set" | "done" | "inRoblox">): Control => { const c = make(o, env); return env.inRoblox && (o.risk === "acts-on-account" || o.id === "adv.customCss") ? plain(c) : c; };
+function make(o: Opt, env: Pick<RowEnv, "set" | "done">): Control {
   const label = o.title, idle = { calm: () => true, drop: () => {} };
   const save = (v: Value) => { void env.set(o.id, v); };
   if (o.type === "toggle") {
@@ -45,7 +53,7 @@ function control(o: Opt, env: RowEnv): Control {
     return { ...idle, el: t.el, draw: (v) => t.set({ checked: v === true }), able: (on) => t.set({ disabled: !on }) };
   }
   if (o.type === "select") {
-    const s = select({ label, hideLabel: true, value: String(o.default), choices: o.choices ?? [], onChange: save });
+    const s = select({ label, hideLabel: true, size: "s", value: String(o.default), choices: o.choices ?? [], onChange: save });
     // the open list has the focus, not this row: without `calm` a row at its default left "Your changes" under the open list, and the focus with it
     return { ...idle, el: s.el, draw: (v) => s.set({ value: String(v) }), able: (on) => s.set({ disabled: !on }), calm: () => s.el.getAttribute("aria-expanded") !== "true" };
   }
@@ -94,82 +102,55 @@ function control(o: Opt, env: RowEnv): Control {
   };
 }
 
-function marked(text: string, q: string): (string | Node)[] {
+export function marked(text: string, q: string): (string | Node)[] {
   const out: (string | Node)[] = [];
   let at = 0;
   for (const [a, b] of highlightRanges(text, q)) { out.push(text.slice(at, a), h("mark", null, text.slice(a, b))); at = b; }
   return [...out, text.slice(at)];
 }
 
-export function makeRow(o: Opt, depth: number, env: RowEnv): Row {
-  const c = control(o, env), lbl = h("span", { class: "lbl" }, o.title), short = h("p", { class: "short", id: `s-${o.id}` }, o.short);
-  const badges = [
-    o.does && !env.inRoblox ? badge(o.does, { tone: "warn", icon: iWarn }) : null,
-    o.risk === "background" ? badge("Runs in the background") : null,
-    o.risk === "launches" ? badge("Can launch Roblox", { tone: "warn", icon: iWarn }) : null,
-  ];
-  badges[0]?.classList.add("risk"); badges[1]?.classList.add("bgd"); badges[2]?.classList.add("launch");
-  const acts = h("div", { class: "acts" }), txt = h("div", { class: "txt" }, h("div", { class: "top" }, lbl, badges), short, acts);
-  const el = h("div", { class: `row t-${o.type}`, "data-id": o.id, style: depth ? `--d:${depth}` : null }, txt, h("div", { class: "ctl" }, c.el));
+/** `options`: how many settings hang on it. */
+export function makeRow(o: Opt, depth: number, options: number, env: RowEnv): Row {
+  const c = control(o, env), lbl = h("span", { class: "lbl" }, o.title), line = h("p", { class: "line", hidden: true }), ctl = h("div", { class: "ctl" }, c.el);
   const field = c.el.matches("button,input,textarea") ? c.el : c.el.querySelector<HTMLElement>("button,input,textarea") ?? c.el;
-  field.setAttribute("aria-describedby", short.id);
+  field.setAttribute("aria-description", o.short);
 
-  // ── details ──
-  let box: HTMLElement | null = null, open = false, byFind = false;
-  const facts = [o.needs === "login" ? "Needs you to be logged in to Roblox" : "", o.page ? `Works on ${o.page}` : ""].filter(Boolean).join(" · ");
-  const more = button({ label: "Details", icon: iDown, kind: "quiet", size: "s", onPress: () => { byFind = false; void show(!open); } });
-  more.el.classList.add("more-b"); more.el.setAttribute("aria-expanded", "false"); more.el.setAttribute("aria-label", `Details about ${o.title}`);
-  const body = h("p", { class: "body" });
-  async function show(on: boolean, text?: string, q = ""): Promise<void> {
-    open = on;
-    more.el.setAttribute("aria-expanded", String(on));
-    if (!box) { box = h("div", { class: "more", hidden: true }, h("div", null, body, facts ? h("p", { class: "muted small" }, facts) : null)); acts.after(box); }
-    if (on) {
-      const words = text ?? await env.details(o.id).catch(() => "Couldn't load the details.");
-      if (!open) return;
-      body.replaceChildren(...marked(words, q));
-    }
-    void collapse(box, on);
-  }
-  acts.append(more.el);
-
-  // ── preview under the row, on narrow screens ──
-  if (env.preview) {
-    const draw = env.preview, spot = h("div", { class: "peek-in", hidden: true });
-    const b = button({ label: "Preview", icon: iDown, kind: "quiet", size: "s", onPress: () => { const on = !!spot.hidden; b.el.setAttribute("aria-expanded", String(on)); if (on) draw(o.id, spot); void collapse(spot, on); } });
-    b.el.classList.add("peek-b"); b.el.setAttribute("aria-expanded", "false"); b.el.setAttribute("aria-label", `Preview of ${o.title}`);
-    acts.append(b.el); el.append(spot);
-  }
+  const fold = options ? button({ label: many(options, "option"), icon: iDown, kind: "quiet", size: "s", onPress: () => env.fold(o.id) }).el : null;
+  if (fold) { fold.classList.add("fold"); fold.setAttribute("aria-label", `${many(options, "option")} of ${o.title}`); }
 
   // ── what is in the way ──
-  let to: string | null = null;
-  const need = button({ label: "", icon: iUp, kind: "quiet", size: "s", onPress: () => { if (to) env.jump(to); } });
-  need.el.classList.add("requires"); need.el.hidden = true;
-  acts.prepend(need.el);
-  let back: HTMLElement | null = null;
+  let to = "", back: HTMLElement | null = null, box: HTMLElement | null = null;
+  const need = button({ label: "", icon: iUp, kind: "quiet", size: "s", onPress: () => env.jump(to) });
+  need.el.classList.add("need"); need.el.hidden = true;
 
+  // ── its words, where there is no stage ──
+  const about = iconButton({ icon: iInfo, label: `About ${o.title}`, size: "s", onPress: () => {
+    const open = !box || !!box.hidden;
+    if (!box) { box = h("div", { class: "about", hidden: true }); el.append(box); }
+    if (open) env.about(o.id, box);
+    about.el.setAttribute("aria-expanded", String(open));
+    void collapse(box, open);
+  } });
+  about.el.classList.add("info"); about.el.setAttribute("aria-expanded", "false");
+
+  const el = h("div", { class: `row t-${o.type}`, "data-id": o.id, style: depth ? `--d:${depth}` : null }, h("div", { class: "name" }, lbl, about.el, fold, need.el, line), ctl);
   el.addEventListener("focusout", (e) => { if (!(e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) && c.calm()) env.done(o.id); });
   return {
     o, el, draw: c.draw, calm: c.calm, drop: c.drop,
-    block(why) {
-      const was = !need.el.hidden;
-      c.able(!why);
-      el.classList.toggle("off", !!why);
-      to = why?.to ?? null;
-      if (why) { need.set({ label: why.text, disabled: !why.to, icon: why.to ? iUp : null }); if (!was) void enter(need.el, { from: "fade" }); }
-      else if (was) void exit(need.el, { to: "fade", remove: false });
+    block(off, why) {
+      c.able(!off);
+      el.classList.toggle("off", off);
+      if (why) { to = why.to; need.set({ label: why.text }); if (need.el.hidden) void enter(need.el, { from: "fade" }); }
+      else if (!need.el.hidden) void exit(need.el, { to: "fade", remove: false });
     },
-    find(q, long) {
+    find(q, text = "") {
       lbl.replaceChildren(...marked(o.title, q));
-      const line = q ? foundText(o, q) : o.short;
-      short.replaceChildren(...marked(line, q));
-      // found only in the long text: show where
-      const deep = !!q && !highlightRanges(line, q).length && !highlightRanges(o.title, q).length && highlightRanges(long, q).length > 0;
-      if (deep) { if (!open || byFind) { byFind = true; void show(true, long, q); } } else if (byFind) { byFind = false; void show(false); }
+      line.hidden = !text;
+      line.replaceChildren(...marked(text, q));
     },
-    words(own) { short.replaceChildren(...(own ?? [o.short])); },
+    folded(open) { if (fold) { fold.hidden = open === null; fold.setAttribute("aria-expanded", String(!!open)); } },
     resettable(on) {
-      if (on && !back) { back = button({ label: "Reset", kind: "quiet", size: "s", onPress: () => env.reset(o.id) }).el; back.setAttribute("aria-label", `Reset ${o.title}`); acts.append(back); }
+      if (on && !back) { const b = button({ label: "Reset", kind: "quiet", size: "s", onPress: () => env.reset(o.id) }); back = (env.inRoblox ? plain(b) : b).el; back.setAttribute("aria-label", `Reset ${o.title}`); ctl.prepend(back); }
       if (back) back.hidden = !on;
     },
     focus: () => field.focus({ preventScroll: true }),

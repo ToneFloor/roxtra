@@ -15,7 +15,8 @@ test("owned communities are never offered, and can't slip in", () => {
 });
 test("the tool is on the bare list only", () => {
   assert.equal(v.isListPath("/communities"), true); assert.equal(v.isListPath("/groups/"), true); assert.equal(v.isListPath("/de/communities"), true);
-  assert.equal(v.isListPath("/communities/12/x"), false); assert.equal(v.isListPath("/communities/configure"), false);
+  assert.equal(v.isListPath("/communities/12/x"), true); assert.equal(v.isListPath("/communities/12"), true);
+  assert.equal(v.isListPath("/communities/configure"), false); assert.equal(v.isListPath("/communities/create"), false); assert.equal(v.isListPath("/communities/12/x/y"), false);
 });
 
 const ME = 7;

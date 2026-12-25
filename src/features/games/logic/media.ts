@@ -34,14 +34,18 @@ export function fileOf(raw: unknown): string {
   return at;
 }
 
-/** The lines of an HLS list with its own names, like {$RBX-BASE-URI}, filled in. */
-function lines(text: string): string[] {
-  const names = new Map([...text.matchAll(/^#EXT-X-DEFINE:NAME="([^"]+)",VALUE="([^"]*)"/gm)].map((m) => [m[1]!, m[2]!]));
+/** What to ask that same address for: without that list it gives one big file that can't be played in parts. */
+export const fileBody = (assetId: number, assetType: Trailer["type"]) => [{ assetId, assetType, requestId: "0", contentRepresentationPriorityList: btoa(JSON.stringify([{ format: "hls", majorVersion: "1", fidelity: "main" }])) }];
+
+/** The lines of an HLS list with its names filled in: its own, like {$RBX-BASE-URI}, and those from its address, like {$Signature}. */
+function lines(text: string, from: string): string[] {
+  const pairs = (t: string, p: RegExp) => [...t.matchAll(p)].map((m) => [m[1]!, m[2]!] as const);
+  const names = new Map([...pairs(new URL(from).search, /[?&]([^&=]+)=([^&]*)/g), ...pairs(text, /^#EXT-X-DEFINE:NAME="([^"]+)",VALUE="([^"]*)"/gm)]);
   return text.split(/\r?\n/).map((l) => l.trim().replace(/\{\$([^}]+)\}/g, (all, name: string) => names.get(name) ?? all)).filter(Boolean);
 }
 /** The stream with the most data a second. */
 export function bestStream(text: string, from: string): string | null {
-  const all = lines(text);
+  const all = lines(text, from);
   let best: string | null = null, most = -1;
   all.forEach((l, i) => {
     const rate = Number(/^#EXT-X-STREAM-INF:(?:.*,)?BANDWIDTH=(\d+)/.exec(l)?.[1] ?? -1), at = all[i + 1];
@@ -51,4 +55,4 @@ export function bestStream(text: string, from: string): string | null {
 }
 /** Every file of a stream in playing order. The map file comes first: without it nothing plays. */
 export const parts = (text: string, from: string): string[] =>
-  lines(text).flatMap((l) => (l.startsWith("#") ? /^#EXT-X-MAP:(?:.*,)?URI="([^"]+)"/.exec(l)?.[1] ?? [] : l)).map((at) => new URL(at, from).href);
+  lines(text, from).flatMap((l) => (l.startsWith("#") ? /^#EXT-X-MAP:(?:.*,)?URI="([^"]+)"/.exec(l)?.[1] ?? [] : l)).map((at) => new URL(at, from).href);

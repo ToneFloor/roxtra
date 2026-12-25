@@ -12,6 +12,7 @@ try { await checks("lost 3D", b, async (check) => {
   await f.evaluate(() => { const real = Worker.prototype.postMessage; globalThis.makes = 0; Worker.prototype.postMessage = function (m, ...a) { if (m?.do === "make") globalThis.makes++; return real.call(this, m, ...a); }; });
   const makes = () => f.evaluate(() => globalThis.makes), lose = () => canvas.evaluate((c) => { window.lost = c.getContext("webgl2").getExtension("WEBGL_lose_context"); window.lost.loseContext(); });
 
+  await canvas.hover(); await page.mouse.down(); await page.mouse.move(400, 300, { steps: 3 }); await page.mouse.up(); await until("the first drag takes the hint away", async () => await status.textContent() === "");
   // ── the picture comes back within 5 seconds, as after a driver reset ──
   await f.getByRole("button", { name: "Pictures" }).click(); await f.getByRole("menuitem", { name: "Screenshot" }).click(); const save = f.getByRole("button", { name: "Save the picture" }); await save.waitFor(); await page.waitForTimeout(400); // while a panel slides in, the browser gives a click to the page around the frame now and then
   await lose(); await save.click(); await f.getByText(/picture couldn't be made/).waitFor(); check("a screenshot of a lost picture is refused, not saved empty", true);
@@ -32,7 +33,7 @@ try { await checks("lost 3D", b, async (check) => {
   silent = false; await again.click(); await until("a press right away brings the hat", async () => await status.textContent() === "", 10_000); check("an item whose file got no answer comes with Try again", true);
 
   // ── an avatar kept on this device in that time ──
-  await lose(); await status.getByText(/The 3D view stopped/).waitFor(); await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "On this device", exact: true }).click(); const keep = f.getByRole("button", { name: /Keep this avatar/ }); await keep.waitFor(); await page.waitForTimeout(400); await keep.click();
+  await lose(); await status.getByText(/The 3D view stopped/).waitFor(); await f.getByRole("tab", { name: "Avatars" }).click(); await f.getByRole("button", { name: "On this device", exact: true }).click(); const keep = f.getByRole("button", { name: /Keep this avatar/ }); await keep.waitFor(); await page.waitForTimeout(400); await keep.click();
   const name = f.getByRole("dialog").getByRole("textbox"); await name.fill("Without 3D"); await page.waitForTimeout(400); await name.press("Enter"); const tile = f.locator(".it").filter({ hasText: "Without 3D" }), drawn = tile.locator("img.on"); await tile.waitFor(); await page.waitForTimeout(1000); const before = await drawn.count();
   await again.click(); await until("3D is back, and the kept avatar gets its picture", async () => await drawn.count() === 1, 45_000); check("kept without 3D: no picture at first, and one as soon as 3D is back", before === 0, before);
   check("no script errors", !b.errors.length, b.errors); await page.close();

@@ -8,6 +8,7 @@ function world({ hash = "", ids = [1, 2, 3] } = {}) {
   const page = fakePage(`https://www.roblox.com/users/friends${hash}`), P = Object.getPrototypeOf(page.body), urls = [], life = new AbortController();
   P.hasAttribute = function (k) { return this.getAttribute(k) !== null; };
   P.toggleAttribute = function (k, on) { if (on) this.setAttribute(k, ""); else this.removeAttribute(k); };
+  P.checkVisibility = () => true;
   P.before = function (e) { this.insertAdjacentElement("beforebegin", e); }; P.after = function (e) { this.insertAdjacentElement("afterend", e); };
   globalThis.getComputedStyle = () => ({ display: "flex", textAlign: "left" });
   globalThis.sessionStorage = { getItem: () => null, setItem() {} };

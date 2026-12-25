@@ -56,7 +56,7 @@ const gone = (page) => soon(() => page.locator(`${SLOT},${CARD}`).count(), (n) =
 await closeWelcome(ctx); // a covered tab draws one frame a second
 try {
   // other profile features off: this test only looks at the Limiteds card and its requests
-  await setSettings({ "profile.rolimons": false, "profile.inventory": false, "completion.enabled": false, "profileExtras.enabled": false, "profile.friendsRow": false, "profile.status": false, "profile.communityRoles": false });
+  await setSettings({ "profile.rolimons": false, "profile.inventory": false, "completion.enabled": false, "profileExtras.enabled": false, "profile.friendsRow": false, "profile.status": false, "tags.profile": false });
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });

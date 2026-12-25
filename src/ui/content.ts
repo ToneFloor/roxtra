@@ -1,5 +1,5 @@
 import { AGAIN, passes } from "../core/again";
-import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Failed, NoMatch, Shelf, Skeleton, TileButton, WaitText } from "./api";
+import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Failed, NoMatch, PageRow, Shelf, Skeleton, TileButton, WaitText } from "./api";
 import { iClose, iDown } from "./icons";
 import { add, attr, button, enter, exit, h, icon, iconButton, isStill, pageCss, real, uid, use } from "./index";
 import { collapse } from "./motion/layout";
@@ -131,15 +131,36 @@ export const tileButton: TileButton = (o) => {
   return { el, set };
 };
 
-export const shelf: Shelf = (o) => {
-  use(`.k-sh{position:relative}.k-sh>div{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:2px 0}.k-sh>div>*{flex:none;scroll-snap-align:start}
+/** The size of a card in a `pageRow`: `--n` of them and the gaps between them are the whole row. `gap` in px. */
+export const paged = (gap: number): string => `flex:0 0 calc((100% - (var(--n,6) - 1)*${gap}px)/var(--n,6));min-width:0;scroll-snap-align:start`;
+export const pageRow: PageRow = (row, { width, gap, arrow, end, ahead = 2, signal }) => {
+  let goal = 0, until = 0; // where the last press goes, and how long it may take to get there
+  const page = (way: number) => {
+    const now = performance.now(), from = now < until ? goal : row.scrollLeft;
+    goal = Math.max(0, Math.min(row.scrollWidth - row.clientWidth, from + way * (row.clientWidth + gap))); until = now + 1000;
+    row.scrollTo({ left: goal, behavior: isStill() ? "instant" : "smooth" });
+  };
+  const back = arrow(-1, () => page(-1)), next = arrow(1, () => page(1));
+  back.hidden = next.hidden = true;
+  const look = () => {
+    const { scrollLeft: x, clientWidth: w, scrollWidth: all } = row;
+    if (!w) return;
+    for (const [b, on] of [[back, x > 6], [next, x < all - w - 6]] as const) if (on !== (!b.hidden && !b.inert)) void (on ? enter(b, { from: "fade" }) : exit(b, { to: "fade", remove: false })); // inert: already on its way out
+    if (x + w * ahead > all) end?.();
+  };
+  row.addEventListener("scroll", look, { passive: true, signal });
+  for (const by of ["wheel", "pointerdown", "keydown"]) row.addEventListener(by, () => { until = 0; }, { passive: true, signal }); // moved by hand: the next press counts from there
+  row.addEventListener("click", (e) => { if (e.detail > 1) e.preventDefault(); }, { capture: true, signal }); // one quick press too many, as the arrow goes: not a click on the card under it
+  const size = new ResizeObserver(() => { if (row.clientWidth) row.style.setProperty("--n", String(Math.max(1, Math.round((row.clientWidth + gap) / (width + gap))))); look(); });
+  size.observe(row); signal?.addEventListener("abort", () => size.disconnect());
+  return { back, next, look, first() { until = 0; row.scrollTo({ left: 0, behavior: "instant" }); look(); } };
+};
+
+export const shelf: Shelf = ({ label, items, gap = 12, width = 152 }) => {
+  use(`.k-sh{position:relative}.k-sh>div{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 0}
 .k-sh>.k-btn{position:absolute;top:50%;margin-top:-20px;border-radius:50%;background:var(--rx-surface-2)!important;box-shadow:var(--rx-shadow-2);z-index:1}`);
-  const row = h("div", { role: "group", "aria-label": o.label, style: `gap:${o.gap ?? 12}px` }, ...o.items);
-  const move = (d: number) => row.scrollBy({ left: d * Math.max(200, row.clientWidth - 80), behavior: isStill() ? "instant" : "smooth" });
-  const arrow = (d: 1 | -1) => { const b = iconButton({ icon: d > 0 ? "M10 7l5 5-5 5" : "M14 7l-5 5 5 5", label: d > 0 ? "Next" : "Back", onPress: () => move(d) }).el; b.style.cssText = d > 0 ? "right:-12px" : "left:-12px"; b.hidden = true; return b; };
-  const back = arrow(-1), next = arrow(1);
-  const draw = () => { for (const [b, on] of [[back, row.scrollLeft > 4], [next, row.scrollLeft < row.scrollWidth - row.clientWidth - 4]] as const) if (on !== (!b.hidden && !b.inert)) void (on ? enter(b, { from: "fade" }) : exit(b, { to: "fade", remove: false })); };
-  row.addEventListener("scroll", draw, { passive: true });
-  new ResizeObserver(draw).observe(row);
+  const row = h("div", { role: "group", "aria-label": label, style: `gap:${gap}px` }, ...items);
+  for (const el of items) el.style.cssText += paged(gap);
+  const { back, next } = pageRow(row, { width, gap, arrow: (way, press) => { const b = iconButton({ icon: way > 0 ? "M10 7l5 5-5 5" : "M14 7l-5 5 5 5", label: way > 0 ? "Next" : "Back", onPress: press }).el; b.style.cssText = way > 0 ? "right:-12px" : "left:-12px"; return b; } });
   return h("div", { class: "k-sh" }, back, row, next);
 };

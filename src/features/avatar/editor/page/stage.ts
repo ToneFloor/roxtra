@@ -12,13 +12,14 @@ export type Stage = ReturnType<typeof makeStage>;
 export const EDITOR_KEYS = { effects: "rxav.s-postprocessing", exact: "rxav.s-rbfquality", muted: "rxav.s-mute-sounds", counter: "rxav.s-show-accessory-counter", recovery: "rxav.s-recovery-outfit" } as const;
 export type Prefs = Record<keyof typeof EDITOR_KEYS, boolean>;
 const DEFAULTS: Prefs = { effects: false, exact: false, muted: false, counter: false, recovery: true };
+const HINT = "Drag to turn, right-drag to move the camera", MOVED = "rxav.s-moved";
 export async function readPrefs(): Promise<Prefs> {
   const have = await chrome.storage.local.get(Object.values(EDITOR_KEYS)).catch(() => ({} as Record<string, unknown>));
   return Object.fromEntries(Object.entries(EDITOR_KEYS).map(([k, key]) => { const v = have[key]; return [k, typeof v === "boolean" ? v : v === "true" ? true : v === "false" ? false : DEFAULTS[k as keyof Prefs]]; })) as Prefs;
 }
 
 export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boolean) {
-  const still = h("img", { class: "still", alt: "" }), box = h("div", { class: "canvas", tabindex: 0, role: "img", "aria-label": "Your avatar in 3D. Drag to turn, Shift and drag to move, scroll to zoom, space to jump." }), status = h("div", { class: "status small", role: "status" });
+  const still = h("img", { class: "still", alt: "" }), box = h("div", { class: "canvas", tabindex: 0, role: "img", "aria-label": "Your avatar in 3D. Drag or use the left and right arrow keys to turn it, drag with the right button to move the camera, Shift and drag to slide it, scroll to zoom, space to jump." }), status = h("div", { class: "status small", role: "status" });
   const over = document.createElementNS("http://www.w3.org/2000/svg", "svg"), top = h("div", { class: "over" });
   over.setAttribute("class", "handles"); over.setAttribute("aria-hidden", "true");
   const centre = iconButton({ icon: iFull, label: "Reset view", kind: "normal", onPress: () => engine?.recentre() });
@@ -30,8 +31,9 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
   let engine: Engine | null | undefined, /** chosen before 3D was there */ early: Play | undefined, ahead: Ahead & { exact: boolean } | null = null, wanted: Doc | null = null, seen = false, said = 0, started: Promise<Engine>;
   const tell = (text: string, wait = 0) => { clearTimeout(said); said = window.setTimeout(() => { status.textContent = text; }, wait); };
   tell("Loading 3D…", 600);
+  let hint = ""; void chrome.storage.local.get(MOVED).then((v) => { if (!v[MOVED]) hint = HINT; }, () => {}); // until the first drag in this browser
   const users = new Set<(e: Engine | null) => void>(), redo = () => { if (wanted) engine?.show(wanted); };
-  const free = (on: boolean) => { if (on && centre.el.hidden) { centre.el.hidden = false; void enter(centre.el, { from: "scale" }); } else if (!on && !centre.el.hidden) void exit(centre.el, { remove: false }); };
+  const free = (on: boolean) => { if (on && hint) { if (status.textContent === hint) tell(""); hint = ""; void chrome.storage.local.set({ [MOVED]: true }).catch(() => {}); } if (on && centre.el.hidden) { centre.el.hidden = false; void enter(centre.el, { from: "scale" }); } else if (!on && !centre.el.hidden) void exit(centre.el, { remove: false }); };
   /** Stays until something else is said. */
   const fail = (what: string, e: unknown, again: () => void) => { clearTimeout(said); const el = failed(what, e, () => { tell("Loading 3D…"); again(); }), press = el.querySelector("button"); if (press) press.style.pointerEvents = "auto"; status.replaceChildren(el); }; // the text lets the mouse through to the avatar
   /** The files of the first avatar are on their way as soon as it is known, whether the 3D code is here or not. */
@@ -46,7 +48,7 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
         if (s.state === "unmoved") return void toast({ text: "That movement couldn't be loaded", kind: "bad" });
         if (s.state === "error") return fail(s.text ?? "", null, redo);
         if (s.state === "lost") { end.abort(); box.replaceChildren(); box.classList.remove("on"); seen = false; free(false); return none("The 3D view stopped.", new Error("WebGL context lost")); }
-        if (s.again) fail(s.text ?? "", new Error("No answer"), redo); else tell(s.text ?? "");
+        if (s.again) fail(s.text ?? "", new Error("No answer"), redo); else tell(s.text ?? hint);
         if (!seen) { seen = true; still.classList.remove("on"); box.classList.add("on"); performance.mark("rx-avatar-shown"); }
       }, signal, ahead);
       engine = e; e.onFree(free);
@@ -63,7 +65,7 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
   }
   started = start();
   const play = (what: Play): void => { if (engine) engine.play(what); else early = what; };
-  ctx.on(box, "keydown", (e) => { if (e.code === "Space" && e.isTrusted) { e.preventDefault(); engine?.jump(); } });
+  ctx.on(box, "keydown", (e) => { if (e.code === "Space" && e.isTrusted) { e.preventDefault(); engine?.jump(); } const way = { ArrowLeft: -10, ArrowRight: 10 }[e.key]; if (way && e.isTrusted && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); engine?.turn(way); } });
   return {
     el, top, over, box, /** the newest try */ get started() { return started; },
     get engine() { return engine; },

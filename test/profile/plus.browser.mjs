@@ -9,7 +9,6 @@ const PNG = { contentType: "image/png" }, about = (q) => q.url().endsWith(`/user
 const communities = [["Bravo", 1], ["Charlie", 2], ["Alpha", 3]].map(([n, id]) => `<div id="collection-carousel-item" style="flex:none;width:152px"><div class="base-tile"><a href="https://www.roblox.com/communities/${id}/x"><span style="display:block;width:152px;height:152px;border-radius:8px;background:#7a869a"></span><div class="base-tile-metadata"><div><span>${n}</span></div></div></a></div></div>`).join("");
 const page_ = (light) => profilePage().replace(/(<div class="profile-communities"[^>]*><h2[^>]*>Communities<\/h2>)[\s\S]*?(<\/div><\/div>)\n<script>/, `$1<div style="display:flex;gap:12px;overflow:hidden">${communities}</div>$2\n<script>`)
   .replace(/<h2[^>]*>Communities<\/h2>/, (h2) => `<a href="/communities/elsewhere" style="display:block;position:relative;margin-top:20px">${h2}</a>`) // as Roblox has it on other rows: a press on Sort must not open it
-  .replace(`<div class="user-profile-header">`, `<div class="user-profile-header"><div class="user-profile-header-details-avatar-container" style="padding:8px"><div class="avatar avatar-card-fullbody" style="width:96px;height:96px;border-radius:50%;background:#7a869a"></div></div>`)
   .replace("</head>", light ? "<style>body{background:#fff!important;color:#202227!important}.radius-circle{background:#e3e5e8!important}</style></head>" : "</head>").replace("dark-theme", light ? "light-theme" : "dark-theme");
 const insight = (list) => ({ userInsights: [{ targetUser: String(THEM), profileInsights: list }] });
 const routes = (log, over = {}) => { const say = (w, json) => (q) => { log.push(w); return { json: typeof json === "function" ? json(q) : json }; }; return profileRoutes(log, {
@@ -23,6 +22,7 @@ const routes = (log, over = {}) => { const say = (w, json) => (q) => { log.push(
   "https://apis.roblox.com/game-passes/v1/universes/9001/*": say("passes", { gamePasses: [{ id: 5, displayName: "VIP <i>x</i>", price: 1200, isForSale: true, displayIconImageAssetId: 77 }, { id: 6, name: "Tip", price: 5, isForSale: true }, { id: 7, name: "Gone", price: 9, isForSale: false }] }),
   "https://apis.roblox.com/game-passes/v1/universes/9002/*": { gamePasses: [] },
   [`https://inventory.roblox.com/v1/users/${THEM}/places/inventory*`]: say("places", { data: [{ universeId: 9001, placeId: 1, name: "Tower Climb" }, { universeId: 200, placeId: 2000, name: "Secret Place" }], nextPageCursor: null }),
+  "https://catalog.roblox.com/v1/favorites/users/*": { data: Array.from({ length: 30 }, (_, i) => ({ id: 700 + i, name: `Liked thing ${i}`, price: 50 + i, creatorName: "Maker", itemCreatedUtc: "2024-05-01T00:00:00Z" })), nextPageCursor: null },
   ...over }); };
 const CUBE = `${[..."01"].flatMap((x) => [..."01"].flatMap((y) => [..."01"].map((z) => `v ${x} ${y} ${z}`))).join("\n")}\ng Player1\n${["1 2 4 3", "5 7 8 6", "1 5 6 2", "3 4 8 7", "1 3 7 5", "2 6 8 4"].map((f) => { const [a, b, c, d] = f.split(" "); return `f ${a} ${b} ${c}\nf ${a} ${c} ${d}`; }).join("\n")}\n`;
 const LAZY = ["3d", "picture", "passes", "places", "age"];
@@ -49,7 +49,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     // one button, one menu
     await press(page.locator("[data-rx=explore]"));
     const items = page.locator("[role=menuitem]"); await items.nth(3).waitFor();
-    check(`${name}: Explore holds the four tools and the quick links`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden games,Rolimons,Inventory page,Favorites page,Copy ID", await items.allInnerTexts());
+    check(`${name}: Explore: the windows, a line, then Rolimons and the ID`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden games,Inventory,Favorites,Rolimons,Copy ID", await items.allInnerTexts());
     await page.waitForTimeout(400); await shot(page, `explore-${name}`);
     const open = async (label) => { if (!await items.count()) await press(page.locator("[data-rx=explore]")); await press(items.filter({ hasText: label })); }, dialog = page.getByRole("dialog"), close = async () => { await page.keyboard.press("Escape"); await until(page, "window gone", async () => !await dialog.count()); };
     await open("Passes");
@@ -104,7 +104,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
   });
 
   await part("Roblox's own 3D avatar in the header", async () => {
-    const page = await b.page(`/users/${THEM}/profile`, page_(false).replace(`<div class="user-profile-header">`, `<div id="banner"><canvas></canvas></div><div class="user-profile-header">`), routes([])), pill = page.locator("[data-rx=explore]"), items = page.locator("[role=menuitem]");
+    const page = await b.page(`/users/${THEM}/profile`, page_(false).replace(`<div class="user-profile-header"`, `<div id="banner"><canvas></canvas></div><div class="user-profile-header"`), routes([])), pill = page.locator("[data-rx=explore]"), items = page.locator("[role=menuitem]");
     const has = async () => { await press(pill); await items.first().waitFor(); const t = (await items.allInnerTexts()).join(); await page.keyboard.press("Escape"); await items.first().waitFor({ state: "detached" }); return t.includes("3D avatar"); };
     check("Roblox shows the model: no second one in Explore", !await has());
     await page.evaluate(() => document.querySelector("#banner canvas").remove()); await page.waitForTimeout(200); check("its picture instead: ours is back", await has());
@@ -137,8 +137,13 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     await b.ctx.grantPermissions(["clipboard-read", "clipboard-write"]); const pick = async (label) => { await press(pill); await press(menu.filter({ hasText: label })); };
     await pick("Copy ID"); await page.getByText("Copied").waitFor(); check("the ID is on the clipboard", await page.evaluate(() => navigator.clipboard.readText()) === String(THEM));
     await b.ctx.route("https://www.rolimons.com/**", (r) => r.fulfill({ body: "ok" })); const tab = b.ctx.waitForEvent("page"); await pick("Rolimons"); check("Rolimons opens in a new tab", (await tab).url() === `https://www.rolimons.com/player/${THEM}`, (await tab).url()); await (await tab).close();
-    // our value line is a link to Rolimons too: never both
-    await page.evaluate(() => { const a = document.createElement("a"); a.dataset.rx = "rolimons"; document.body.append(a); }); await press(pill); await menu.first().waitFor(); check("no second way to Rolimons", (await menu.allInnerTexts()).map((t) => t.trim()).join() === "Inventory page,Favorites page,Copy ID", await menu.allInnerTexts()); await page.keyboard.press("Escape");
-    for (const [label, path] of [["Inventory", "inventory"], ["Favorites", "favorites"]]) { const q = page.waitForRequest((r) => r.isNavigationRequest() && r.url().includes("/users/")); await until(page, "menu gone", async () => await menu.count() === 0); await pick(label); check(`${label} opens Roblox's page`, (await q).url() === `https://www.roblox.com/users/${THEM}/${path}`, (await q).url()); await page.waitForTimeout(500); await page.goto(`https://www.roblox.com/users/${THEM}/profile`); await pill.waitFor(); }
+    // Inventory and Favorites are windows on the profile, also with the panel of the inventory pages off
+    await b.set({ "inventory.panel": false }); const win = page.getByRole("dialog"), tabs = b.ctx.pages().length;
+    for (const [label, ask] of [["Inventory", "Owned <b>1</b>"], ["Favorites", "Liked thing"]]) {
+      await until(page, "menu gone", async () => await menu.count() === 0); await pick(label); await win.getByRole("heading", { name: label, exact: true }).waitFor(); const card = win.locator(".card a").filter({ hasText: ask }).first(); await card.waitFor();
+      const size = await win.locator(".k-wn").boundingBox(); check(`${label} opens a wide window and the profile stays`, page.url().endsWith(`/users/${THEM}/profile`) && b.ctx.pages().length === tabs && size.width > 1000, [page.url(), size]); await page.waitForTimeout(500); await shot(page, `window-${label.toLowerCase()}`);
+      check(`${label}: every link opens a new tab`, await win.locator("a[href]").evaluateAll((l) => l.length > 0 && l.every((a) => a.target === "_blank"))); await page.keyboard.press("Escape"); await until(page, "window gone", async () => !await win.count());
+    }
+    await page.locator("#rx-pinv").getByRole("button", { name: "See all" }).click(); await win.getByRole("heading", { name: "Inventory", exact: true }).waitFor(); check("See all opens the same window", page.url().endsWith(`/users/${THEM}/profile`)); await page.keyboard.press("Escape");
   });
 });
