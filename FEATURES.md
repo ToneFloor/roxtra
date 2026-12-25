@@ -94,7 +94,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Live "Updated" time on game pages (on by default, setting "Live \"Updated\" time on game pages"): Roblox's Updated stat reads "12m ago" / "3h ago" / "Yesterday" / the date and keeps counting while the page is open, exact time in the tooltip. One games API read at load, then one timer (30 s under an hour, 5 min after, paused while the tab is hidden) and a re-read every 5 min while visible to catch a new upload. Not on game cards (the tile hover card already shows the Updated date). Tested on a stand-in game page with the live stat markup
 - ✅ Game details under the title (on by default): one line with your playtime chip and Details, which opens the exact created / updated times, how the players changed while the page is open, Copy place ID / universe ID, and Creator Hub + Analytics links when you can manage the game. It repeats nothing that Roblox's like bar and stats table show (2026-12-22). One games read a minute, only while the tab is visible
 - ✅ Live game stats (on by default): Roblox's Active / Favorites / Visits follow the same once-a-minute read
-- ✅ More from this creator (on by default) and Top songs (on by default): rows at the end of About, loaded only when scrolled to
+- ✅ More from this creator (on by default): a row at the end of About, loaded only when scrolled to
 - ✅ Random server button next to Play (on by default) and "What Play does" (default Roblox's pick; random, fewest players, fullest with room, lowest ping)
 - ✅ Copy the full server ID from a server card; badge pages (Previous / Next) and Roblox's rarity words on sorted badges
 - ✅ Off by default: Badges in their own tab, Organizable game tabs (drag), Smaller game thumbnail, Private server quick options (Active / Friends can join, changes your server; each switch asks first)
@@ -262,7 +262,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 
 ## Settings
 - ✅ One settings page with every setting, on its own and inside Roblox's own settings (/my/account), with one search over both. Eleven sections with small groups, one line per setting, and beside the list a real clip of what the setting does.
-- ✅ Presets, Your changes, Undo after a change or a reset, export and import (settings, friend pins, categories and titles; private notes are not in the file), and a live example for 72 settings
+- ✅ Presets, Your changes, Undo after a change or a reset, export and import (settings, friend pins, categories and titles; private notes are not in the file), and a first page with the best of ROXTRA to switch on or off
 - ✅ Toolbar popup: switches for the page you are on, the Streamer mode switch and the remote control row
 - ✅ Activity page: what alerts found, with a friend picker, an account picker and the item alerts list
 

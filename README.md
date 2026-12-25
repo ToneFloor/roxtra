@@ -78,7 +78,7 @@ Every feature can be switched on or off in ROXTRA settings.
 ## Privacy
 
 - Settings, notes, tags and categories stay in your browser on your computer.
-- ROXTRA only talks to Roblox itself, plus one cached request to Rolimons for Limited item values, used by the trade tools.
+- ROXTRA only talks to Roblox itself, plus Rolimons: one cached request for the values of Limiteds, and one per profile you open for what that player is worth. Both can be switched off.
 - Account switcher data never leaves your computer.
 
 ## Connect ROXTRA to chat
