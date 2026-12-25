@@ -11,7 +11,13 @@ export const LISTS: Readonly<Record<Bar, string>> = { sidebar: `${MENU} nav>ul`,
  *  top bar's saved list; Roblox's icons are not. */
 export const ICONS = "#header ul.rbx-navbar-icon-group", OWN = "rx-bar";
 
-const words = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+/** The name of a row: its first words. Behind them may stand a count ("Messages", "2"). */
+const words = (el: Element): string => {
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let t = "";
+  while (!t && texts.nextNode()) t = (texts.currentNode.nodeValue ?? "").replace(/\s+/g, " ").trim();
+  return t.slice(0, 40);
+};
 
 /** Roblox repeats links (Plus twice, your profile twice), some with the full address, some without: "/plus", "/plus#2". */
 export function rowKeys(ul: Element): { li: Element; key: string | null; pinned: boolean }[] {
