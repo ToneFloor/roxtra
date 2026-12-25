@@ -98,6 +98,7 @@ export function makeDesk(ctx: Ctx, uid: number, say: Report): Desk {
     },
   };
   onWorn(ctx, (l) => { desk.look = l; changed(); });
+  ctx.watch(["avatar.accessoryCap"], changed);
   onTouched(ctx, () => { if (!desk.look) return; const mine = ++turn; void ctx.again(async () => { if (mine === turn) await desk.load(); }); }); // only the newest one goes on asking
   return desk;
 }

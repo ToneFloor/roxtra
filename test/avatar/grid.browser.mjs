@@ -10,7 +10,7 @@ const DETAILS = "https://catalog.roblox.com/v1/catalog/items/details";
 // the switch, and the dialogs it may open: window.ask is the inside of the next one. `kinds` press a button of another dialog by mistake?
 const AFTER = `document.querySelector(".redraw-avatar").insertAdjacentHTML("beforebegin", '<div class="avatar-type-toggle-scale"><button role="switch" style="width:80px;height:32px">R6</button></div>');
 window.pressed = []; window.show = (html) => { const d = document.createElement("div"); d.className = "foundation-web-dialog-overlay"; d.innerHTML = '<div role="dialog" class="foundation-web-dialog-content">' + html + "</div>"; d.style.cssText = "position:fixed;inset:auto 0 0 auto;padding:20px;background:#333"; d.onclick = (e) => { const b = e.target.closest("button"); if (b) { window.pressed.push(b.textContent + (e.isTrusted ? " by hand" : "")); d.remove(); } }; document.body.append(d); };
-const YES = ' <button>Cancel</button><button class="bg-action-emphasis">Switch</button>'; window.R6 = "Switch to R6? Some items will not show." + YES; window.ask = window.R6;
+const YES = ' <button>Cancel</button><button class="bg-action-emphasis">Switch</button>'; window.R6 = "<h2>Warning</h2><p>R6 characters have limitations. If you switch, all unsupported items will be removed.</p>" + YES; window.ask = window.R6;
 document.querySelector("[role=switch]").onclick = () => setTimeout(() => window.show(window.ask), 60);`;
 const page = (over = "") => avatarPage({ cards, after: AFTER + over });
 const shown = (p) => p.locator("li.item-card").evaluateAll((l) => l.filter((x) => x.checkVisibility()).length);
