@@ -28,7 +28,7 @@ Easing: `enter` starts fast and lands softly, `exit` leaves quickly, `move` for 
 ## Which file holds what
 Each part loads once, and only on pages with a feature that imports it. Import from `"../../ui"` or `"../../ui/<part>.shared"`. KB minified / zipped:
 - `ui` 16.5 / 6.8: `mount pageCss h real seen mask enter exit glide isStill icon button iconButton`
-- `flow` 19.3 / 7.3: `reorder collapse swap enterAll rollingNumber tabs segments disclosure shelf card badge chip avatar skeleton emptyState noMatch failed waitText progress tileButton`
+- `flow` 19.3 / 7.3: `reorder collapse swap enterAll rollingNumber tabs segments disclosure shelf pageRow card badge chip avatar skeleton emptyState noMatch failed waitText progress tileButton`
 - `forms` 9.6 / 3.4: `toggle checkbox textField searchField slider colorField` · `float` 11.6 / 4.8: `openMenu select openPopover tooltip`
 - `window` 9.1 / 4.1: `openDialog confirm` · `toast` 4.5 / 2.3: `toast undoable copy dock`, needs flow · `list` 8.2 / 3.8: `list table sortable`, needs flow
 - `ui/icons` (plain strings, only what you use) and `ui/own-page` (our own pages and frames: `ownPage("dark")`) are copied into your file.
@@ -124,7 +124,7 @@ root.box.append(sales.el);
 // sortable: mouse, finger, or Space and the arrows. Store the order in onMove
 sortable(box, { grip: "[data-rx-grip]", label: (row) => row.textContent ?? "", onMove: (from, to) => store([from, to]), signal: ctx.signal });
 star.el.setAttribute("data-rx-grip", "");
-// shelf: one row of cards that scrolls sideways
+// shelf: one row of whole cards, about `width` px each, that scrolls sideways; an arrow press is a full page. A row of your own: `pageRow` with `paged(gap)` on its cards
 const recent = shelf({ label: "Recently played", items: [card1] });
 root.box.append(recent);
 // disclosure: the body is drawn when first opened

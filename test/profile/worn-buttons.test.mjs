@@ -39,8 +39,8 @@ test("your own Currently Wearing is drawn again once a look was put on from this
   page.body.append(roblox); globalThis.__worn = [1, "Old Hat"];
   const m = await load("", { code: `export { start } from "./features/profile/wearing.feature"; export { wornRuns } from "./features/profile/looks";`, stub: {
     "core/net": `export const viewer = () => 42, read = async (c, url, o) => o.parse(url.includes("avatar") ? { assets: [{ id: __worn[0], name: __worn[1], assetType: { id: 8, name: "Hat" } }] } : { data: o.body.items.map((i) => ({ id: i.id, price: i.id * 100 })) });`,
-    "core/lookups": "export const thumb = async () => null;", "features/profile/page.shared": `export const WORN = ".profile-currently-wearing", HEADING = "", enter = async () => {};`,
-    "features/profile/row.shared": `export const sideways = (el) => ({ el, check() {} }), picture = () => document.createElement("img"), categories = 0, enterAll = 0;`,
+    "core/lookups": "export const thumb = async () => null;", "features/profile/page.shared": `export const WORN = ".profile-currently-wearing", HEADING = "", enter = async () => {}, pageCss = () => {};`,
+    "features/profile/row.shared": `export const sideways = (el) => ({ el, look() {}, first() {} }), picture = () => document.createElement("img"), categories = 0, enterAll = 0;`,
   } });
   await m.start({ page: { id: 42 }, signal: new AbortController().signal, find: async (sel) => document.querySelector(sel), style() {}, place: (e) => roblox.append(e), get: () => true, watch() {}, again: (go) => go(), undo: (end) => ends.push(end) });
   const row = () => [".item-card-name", ".rx-wr-cost"].map((sel) => document.querySelectorAll(sel).map((e) => e.textContent).join());

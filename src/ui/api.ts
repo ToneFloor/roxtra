@@ -127,8 +127,12 @@ export type List = <T>(o: ListOptions<T>) => { readonly el: HTMLElement; items(n
 export interface Column<T> { label: string; width?: string; num?: boolean; sort?(a: T, b: T): number; cell(item: T): Child }
 /** Sticky header, visible rows only, sorted rows glide to their place. */
 export type Table = <T>(o: { label: string; columns: readonly Column<T>[]; items: readonly T[]; key(item: T): string; rowHeight?: number; scroller?: HTMLElement; signal: AbortSignal }) => { readonly el: HTMLElement; items(next: readonly T[]): void };
-/** One row of cards that scrolls sideways, with arrows that know when there is no more. */
-export type Shelf = (o: { label: string; items: readonly HTMLElement[]; gap?: number }) => HTMLElement;
+/** Turns `row` into pages of whole cards: as many as fit, about `width` px each, that fill it exactly. One press is one page, quick presses add up, and an arrow is there only while
+ *  there is more on its side. The caller's CSS makes it a scrolling flex row with that `gap`, and gives its cards `paged(gap)`. `arrow` builds a button, -1 for the left one. `end` runs when less than `ahead` pages (2) are left, this one included.
+ *  Call `look` when cards came or went, `first` to go back to the start at once. */
+export type PageRow = (row: HTMLElement, o: { width: number; gap: number; arrow(way: 1 | -1, press: () => void): HTMLElement; end?(): void; ahead?: number; signal?: AbortSignal }) => { back: HTMLElement; next: HTMLElement; look(): void; first(): void };
+/** One row of cards that scrolls sideways, with arrows that know when there is no more. `width`: about how wide a card is (152); they fill the row exactly. */
+export type Shelf = (o: { label: string; items: readonly HTMLElement[]; gap?: number; width?: number }) => HTMLElement;
 /** Our own pages and frames have no Roblox theme: follow the computer, or what the frame was told, with the user's accent and "less motion". Returns a way to change it. */
 export type OwnPage = (mode?: "dark" | "light") => (mode?: "dark" | "light") => void;
 export interface DisclosureOptions { label: string; body: Child | (() => Child); open?: boolean; onToggle?(open: boolean): void }

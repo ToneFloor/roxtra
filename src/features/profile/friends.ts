@@ -15,8 +15,7 @@ const CSS = `
 #rx-friends{margin-bottom:24px;--rx-at:25px}
 #rx-friends .rx-wr-head a{color:inherit;text-decoration:none}
 #rx-friends .friends-count{margin-left:4px;color:var(--rx-text-muted);font-weight:500}
-#rx-friends .rx-wr-row{gap:8px}
-#rx-friends .rx-fr-tile{flex:0 0 100px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--rx-text);text-decoration:none;font:400 12px/16px var(--rx-font)}
+#rx-friends .rx-fr-tile{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--rx-text);text-decoration:none;font:400 12px/16px var(--rx-font)}
 #rx-friends .rx-fr-tile img{width:90px;height:90px;border-radius:50%;background:var(--rx-surface-3);object-fit:cover;transition:scale var(--rx-dur-2) var(--rx-ease)}
 #rx-friends .rx-fr-tile:hover img{scale:1.04}
 #rx-friends .rx-fr-tile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -37,7 +36,7 @@ export async function friends(ctx: Ctx, uid: number): Promise<void> {
     return add;
   };
   more(20);
-  const side = sideways(row, () => { if (left.length) enterAll(more(20)); });
+  const side = sideways(row, { width: 100, gap: 8, end: () => { if (left.length) enterAll(more(20)); } });
   const section = h("section", { id: "rx-friends" }, h("div", { class: "rx-wr-head" }, h("a", { href: `https://www.roblox.com/users/${uid}/friends` }, h("h2", { class: HEADING }, "Friends", h("span", { class: "friends-count" }, `(${all.length})`)))), side.el);
   ctx.place(section, { at: CONTENT, where: "last" });
   void enter(section, { from: "fade" });
