@@ -6,7 +6,7 @@ import { checks, closeWelcome, no, sitePage, store, stored, style, until } from 
 
 const b = await openBrowser({ settings: { "streamer.preset": "streaming" } });
 b.ctx.setDefaultTimeout(5000);
-const HTML = sitePage({ content: `<div id="chat-container">Hi, it's Bo</div><input id="account-field-phone" value="+49 1"><div id="late"></div>
+const HTML = sitePage({ content: `<div id="chat-container" class="chat-container"><div class="react-chat-root" style="position:fixed;right:0;bottom:0;width:200px;height:90px">Hi, it's Bo</div></div><input id="account-field-phone" value="+49 1"><div id="late"></div>
 <div id="running-game-instances-container"><div id="ps-new" class="flex justify-between">Create a private server</div><div id="ps-row" class="flex justify-between"><a href="/users/5/profile">Bo</a>Bo's base</div></div>
 <div id="transactions-web-app"><div class="transactions-title-with-input"><a id="tx-name" href="/users/1/profile">Me</a></div><div class="balance-label">Balance<span id="tx-left">1,234</span></div></div>
 <div id="robux-redesign-page"><div data-section-type="GIFT_TRANSFERS"><span class="icon-filled-robux"></span><span id="up-left">1,234</span></div></div>
@@ -20,9 +20,10 @@ await checks(() => b.close(), {
   async "hides everything, also on hover, and digits vanish instead of blurring"() {
     const p = await page();
     await until(() => style(robux(p), "visibility"), "hidden", "balance");
-    assert.match(await style(p.locator("#chat-container"), "filter"), /blur/);
-    await p.mouse.move(600, 120); await p.locator("#chat-container").evaluate((e) => e.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
-    assert.match(await style(p.locator("#chat-container"), "filter"), /blur/);
+    assert.match(await style(p.locator(".react-chat-root"), "filter"), /blur/);
+    assert.equal(await p.locator(".react-chat-root").evaluate((e) => Math.round(innerHeight - e.getBoundingClientRect().bottom)), 0, "the chat stays in its corner");
+    await p.mouse.move(600, 120); await p.locator(".react-chat-root").evaluate((e) => e.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    assert.match(await style(p.locator(".react-chat-root"), "filter"), /blur/);
     assert.equal(await style(p.locator("#account-field-phone"), "visibility"), "hidden", "phone number");
     assert.deepEqual([await style(p.locator("#ps-row"), "filter"), await style(p.locator("#ps-new"), "filter")], ["blur(16px)", "none"], "a private server in Roblox's list of December 2026");
     assert.equal(await style(p.locator("#cart-price"), "visibility"), "visible", "a price is no secret");
@@ -47,8 +48,8 @@ await checks(() => b.close(), {
   async "Custom hides only what is ticked"() {
     const parts = Object.fromEntries(["robux", "ownName", "friends", "chat", "groups", "amounts", "trades", "servers", "personal", "roxtra"].map((x) => [`streamer.p.${x}`, x === "chat"]));
     await b.set({ "streamer.preset": "custom", ...parts });
-    const p = await page(); await until(() => style(p.locator("#chat-container"), "filter"), /blur/, "chat"); await until(() => style(robux(p), "visibility"), "visible", "the balance"); // the page starts with the masks of the page before, until the settings are read
-    await b.set({ "streamer.p.chat": false }); await until(() => style(p.locator("#chat-container"), "filter"), "none", "nothing ticked"); await until(() => pill(p).count(), 0, "no pill without a mask"); await p.close();
+    const p = await page(); await until(() => style(p.locator(".react-chat-root"), "filter"), /blur/, "chat"); await until(() => style(robux(p), "visibility"), "visible", "the balance"); // the page starts with the masks of the page before, until the settings are read
+    await b.set({ "streamer.p.chat": false }); await until(() => style(p.locator(".react-chat-root"), "filter"), "none", "nothing ticked"); await until(() => pill(p).count(), 0, "no pill without a mask"); await p.close();
   },
   async "turned off elsewhere: the next page starts clean"() {
     await b.set({ "streamer.preset": "streaming" }); await (await page()).close(); await store(b, { "roxtra.settings": {} });

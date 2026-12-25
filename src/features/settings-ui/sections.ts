@@ -5,7 +5,7 @@ export type Group = { readonly title: string; readonly hint: string; /** Setting
 export type Section = { readonly key: string; readonly title: string; readonly icon: Icon; readonly groups: readonly Group[] };
 
 /** Where the page starts: what people like most, each with its clip and its switch. */
-export const HIGHLIGHTS: readonly string[] = ["avatar.studio", "peek.enabled", "servers.enabled", "trades.insights", "search.enabled", "item.insights", "discover.quickPlay", "profile.limiteds"];
+export const HIGHLIGHTS: readonly string[] = ["avatar.studio", "peek.enabled", "servers.enabled", "trades.insights", "search.enabled", "item.insights", "discover.quickPlay", "profile.rolimons", "look.style", "item3d.enabled", "profile.viewOutfits", "profile.limiteds"];
 /** The end of a group's address: "people/alerts". Other pages link there (accounts, activity). */
 export const addressOf = (section: Section, group: Group): string => `${section.key}/${group.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 

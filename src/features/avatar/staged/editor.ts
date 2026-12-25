@@ -14,7 +14,7 @@ import { makeAdjust } from "./adjust";
 import { keys, makeBar } from "./bar";
 import { makeModel, MODEL_CSS, type Tool } from "./model";
 import { makeRecent } from "./recent";
-import { makeStage } from "./state";
+import { makeStage, type Stage } from "./state";
 import { TAB_CSS } from "./tabicons";
 import { makeWearing } from "./wearing";
 
@@ -57,11 +57,13 @@ export async function open(ctx: Ctx): Promise<boolean> {
     saved: () => { redraw(); ctx.after(3000, () => { forgetPictures("users/avatar"); m.renew(); }); } }); // by then Roblox draws the new one
   staged.dirty = () => s.dirty(); ctx.undo(() => { staged.dirty = null; });
   const host = (id: string) => { const el = h("div", { id }), root = mount(el, { signal: ctx.signal, closed: true, css: CSS }); ctx.undo(() => el.remove()); return { el, box: root.box }; };
-  const view = host("rx-aved-view"), left = host("rx-aved-left"), right = host("rx-aved-right"), m = makeModel(ctx, s, tool, ctx.get("aved.gizmo"));
+  const view = host("rx-aved-view"), left = host("rx-aved-left"), right = host("rx-aved-right"), m = makeModel(ctx, s, tool);
+  /** Comes and goes with its setting while the editor stays open: what you changed and not yet saved is kept. */
+  const optional = (id: "aved.wear" | "aved.recent", make: (ctx: Ctx, s: Stage) => HTMLElement) => { const el = h("div"), sync = () => { el.hidden = !ctx.get(id); if (!el.hidden && !el.firstChild) el.append(make(ctx, s)); }; ctx.watch([id], sync); sync(); return el; };
   if (b.height >= 160) m.el.style.height = `${Math.round(Math.min(b.height, 560))}px`;
   view.box.append(m.el);
-  left.box.append(h("div", { class: "side" }, makeBar(ctx, s, m, say), status, ctx.get("aved.wear") ? makeWearing(ctx, s) : null));
-  right.box.append(h("div", { class: "side above" }, makeAdjust(ctx, s, m, tool), ctx.get("aved.recent") ? makeRecent(ctx, s) : null));
+  left.box.append(h("div", { class: "side" }, makeBar(ctx, s, m, say), status, optional("aved.wear", makeWearing)));
+  right.box.append(h("div", { class: "side above" }, makeAdjust(ctx, s, m, tool), optional("aved.recent", makeRecent)));
   ctx.style(PAGE);
   ctx.place(view.el, { at: ".left-wrapper .avatar-thumbnail", where: "last" }); ctx.place(left.el, { at: ".left-wrapper .redraw-avatar", where: "after" }); room.append(right.el);
   const hidden = b.hide;

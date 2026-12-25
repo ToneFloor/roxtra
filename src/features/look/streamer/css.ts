@@ -25,7 +25,8 @@ const COVERS: Record<Part, { gone?: readonly string[]; blur?: readonly string[] 
     "#rx-gx-friends", ".rx-fr-tile", ".rx-fr", ".rx-psf",
   ] },
   chat: { blur: [
-    ".private-message-page", "#chat-container", ".chat-container", "#chat-main", "#chat-friends",
+    // not the container itself: it is empty, and a filter on it would pull the chat window out of its corner to the end of the page
+    ".private-message-page", "#chat-container > *", ".chat-container > *", "#chat-main", "#chat-friends",
     ".react-chat-root:not(.chat-container *)", // Messages and Avatar have only this one
   ] },
   groups: { gone: ["#rx-peek[data-kind='community']"], blur: [
