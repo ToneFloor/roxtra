@@ -63,8 +63,10 @@ async function proof(key: CryptoKey | null, signal: AbortSignal): Promise<{ clie
   return clientAssertion && typeof clientAssertion === "string" ? { clientAssertion } : {};
 }
 
-async function ask(signal: AbortSignal): Promise<string | null> {
-  const key = await within(KEY_MS, loginKey, signal), body = JSON.stringify(await within(ASSERTION_MS, (s) => proof(key, s), signal) ?? {});
+async function ask(signal: AbortSignal, unsigned: boolean): Promise<string | null> {
+  const key = await within(KEY_MS, loginKey, signal);
+  if (!key && !unsigned) return null;
+  const body = JSON.stringify(await within(ASSERTION_MS, (s) => proof(key, s), signal) ?? {});
   const send = async (csrf: string | undefined, again: boolean): Promise<string | null> => {
     const r = await signed(TICKET_URL, "POST", key, signal, body, { "Content-Type": "application/json", ...(csrf && { "X-CSRF-TOKEN": csrf }) });
     if (r.ok) return ticketFrom(r.headers);
@@ -74,8 +76,8 @@ async function ask(signal: AbortSignal): Promise<string | null> {
   return send(document.querySelector<HTMLElement>('meta[name="csrf-token"]')?.dataset["token"], true);
 }
 
-/** null for every failure, and at `until` (like Date.now()) at the latest. Never rejects. */
-export async function fetchTicket(until = Date.now() + TICKET_BUDGET_MS): Promise<string | null> {
+/** null for every failure, and at `until` (like Date.now()) at the latest. Never rejects. unsigned false: without the login's key nothing is asked. */
+export async function fetchTicket(until = Date.now() + TICKET_BUDGET_MS, unsigned = true): Promise<string | null> {
   const left = until - Date.now();
-  return left > 0 ? within(left, ask) : null;
+  return left > 0 ? within(left, (s) => ask(s, unsigned)) : null;
 }

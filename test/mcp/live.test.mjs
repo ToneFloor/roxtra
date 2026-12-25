@@ -1,8 +1,9 @@
 // roxtra_live (scripts/tools/live.mjs) against a fake `live`: node itself, with a preload that notes its arguments and stdin and answers as told.
 // No Roblox, no network, no browser. The real program starts on Windows only, so the platform is set here.
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -93,8 +94,8 @@ const browser = (how = {}, asked = []) => { let now = how.now === undefined ? 99
   asked.push(op === "accounts.switch" ? `to ${p.userId}` : op);
   if (how.fail === op || how.fail === `${op} ${p.userId}`) throw Object.assign(new Error("Unlock the saved accounts first."), { code: "locked" });
   if (op === "accounts.list") return { accounts: SAVED, current: p.check === false ? null : now && { userId: now } };
-  if (op === "accounts.switch") { now = p.userId; return {}; }
-  assert.deepEqual([op, p], ["social.play", { action: "join_game", placeId: 5 }]); await how.wait?.();
+  if (op === "accounts.switch") { now = p.userId; if (how.lost === now) throw Object.assign(new Error("No answer."), { code: "timeout" }); return {}; }
+  assert.deepEqual([op, p], ["social.play", { action: "join_game", placeId: 5 }]); await how.wait?.(); if (how.moves) now = how.moves;
   return { uri: `roblox-player:1+launchmode:play+gameinfo:${encodeURIComponent(how.ticket ?? `${TICKET}-${now}`)}+launchtime:1` };
 }; };
 const DO = { action: "do", placeId: 5, player: "tester1", job: JOB }, off = { "--as 77 do 5": { exit: 6, say: { verdict: "TICKET" } }, "--as 88 do 5": { exit: 6, say: { verdict: "TICKET" } } };
@@ -105,10 +106,10 @@ test("a player whose game is not on: his ticket goes in front of the job, and no
   answers({ ...off, "--as 77 --ticket do 5": { say: { why: `it said ${TICKET}-77` } } });
   const asked = [], r = await liveRun(DO, { bridge: browser({}, asked) });
   assert.deepEqual(calls(), [{ args: ["--as", "77", "do", "5", "--json"], stdin: JOB }, { args: ["--as", "77", "--ticket", "do", "5", "--json"], stdin: `${TICKET}-77\n${JOB}` }]);
-  assert.deepEqual(asked, ["accounts.list", "accounts.list", "to 77", "social.play", "to 99"]);
+  assert.deepEqual(asked, ["accounts.list", "accounts.list", "to 77", "social.play", "accounts.list", "to 99"]);
   assert.equal(r.verdict, "OK"); assert.equal(r.why, "it said [ticket]"); assert.equal(r.warning, undefined); assert.doesNotMatch(JSON.stringify(r), /SYNTHETIC/); assert.equal(existsSync(program.turn), false);
-  const stays = []; await liveRun(DO, { bridge: browser({ now: 77 }, stays) }); assert.deepEqual(stays, ["accounts.list", "accounts.list", "social.play"], "already signed in: no switch");
-  for (const how of [{ now: null }, { fail: "accounts.switch 99" }]) assert.match((await liveRun(DO, { bridge: browser(how) })).warning, /still signed in/);
+  const stays = []; await liveRun(DO, { bridge: browser({ now: 77 }, stays) }); assert.deepEqual(stays, ["accounts.list", "accounts.list", "social.play", "accounts.list"], "already signed in: no switch");
+  assert.match((await liveRun(DO, { bridge: browser({ fail: "accounts.switch 99" }) })).warning, /still be signed in/);
 });
 test("a player whose game is on needs no ticket; every other action carries the player", async () => {
   const asked = [];
@@ -121,7 +122,7 @@ test("a player whose game is on needs no ticket; every other action carries the 
 });
 test("no ticket: nothing is started, and the browser goes back", async () => {
   answers(off);
-  for (const [how, code, last] of [[{ fail: "social.play" }, "locked", "to 99"], [{ fail: "accounts.switch 77" }, "locked", "to 77"], [{ ticket: "x" }, "no_ticket", "to 99"], [{ ticket: "a b\nc-0123456789-0123" }, "no_ticket", "to 99"]]) {
+  for (const [how, code, last] of [[{ fail: "social.play" }, "locked", "to 99"], [{ fail: "accounts.switch 77" }, "locked", "accounts.list"], [{ lost: 77 }, "timeout", "to 99"], [{ moves: 88 }, "wrong_account", "to 99"], [{ now: null }, "unknown_account", "accounts.list"], [{ ticket: "x" }, "no_ticket", "to 99"], [{ ticket: "a b\nc-0123456789-0123" }, "no_ticket", "to 99"]]) {
     rmSync(log, { force: true }); const asked = [], r = await liveRun(DO, { bridge: browser(how, asked) });
     assert.equal(r.code, code); assert.equal(asked.at(-1), last); assert.equal(calls().length, 1); assert.equal(existsSync(program.turn), false);
   }
@@ -129,6 +130,20 @@ test("no ticket: nothing is started, and the browser goes back", async () => {
   assert.equal((await liveRun({ ...DO, player: "nobody" }, { bridge: browser() })).code, "no_account");
   for (const a of [{ action: "publish", file: place, placeId: 5, player: "tester1" }, { action: "stop", all: true, player: "tester1" }]) assert.equal((await liveRun(a, { bridge: browser() })).code, "bad_params");
   assert.deepEqual(calls(), []);
+});
+// Break: put the warning beside the error again: the helper passes on only the error's text (scripts/oc/call.mjs).
+test("no ticket and no way back: the error itself says that the browser may have stayed", async () => {
+  answers(off); const r = await liveRun(DO, { bridge: browser({ ticket: "x", fail: "accounts.switch 99" }) });
+  assert.equal(r.code, "no_ticket"); assert.match(r.error, /no ticket.*may still be signed in/); assert.equal(r.warning, undefined);
+});
+// Break: end a turn by its age alone.
+test("a slow chat keeps its turn while it lives; one that was ended does not block the next", async () => {
+  answers({ ...off, "--as 77 --ticket do 5": {} }); const old = new Date(Date.now() - 300_000);
+  writeFileSync(program.turn, `${process.pid} other`); utimesSync(program.turn, old, old);
+  const asked = [], game = liveRun(DO, { bridge: browser({}, asked) }); await new Promise((r) => setTimeout(r, 500));
+  assert.deepEqual(asked, ["accounts.list"], "it waits"); assert.equal(readFileSync(program.turn, "utf8"), `${process.pid} other`);
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid; writeFileSync(program.turn, `${gone} other`);
+  assert.equal((await game).verdict, "OK"); assert.equal(existsSync(program.turn), false);
 });
 // Break: call the body of ticketOf without inTurn.
 test("two players at once: each gets his own ticket, one switch after the other", async () => {

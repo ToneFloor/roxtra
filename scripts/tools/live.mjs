@@ -2,7 +2,8 @@
 // on this PC, `live` (C:/Repos/live, PAGE.md); this only starts it and passes its answer on. The browser is asked for one thing: a ticket
 // of the saved tester account that shall play.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, extname, join, resolve } from "node:path";
 import { inspectFile } from "../oc/file.mjs";
@@ -57,33 +58,43 @@ function runLive(exe, args, ms, input = "") {
   });
 }
 
-/** One chat after the other: two that switch the browser at once would get each other's ticket. @template T @param {() => Promise<T>} run */
+const dead = (/** @type {number} */ pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e?.code !== "EPERM"; } };
+/** One chat after the other: two that switch the browser at once would get each other's ticket. The file names who has the turn; however slow
+ *  he is, he keeps it as long as his process lives. @template T @param {() => Promise<T>} run */
 async function inTurn(run) {
-  const end = Date.now() + 40_000;
+  const end = Date.now() + 40_000, me = `${process.pid} ${randomUUID()}`, read = () => { try { return readFileSync(program.turn, "utf8"); } catch { return ""; } };
   for (;;) {
-    try { mkdirSync(program.turn); break; } catch (e) { if (e?.code !== "EEXIST") throw e; }
-    const left = statSync(program.turn, { throwIfNoEntry: false });
-    if (left && Date.now() - left.mtimeMs > 30_000) rmSync(program.turn, { recursive: true, force: true }); // its chat was ended
+    try { writeFileSync(program.turn, me, { flag: "wx" }); break; } catch (e) { if (e?.code !== "EEXIST") throw e; }
+    const age = Date.now() - (statSync(program.turn, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()), pid = parseInt(read(), 10);
+    if (pid ? dead(pid) || age > 1_800_000 : age > 5000) rmSync(program.turn, { recursive: true, force: true }); // its chat was ended
     else if (Date.now() > end) throw Object.assign(new Error("Another chat is starting a player. Nothing was started. Try again."), { code: "busy" });
     else await new Promise((r) => setTimeout(r, 150));
   }
-  try { return await run(); } finally { rmSync(program.turn, { recursive: true, force: true }); }
+  try { return await run(); } finally { if (read() === me) rmSync(program.turn, { force: true }); }
 }
 
 /** One Roblox ticket (one use, one minute) of a saved account. The browser asks for it, as its Play button does, and is switched to the
  *  account and back for that. Never with the saved login from here: a login stays in its browser.
  *  The ticket is never returned to a chat, logged or written. @param {number} userId @param {number} placeId @param {any} bridge */
 const ticketOf = (userId, placeId, bridge) => inTurn(async () => {
-  const before = (await bridge("accounts.list", {}))?.current?.userId;
-  if (before !== userId) await bridge("accounts.switch", { userId });
-  let uri, warning;
-  try { uri = (await bridge("social.play", { action: "join_game", placeId }))?.uri; } finally {
-    if (before !== userId) warning = before && await bridge("accounts.switch", { userId: before }).then(() => true, () => false) ? undefined
-      : "The browser is still signed in as this player: switch it back with roxtra_account_switch.";
-  }
+  const who = async () => (await bridge("accounts.list", {}))?.current?.userId, before = await who();
+  if (!before) return fail("unknown_account", "The browser does not say which account is signed in, so it could not be switched back afterwards. Nothing was done. Sign in to Roblox there first.");
+  let uri, wrong;
+  try {
+    if (before !== userId) await bridge("accounts.switch", { userId });
+    uri = (await bridge("social.play", { action: "join_game", placeId }))?.uri;
+  } catch (e) { wrong = failure(e); }
+  // Asked also after a failure: a switch can be done and its answer lost
+  const now = await who().catch(() => undefined);
+  const back = now === before || await bridge("accounts.switch", { userId: before }).then(() => true, () => false);
   const ticket = decodeURIComponent(/\+gameinfo:([^+]+)/.exec(typeof uri === "string" ? uri : "")?.[1] ?? "");
-  return /^[!-~]{16,8192}$/.test(ticket) ? { ticket, warning } : fail("no_ticket", "The browser gave no ticket for this account. Nothing was started.");
+  if (now !== userId) wrong ??= fail("wrong_account", "The browser was no longer signed in as this player when it had the ticket. Nothing was started.");
+  if (!/^[!-~]{16,8192}$/.test(ticket)) wrong ??= fail("no_ticket", "The browser gave no ticket for this account. Nothing was started.");
+  return { ...(wrong ?? { ticket }), warning: back ? "" : "The browser may still be signed in as this player: switch it back with roxtra_account_switch." };
 });
+const failure = (/** @type {any} */ e) => fail(typeof e?.code === "string" ? e.code : "error", e?.message ?? "The browser gave no login.", e?.details);
+/** Of a failure only the error's own text reaches the chat. @param {any} r @param {string} warning */
+const warned = ({ warning: _, ...r }, warning) => !warning ? r : r.ok === false ? { ...r, error: `${r.error} ${warning}` } : { ...r, warning };
 
 /** How often each player was stopped: a stop that comes while his ticket is on its way ends that start, too. @type {Map<string, number>} */
 const stops = new Map(), stopsOf = (/** @type {string} */ id) => (stops.get(id) ?? 0) + (stops.get("all") ?? 0);
@@ -93,12 +104,11 @@ async function play(exe, call, a, bridge) {
   const before = stopsOf(call[1]);
   const r = await runLive(exe, call, program.callMs, a.job);
   if (!a.player || r.code !== "needs_ticket") return r;
-  let t; try { t = await ticketOf(Number(call[1]), a.placeId, bridge); } catch (e) { return fail(typeof e?.code === "string" ? e.code : "error", e?.message ?? "The browser gave no login.", e?.details); }
-  if (!t.ticket) return t;
-  if (stopsOf(call[1]) !== before) return fail("stopped", "Stopped before the game was opened. Nothing was started.");
+  let t; try { t = await ticketOf(Number(call[1]), a.placeId, bridge); } catch (e) { return failure(e); }
+  if (!t.ticket) return warned(t, t.warning);
+  if (stopsOf(call[1]) !== before) return warned(fail("stopped", "Stopped before the game was opened. Nothing was started."), t.warning);
   const [as, id, ...rest] = call, answer = await runLive(exe, [as, id, "--ticket", ...rest], program.callMs, `${t.ticket}\n${a.job}`);
-  const clean = JSON.parse(JSON.stringify(answer).replaceAll(t.ticket, "[ticket]"));
-  return t.warning ? { ...clean, warning: t.warning } : clean;
+  return warned(JSON.parse(JSON.stringify(answer).replaceAll(t.ticket, "[ticket]")), t.warning);
 }
 
 /** The saved account an agent names. @param {string} player @param {any} bridge */

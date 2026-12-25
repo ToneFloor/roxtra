@@ -142,6 +142,7 @@ assert.equal(calls.filter((c) => c.url === m.TICKET_URL).length, 2);
 calls.length = 0; ticketPlan = [() => mkRes(500, { "x-csrf-token": "t4" }), () => mkRes(200, { "rbx-authentication-ticket": TICKET })];
 assert.equal(await m.fetchTicket(), null, "only a 403 is asked again"); assert.equal(calls.filter((c) => c.url === m.TICKET_URL).length, 1);
 ticketPlan = [() => mkRes(401)]; assert.equal(await m.fetchTicket(), null, "signed out");
+calls.length = 0; assert.equal(await m.fetchTicket(undefined, false), null, "an agent's request without the login's key"); assert.equal(calls.length, 0, "is not sent at all");
 ticketPlan = [() => mkRes(200, {})]; assert.equal(await m.fetchTicket(), null, "no header");
 ticketPlan = [() => { throw new TypeError("network"); }]; assert.equal(await m.fetchTicket(), null, "network error");
 // too slow: aborted at the deadline (well inside the 5 s activation window)
