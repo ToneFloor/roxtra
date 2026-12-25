@@ -29,7 +29,7 @@ const fail = (code, error, details) => ({ ok: false, code, error, ...(details ? 
 /** Exit code -> the answer's code and what it means. 0 (OK) and 3 (WAIT) are no failures. */
 const FAILS = {
   1: ["failed", "FAIL: the job's code or test failed, or live refused. See details."], 2: ["bad_params", "BAD: live did not understand the call. Nothing ran. See details."],
-  4: ["busy", "BUSY: the owner is playing Roblox, or another call of live is at work. See details, and try again later."], 5: ["broken", "BROKEN: Roblox failed, or the place has no helper in it: put it up with action publish. See details."],
+  4: ["busy", "BUSY: the owner's own Roblox is in the way, or another call of live is at work. See details, and try again later."], 5: ["broken", "BROKEN: Roblox failed, or the place has no helper in it: put it up with action publish. See details."],
   6: ["needs_ticket", "TICKET: this player's game is not on. See details."],
 };
 
@@ -138,7 +138,7 @@ export async function liveRun(a, { bridge } = {}) {
 }
 
 const ABOUT = `Play your own private game in the real Roblox app on this PC (Windows), out of sight, and control the player with a job. publish (file .rbxl, placeId) puts a test helper into a copy of the place and publishes that as the live version: live itself refuses every game that is not private, so never use it for a release. do (placeId, job) starts the game if needed and runs the job. publish_and_play does both; a failed publish plays nothing. wait goes on with a job that answered WAIT (not done after 50 s). log (all:true adds Roblox's own lines) is the F9 console, shot (file .png) a picture now, stop closes the game (all:true: every player's). The game stays open up to 10 minutes for the next call. dryRun shows the calls and runs nothing.
-player names a saved tester account (roxtra_accounts_list) that plays; without it the Roblox app's own account does. Several players run side by side, each with its own game, job, log and pictures: send one call for each in the same turn, with player in every call. Your saved accounts must be unlocked, and a private game must let the account in: roxtra_collaborators grants {"action":"Play","subjectType":"User","subjectId":its userId}. To open a player's game the browser is switched to that account for a second or two, and back.
+player names a saved tester account (roxtra_accounts_list) that plays; without it the Roblox app's own account does. Several players run side by side, each with its own game, job, log and pictures, also while the owner plays: send one call for each in the same turn, with player in every call. In --@ server code, player is that job's own player. Your saved accounts must be unlocked, and a private game must let the account in: roxtra_collaborators grants {"action":"Play","subjectType":"User","subjectId":its userId}. To open a player's game the browser is switched to that account for a second or two, and back.
 A job is lines that start with --@, run in order; the first error ends it. Luau stands on the line or under it; its return, print and errors come back. A failed assert fails the job.
 --@ client until game.Players.LocalPlayer.PlayerGui:FindFirstChild("Menu") max=60s
 --@ click "New Game"
