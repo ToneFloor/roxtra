@@ -677,9 +677,10 @@ Actions that use a saved API key, not the browser login: all of `datastores`, `m
   - Needs: `decline_join(userId^userIds); ban(userId); unban(userId); keyword_add(keyword); keyword_update(keywordId, keyword); keyword_delete(keywordId); forum_posts(categoryId); forum_comments(categoryId, postId); announcement_draft(title, content); announcement_publish(draftId); announcement_update(announcementId, title, content); announcement_delete(announcementId); relationships(relationship); relationship_request(relationship, otherGroupId); relationship_accept(relationship, otherGroupId); relationship_decline(relationship, otherGroupId); relationship_remove(relationship, otherGroupId); assign_role(userId, roleId); unassign_role(userId, roleId)`
   - Args: `groupId*:int; userId:int; userIds:[int]1..100; roleId:int; apiKeyId:str≤100; keyword:str≤1000; keywordId:int; isPrivate:bool; archived:bool; categoryId:str/^[\w-]+$/≤100; postId:str/^[\w-]+$/≤100; pinned:bool; title:str≤200; content:str≤10000; draftId:str/^[\w-]+$/≤100; announcementId:str/^[\w-]+$/≤100; sendNotifications:bool; relationship:allies|enemies; requests:bool; otherGroupId:int; startIndex:int0..; cursor:str≤2000; limit:int1..100; dryRun:bool; twoStepCode:str/^[0-9]{6}$/≤6`
 - `roxtra_live` (op `live`, which the browser does not know: it runs in the helper; never for a guest)
-  - Runs alone, in turn: do, wait, log, shot, stop, publish, publish_and_play
+  - Runs alone, in turn: publish, publish_and_play. Side by side, so several players can play at once: do, wait, log, shot, stop
   - Needs: `do(placeId, job); publish(file, placeId); publish_and_play(file, placeId, job)`
-  - Args: `placeId:int; job:str≤4000000; file:str≤4096; all:bool; dryRun:bool`
+  - Args: `placeId:int; player:str≤40; job:str≤4000000; file:str≤4096; all:bool; dryRun:bool`
+  - `player`: a saved account by name or number, only its number goes to `live` (`--as`). `live` signs its test players in by itself: no login and no ticket passes through here. Code `needs_login`: the owner signs that player in once
 - `roxtra_help` (read): no arguments
 
 ## 10. Needs (phase 2)
