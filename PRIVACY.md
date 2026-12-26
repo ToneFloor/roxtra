@@ -20,7 +20,7 @@ The account switcher uses your Roblox login cookie to save and switch accounts. 
 - **Rolimons** (api.rolimons.com). ROXTRA downloads a list of item values. When it shows what a player is worth, it sends that player's Roblox user ID. Rolimons also sees your IP address, as any website does. You can switch these features off.
 - **Google Fonts.** Only if you choose a Google font. Google then sees the font's name and your IP address.
 - **Custom CSS and theme packs.** Ones that you add may load images or fonts from the addresses written in them.
-- **Remote control (MCP).** Off by default. If you connect it, the chat app you choose can read data from your Roblox account and act on it through a helper program on your computer. What the chat app receives falls under its provider's privacy policy.
+- **Remote control (MCP).** Off by default. If you connect it, the chat app you choose can read data from your Roblox account and act on it through a helper program on your computer. Once you unlock your saved accounts, it can also export their logins. What the chat app receives falls under its provider's privacy policy.
 
 ROXTRA does not sell your data, use it for advertising or credit decisions, or share it with anyone except as described above.
 

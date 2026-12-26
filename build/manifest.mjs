@@ -16,7 +16,7 @@ export function manifest(target, { version, f, early, pages, has, shared, clips,
     manifest_version: 3,
     name: "Roxtra",
     version,
-    description: "ROXTRA: private Roblox website upgrades. Everything stays on this device.",
+    description: "Free, open source tools for the Roblox website: accounts, friends, avatar, servers, trades and themes. Not made by Roblox.",
     icons: { 16: "icons/16.png", 32: "icons/32.png", 48: "icons/48.png", 128: "icons/128.png" },
     // cookies: the account switcher. contextMenus + clipboardWrite: the right-click copy items. declarativeNetRequestWithHostAccess: the
     // server-region rule, on ROXTRA's own tagged lookups only, and plain avatar pictures (look/pictures.ts). alarms, notifications, webNavigation: playtime, alerts, banned profiles.

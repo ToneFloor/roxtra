@@ -109,7 +109,7 @@ test("what the owner reads before the yes is everything a new guest can change",
   const told = Object.values(OPEN).flatMap((calls) => Object.entries(calls).flatMap(([op, a]) => a ? many(op, a) : [op]));
   const open = ALL.filter((c) => !isRead(c) && c.d.op !== "batch" && whyNot([], c.d.op, args(c), () => null) === null).map((c) => c.id); // a batch changes nothing by itself
   assert.deepEqual(open.sort(), told.sort());
-  const readme = readFileSync("README.md", "utf8"); for (const words of Object.keys(OPEN)) assert.ok(readme.includes(words), `README: ${words}`);
+  const guide = readFileSync("docs/SERVER.md", "utf8"); for (const words of Object.keys(OPEN)) assert.ok(guide.includes(words), `docs/SERVER.md: ${words}`);
 });
 test("the helper passes on what is open, with the guest and the tool's op, and no tool runs in its own process", async () => {
   setGuests(G({ allow: ["games"] }));
