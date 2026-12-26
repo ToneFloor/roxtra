@@ -53,6 +53,8 @@ Works in **Chrome, Brave, Vivaldi and Edge** on Windows, Mac and Linux. It takes
 
 Optional: click the puzzle-piece icon in the toolbar and pin ROXTRA.
 
+<a id="updating"></a>
+
 <details>
 <summary><b>Updating</b></summary>
 
