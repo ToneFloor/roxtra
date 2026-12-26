@@ -1,6 +1,6 @@
 # ROXTRA: credits and licence
 
-Roxtra is licensed under the **GNU General Public License v3.0** (see `LICENSE`). No store publishing.
+ROXTRA is free software under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)). The source code is at https://github.com/ToneFloor/roxtra.
 
 ## Libraries
 - three.js (MIT, https://threejs.org): draws the avatar editor's 3D view.

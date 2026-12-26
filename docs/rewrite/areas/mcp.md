@@ -50,7 +50,7 @@ Total: 85 tools. The 41 area tools hold 467 actions, 273 of them writes. Appendi
 
 - `FEATURES.md` has no MCP entry at all: not the tools, the popup row, the log or Share with MCP. Rule 6 of the plan protects features "in `FEATURES.md`", so MCP is protected only by rule 3. The lead should add it.
 - `docs/rovalra-parity.md` has no MCP row. Correct: RoValra has nothing like it.
-- `README.md` covers MCP and the offline reader.
+- `docs/CHAT.md` covers MCP and the offline reader, `docs/SERVER.md` the server and sharing.
 - `test/mcp-bench.mjs` has no owner in `owners.json`. It tests this area. I plan to take it.
 
 **No approval prompt.** A connected chat runs every call at once, including spending. That was the owner's decision on 2026-12-20 (`HANDOFF.md`). The plan's safety rule says account actions wait for "a confirm click". For MCP, the one click is Connect. I keep that and flag the conflict.

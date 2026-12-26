@@ -85,17 +85,17 @@ const saveGuests = (w, guests) => save(join(w.here, "guests.json"), JSON.stringi
 function checkPlace(w) {
   if (w.platform === "win32") stop("Sharing works from a Linux or macOS server only.");
   if (w.uid === 0) stop("You are root. Run this as the user whose browser runs ROXTRA.");
-  if (!existsSync(join(w.here, "native-host.json"))) stop(`ROXTRA's helper is not installed in this folder. Run install-mcp.mjs first (README: On a server), then: node ${join(w.home, ".local/share/Roxtra/MCP/guests.mjs")}`);
+  if (!existsSync(join(w.here, "native-host.json"))) stop(`ROXTRA's helper is not installed in this folder. Run install-mcp.mjs first (docs/SERVER.md), then: node ${join(w.home, ".local/share/Roxtra/MCP/guests.mjs")}`);
   if (w.uid !== undefined && statSync(w.here).uid !== w.uid) stop("This helper belongs to another user. Run this as the user whose browser runs ROXTRA.");
 }
 /** Who is signed in to the browser. @param {World} w @returns {Promise<{id: number, name: string}>} */
 async function signedIn(w) {
   const r = await w.call("users.get", {}, 30_000), d = isObj(r.data) ? r.data : {}, id = Number(d.id ?? d.userId);
   if (r.ok === true && Number.isSafeInteger(id) && id > 0) return { id, name: String(d.name ?? d.username ?? "") };
-  if (r.code === "not_connected") stop("ROXTRA's browser does not answer. Is it running, and did you press Connect MCP in ROXTRA's popup? (README: On a server) Nothing changed.");
+  if (r.code === "not_connected") stop("ROXTRA's browser does not answer. Is it running, and did you press Connect MCP in ROXTRA's popup? (docs/SERVER.md) Nothing changed.");
   const a = await w.call("accounts.list", { check: false }, 30_000), s = isObj(a.data) ? a.data : {};
   if (r.code === "locked" || s.pendingRecovery === true) stop("ROXTRA's saved accounts are locked. Unlock them first, from your own chat or in the account switcher. Nothing changed.");
-  return stop(`The browser is not signed in to Roblox. Sign in there first (README: On a server). Nothing changed.${r.error ? ` It said: ${r.error}` : ""}`);
+  return stop(`The browser is not signed in to Roblox. Sign in there first (docs/SERVER.md). Nothing changed.${r.error ? ` It said: ${r.error}` : ""}`);
 }
 
 const OK_HOST = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$|^[0-9a-fA-F:]{2,39}$/;

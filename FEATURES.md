@@ -206,7 +206,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Folders and drag order for the Communities list, Alt+Up / Alt+Down to move a focused row; kept on this computer only (on by default since 2026-12-20; Roblox's one-row "Primary" list is left alone)
 - ✅ Better Communities list: search as you type, sort by name, members or your role, owned first, pins, compact mode, your role / Owner badge and member count on each row, funds of the first 8 communities you own, and quick links (Configure, Revenue, Members, Audit log) on owned rows: they fade in over the lines under the name on hover or keyboard focus, and the row keeps its height. Row markup checked live 2026-12-20; the bar sits right above Roblox's scrolling list (it had been drawn below it, off screen) and hides its own search box next to Roblox's
 - ✅ Pending join requests list at the end of the Communities list (off by default since 2026-12-17; a saved "on" from before is reset once)
-- ✅ Community tools on the Configure page (closed until opened): Members (role filter, search, last online where Roblox shares it, CSV), Roles (member counts, role IDs, permission comparisons, CSV and [Agent JSON](README.md#compare-roles-with-a-local-agent)), Audit log (action and date filters, search, CSV), Revenue analytics (as on Transactions, plus funds available and the community revenue summary). Tabs follow Roblox's sections and show only what your role may see. Stand-in tested; the Configure page markup needs a logged-in check
+- ✅ Community tools on the Configure page (closed until opened): Members (role filter, search, last online where Roblox shares it, CSV), Roles (member counts, role IDs, permission comparisons, CSV and [Agent JSON](docs/CHAT.md#compare-roles-with-a-local-agent)), Audit log (action and date filters, search, CSV), Revenue analytics (as on Transactions, plus funds available and the community revenue summary). Tabs follow Roblox's sections and show only what your role may see. Stand-in tested; the Configure page markup needs a logged-in check
 - ✅ Bulk role change and bulk exile in the Configure Members tab: off by default, then a switch on the page, then a confirm with the exact count; one member about every 1.1 s, Stop button; never you, the owner or anyone at or above your rank. Stand-in tested only, never run against the real site
 
 ## Search and shortcuts
@@ -267,11 +267,11 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Activity page: what alerts found, with a friend picker, an account picker and the item alerts list
 
 ## Remote control from a chat (MCP)
-Off until you choose **Connect MCP** in the toolbar popup. It needs the [Windows helper](README.md#windows-setup-for-the-unpacked-vivaldi-extension) and works through your browser. Calls run without a question: only connect a chat you trust with your accounts.
+Off until you choose **Connect MCP** in the toolbar popup. It needs the [Windows helper](docs/CHAT.md#windows-setup) and works through your browser. Calls run without a question: only connect a chat you trust with your accounts.
 - ✅ 85 tools: accounts, communities and roles, raw Roblox requests, batches, Open Cloud keys, experiences and their numbers, uploads and listings, data stores, servers, bans, ads, trades, buying, payouts, friends, messages, avatar and outfits, and playing a private test build in the Roblox app (Windows, needs the separate program `live`). `roxtra_help` lists them
 - ✅ Dry run on writes that have it: shows the exact change and sends nothing. Purchases need the exact price you agreed to, and one with an unknown outcome is not repeated by itself
 - ✅ MCP activity in the popup: the last 100 calls with tool, target, result and an undo hint; Clear activity; Disconnect + revoke
-- ✅ Share with MCP on the Configure page's Roles tab: one comparison of two roles; the [offline reader](README.md#compare-roles-with-a-local-agent) works without any connection
+- ✅ Share with MCP on the Configure page's Roles tab: one comparison of two roles; the [offline reader](docs/CHAT.md#compare-roles-with-a-local-agent) works without any connection
 
 ## Not done or not possible
 - The 40% method: waiting for your go.
