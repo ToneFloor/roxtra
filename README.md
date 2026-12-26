@@ -6,6 +6,8 @@
 
 **More tools for the Roblox website. Free and open source.**
 
+[![Add to Chrome](https://img.shields.io/badge/Add_to_Chrome-free-e5342b?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/roxtra/jijpigeakdiobafpghigddhcjolfeheh)
+
 [![Latest release](https://img.shields.io/github/v/release/ToneFloor/roxtra?label=release&color=e5342b)](../../releases/latest)
 [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-555)](LICENSE)
 
@@ -37,7 +39,18 @@ Every feature can be switched on or off. Everything is saved in your own browser
 
 ## Install
 
-Works in **Chrome, Brave, Vivaldi and Edge** on Windows, Mac and Linux. It takes about 2 minutes.
+**[Get ROXTRA from the Chrome Web Store](https://chromewebstore.google.com/detail/roxtra/jijpigeakdiobafpghigddhcjolfeheh)** and press **Add to Chrome**. It works in Chrome, Brave, Vivaldi and Edge, and it updates by itself.
+
+Then open [roblox.com](https://www.roblox.com). To find ROXTRA's settings, click the **gear** (top right) and choose **ROXTRA settings**.
+
+Optional: click the puzzle-piece icon in the toolbar and pin ROXTRA.
+
+<details>
+<summary><b>Install it from a ZIP instead</b></summary>
+
+<br>
+
+For people who want a version from GitHub. It does not update by itself.
 
 1. **Download** the `roxtra-chrome` ZIP from the [latest release](../../releases/latest). It's under *Assets* at the bottom.
 2. **Unzip it** into a folder you'll keep, for example `Documents\ROXTRA`.
@@ -51,12 +64,14 @@ Works in **Chrome, Brave, Vivaldi and Edge** on Windows, Mac and Linux. It takes
 5. Click **Load unpacked** and pick the folder you unzipped. It's the folder that has `manifest.json` directly inside it.
 6. Open [roblox.com](https://www.roblox.com). To find ROXTRA's settings, click the **gear** (top right) and choose **ROXTRA settings**. (Alt+Shift+S is not a settings shortcut: it turns Streamer mode on and off.)
 
-Optional: click the puzzle-piece icon in the toolbar and pin ROXTRA.
+**Moving from the ZIP to the store?** The browser sees them as two extensions, so your settings don't come along. Export them in ROXTRA's settings first, save your accounts again in the new one, and then remove the old one. Don't run both at the same time.
+
+</details>
 
 <a id="updating"></a>
 
 <details>
-<summary><b>Updating</b></summary>
+<summary><b>Updating the ZIP version</b></summary>
 
 <br>
 

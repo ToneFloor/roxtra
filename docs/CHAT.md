@@ -34,7 +34,7 @@ transactions, the audit log, member roles, badge stats and user lookups that inc
 ## Windows setup
 
 From the source folder, run the following in PowerShell with Node.js installed.
-Replace `EXTENSION_ID` with ROXTRA's ID from your browser's extensions page (`chrome://extensions`).
+Replace `EXTENSION_ID` with ROXTRA's ID from your browser's extensions page (`chrome://extensions`). The store version's ID is `jijpigeakdiobafpghigddhcjolfeheh`.
 
 ```powershell
 npm ci
